@@ -41,8 +41,8 @@ describe('AuthSubsectionSignupComponent', () => {
 
 	it('preserves multiple server error codes for field-specific signup validation', () => {
 		const errors = new OrchardErrors([
-			{message: 'Invalid invite', extensions: {code: 80003}},
-			{message: 'Duplicate username', extensions: {code: 10007}},
+			{message: 'InviteInvalidError', extensions: {code: 80003}},
+			{message: 'UniqueUsernameError', extensions: {code: 10007}},
 		]);
 		const signup = spyOn(TestBed.inject(AuthService), 'signup').and.returnValue(throwError(() => errors));
 		component.form_signup.setValue({key: 'invalid-invite', name: 'admin', password: 'tester', password_confirm: 'tester'});

@@ -29,7 +29,7 @@ export class ApiService {
 			 */
 			connectionParams: () => ({authorization: this.localStorageService.getAuthToken() ?? ''}),
 			lazy: true,
-			/** Auth-refresh retries are owned by the consuming services; don't double-retry here. */
+			/** Subscribe through ApiSocketService, which owns the auth-refresh retry; don't double-retry here. */
 			retryAttempts: 0,
 		});
 	}

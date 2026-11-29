@@ -5,6 +5,8 @@ import {catchError, switchMap, throwError, map} from 'rxjs';
 import {Router} from '@angular/router';
 /* Application Dependencies */
 import {AuthService} from '@client/modules/auth/services/auth/auth.service';
+/* Shared Dependencies */
+import {OrchardErrorCode} from '@shared/generated.types';
 
 export const errorInterceptor: HttpInterceptorFn = (request: HttpRequest<unknown>, next: HttpHandlerFn) => {
 	const authService = inject(AuthService);
@@ -13,8 +15,8 @@ export const errorInterceptor: HttpInterceptorFn = (request: HttpRequest<unknown
 	return next(request).pipe(
 		map((response: any) => {
 			if (!response.body?.errors) return response;
-			const has_auth_error = response.body.errors.some((err: any) => err.extensions?.code === 10002);
-			const has_refresh_error = response.body.errors.some((err: any) => err.extensions?.code === 10003);
+			const has_auth_error = response.body.errors.some((err: any) => err.message === OrchardErrorCode.AuthenticationError);
+			const has_refresh_error = response.body.errors.some((err: any) => err.message === OrchardErrorCode.AuthenticationExpiredError);
 			if (has_refresh_error) throw {type: 'refresh_error', response};
 			if (has_auth_error) throw {type: 'auth_error', response};
 			return response;
