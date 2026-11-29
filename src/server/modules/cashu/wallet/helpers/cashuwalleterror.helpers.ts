@@ -2,7 +2,7 @@
 import {HttpResponseError, StaleKeysetError, isMintOperationError} from '@cashu/cashu-ts';
 import {status} from '@grpc/grpc-js';
 /* Application Dependencies */
-import {OrchardErrorCode, OrchardErrorMessages} from '#server/modules/error/error.types';
+import {OrchardErrorCode} from '#server/modules/error/error.types';
 /* Native Dependencies */
 import {CashuMintErrorCode, CashuMintLegacyErrorCode, WalletErrorAction} from '#server/modules/cashu/wallet/cashuwallet.enums';
 import {CashuWalletUnsentError} from '#server/modules/cashu/wallet/classes/cashu-wallet-unsent-error.class';
@@ -66,7 +66,8 @@ export function describeMintError(error: unknown): string {
 	if (error instanceof HttpResponseError) return `${error.message} (HTTP ${error.status})`;
 	if (error instanceof Error) return error.message;
 	const orchard_error = (typeof error === 'number' ? {code: error} : error) as {code?: number; details?: string} | null;
-	return orchard_error?.details ?? OrchardErrorMessages[orchard_error?.code ?? ''] ?? String(error);
+	const name = orchard_error?.code !== undefined ? OrchardErrorCode[orchard_error.code] : undefined;
+	return orchard_error?.details ?? name ?? String(error);
 }
 
 /** Decide what a journaled operation does after a mint call fails: spec refusals are definitive, unknown codes check state, transport failures wait unless a `fresh` first attempt was never sent */

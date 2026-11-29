@@ -1,7 +1,7 @@
 /* Core Dependencies */
 import {Injectable, Logger} from '@nestjs/common';
 /* Local Dependencies */
-import {OrchardErrorCode, OrchardErrorMessages} from './error.types.js';
+import {OrchardErrorCode} from './error.types.js';
 
 @Injectable()
 export class ErrorService {
@@ -16,9 +16,9 @@ export class ErrorService {
 		// logger.error(tag);
 		// logger.debug(`${tag}: ${error}`);
 		const normalized = this.normalizeError(error);
-		const matching_key = Object.keys(OrchardErrorMessages).find((key) => !isNaN(Number(key)) && normalized.code === Number(key));
+		const code = normalized.code;
 		return {
-			code: matching_key ? Number(matching_key) : errord,
+			code: code !== null && OrchardErrorCode[code] !== undefined ? code : errord,
 			details: normalized.details,
 		};
 	}

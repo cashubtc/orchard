@@ -31,6 +31,12 @@ import {
 import {SystemMetric, SystemMetricsInterval} from '#server/modules/system/metrics/sysmetrics.enums';
 import {MintMetricType} from '#server/modules/cashu/mintmetrics/mintmetrics.enums';
 import {WalletOperationType, WalletOperationState, WalletMintMatch} from '#server/modules/cashu/wallet/cashuwallet.enums';
+import {OrchardErrorCode} from '#server/modules/error/error.types';
+
+registerEnumType(OrchardErrorCode, {
+	name: 'OrchardErrorCode',
+	description: 'Orchard error names; each error carries its name as its message and the number in extensions.code',
+});
 
 registerEnumType(MintQuoteState, {
 	name: 'MintQuoteState',
