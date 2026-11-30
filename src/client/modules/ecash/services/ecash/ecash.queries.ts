@@ -19,8 +19,58 @@ const ECASH_OPERATION_FIELDS = `
     amount
     memo
     error
+    request
+    expiry
+    fee
+    fee_reserve
+    payment_proof
+    confirmations
     created_at
     updated_at`;
+
+const ECASH_MINT_LOOKUP_FIELDS = `
+    url
+    latency_ms
+    time_offset
+    match
+    mint_id
+    info {${MINT_INFO_FIELDS}
+    }`;
+
+const ECASH_MINT_QUOTE_FIELDS = `
+    id
+    mint_id
+    method
+    unit
+    request
+    amount
+    description
+    expiry
+    amount_paid
+    received
+    payments
+    final
+    latest
+    deposits {
+        txid
+        amount
+        confirmations
+    }
+    created_at
+    updated_at`;
+
+const ECASH_MELT_QUOTE_FIELDS = `
+    quote_id
+    amount
+    expiry
+    balance
+    fees {
+        fee_index
+        estimated_blocks
+        fee
+        total
+        sufficient
+    }`;
 
 const ECASH_SEED_FIELDS = `
     created_at
@@ -102,14 +152,7 @@ mutation ecash_issue($unit: String!, $amount: Float!, $memo: String) {
 
 export const ECASH_MINT_LOOKUP_QUERY = `
 query ecash_mint_lookup($mint_url: String!) {
-    ecash_mint_lookup(mint_url: $mint_url) {
-        url
-        latency_ms
-        time_offset
-        match
-        mint_id
-        info {${MINT_INFO_FIELDS}
-        }
+    ecash_mint_lookup(mint_url: $mint_url) {${ECASH_MINT_LOOKUP_FIELDS}
     }
 }`;
 
@@ -138,5 +181,100 @@ mutation ecash_seed_reveal($password: String!) {
 export const ECASH_SEED_BACKUP_MUTATION = `
 mutation ecash_seed_backup {
     ecash_seed_backup {${ECASH_SEED_FIELDS}
+    }
+}`;
+
+export const ECASH_OPERATION_QUERY = `
+query EcashOperation($id: ID!) {
+    ecash_operation(id: $id) {${ECASH_OPERATION_FIELDS}
+    }
+}`;
+
+export const ECASH_OPERATION_TOKEN_QUERY = `
+query EcashOperationToken($id: ID!) {
+    ecash_operation_token(id: $id)
+}`;
+
+export const ECASH_SEND_TOKEN_PREVIEW_QUERY = `
+query EcashSendTokenPreview($mint_id: ID!, $unit: String!, $amount: Float, $max: Boolean) {
+    ecash_send_token_preview(mint_id: $mint_id, unit: $unit, amount: $amount, max: $max) {
+        amount
+        fee
+        total
+        sufficient
+        balance
+    }
+}`;
+
+export const ECASH_SEND_TOKEN_MUTATION = `
+mutation ecash_send_token($mint_id: ID!, $unit: String!, $amount: Float!, $memo: String) {
+    ecash_send_token(mint_id: $mint_id, unit: $unit, amount: $amount, memo: $memo) {${ECASH_OPERATION_FIELDS}
+    }
+}`;
+
+export const ECASH_SEND_CHECK_MUTATION = `
+mutation ecash_send_check($id: ID!) {
+    ecash_send_check(id: $id) {${ECASH_OPERATION_FIELDS}
+    }
+}`;
+
+export const ECASH_SEND_RECLAIM_MUTATION = `
+mutation ecash_send_reclaim($id: ID!) {
+    ecash_send_reclaim(id: $id) {${ECASH_OPERATION_FIELDS}
+    }
+}`;
+
+export const ECASH_MELT_QUOTE_NEW_MUTATION = `
+mutation ecash_melt_quote_new($mint_id: ID!, $method: String!, $unit: String!, $request: String!, $amount: Float, $max: Boolean) {
+    ecash_melt_quote_new(mint_id: $mint_id, method: $method, unit: $unit, request: $request, amount: $amount, max: $max) {${ECASH_MELT_QUOTE_FIELDS}
+    }
+}`;
+
+export const ECASH_MELT_QUOTE_PAY_MUTATION = `
+mutation ecash_melt_quote_pay($mint_id: ID!, $method: String!, $unit: String!, $quote_id: String!, $fee_index: Int) {
+    ecash_melt_quote_pay(mint_id: $mint_id, method: $method, unit: $unit, quote_id: $quote_id, fee_index: $fee_index) {${ECASH_OPERATION_FIELDS}
+    }
+}`;
+
+export const ECASH_RECEIVE_TOKEN_PREVIEW_QUERY = `
+query EcashReceiveTokenPreview($token: String!) {
+    ecash_receive_token_preview(token: $token) {
+        amount
+        fee
+        unit
+        memo
+        claimed
+        mint {${ECASH_MINT_LOOKUP_FIELDS}
+        }
+    }
+}`;
+
+export const ECASH_RECEIVE_TOKEN_MUTATION = `
+mutation ecash_receive_token($token: String!, $add_mint: Boolean) {
+    ecash_receive_token(token: $token, add_mint: $add_mint) {${ECASH_OPERATION_FIELDS}
+    }
+}`;
+
+export const ECASH_MINT_QUOTE_NEW_MUTATION = `
+mutation ecash_mint_quote_new($mint_id: ID!, $method: String!, $unit: String!, $amount: Float, $description: String) {
+    ecash_mint_quote_new(mint_id: $mint_id, method: $method, unit: $unit, amount: $amount, description: $description) {${ECASH_MINT_QUOTE_FIELDS}
+    }
+}`;
+
+export const ECASH_MINT_QUOTE_OPEN_MUTATION = `
+mutation ecash_mint_quote_open($mint_id: ID!, $method: String!, $unit: String!) {
+    ecash_mint_quote_open(mint_id: $mint_id, method: $method, unit: $unit) {${ECASH_MINT_QUOTE_FIELDS}
+    }
+}`;
+
+export const ECASH_OPERATION_WATCH_SUBSCRIPTION = `
+subscription EcashOperationWatch($id: ID!) {
+    ecash_operation_watch(id: $id) {${ECASH_OPERATION_FIELDS}
+    }
+}`;
+
+export const ECASH_MINT_QUOTE_WATCH_SUBSCRIPTION = `
+subscription EcashMintQuoteWatch($id: ID!) {
+    ecash_mint_quote_watch(id: $id) {${ECASH_MINT_QUOTE_FIELDS}
     }
 }`;

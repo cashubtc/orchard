@@ -10,6 +10,12 @@ export class EcashOperation implements OrchardEcashOperation {
 	amount: number;
 	memo: string | null;
 	error: string | null;
+	request: string | null;
+	expiry: number | null;
+	fee: number | null;
+	fee_reserve: number | null;
+	payment_proof: string | null;
+	confirmations: number | null;
 	created_at: number;
 	updated_at: number;
 
@@ -23,6 +29,12 @@ export class EcashOperation implements OrchardEcashOperation {
 		this.amount = oeo.amount;
 		this.memo = oeo.memo ?? null;
 		this.error = oeo.error ?? null;
+		this.request = oeo.request ?? null;
+		this.expiry = oeo.expiry ?? null;
+		this.fee = oeo.fee ?? null;
+		this.fee_reserve = oeo.fee_reserve ?? null;
+		this.payment_proof = oeo.payment_proof ?? null;
+		this.confirmations = oeo.confirmations ?? null;
 		this.created_at = oeo.created_at;
 		this.updated_at = oeo.updated_at;
 	}

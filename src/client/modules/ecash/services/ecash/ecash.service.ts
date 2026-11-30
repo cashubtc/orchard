@@ -9,6 +9,7 @@ import {OrchardErrors} from '@client/modules/error/classes/error.class';
 import {OrchardRes} from '@client/modules/api/types/api.types';
 import {CacheService} from '@client/modules/cache/services/cache/cache.service';
 import {ApiService} from '@client/modules/api/services/api/api.service';
+import {ApiSocketService} from '@client/modules/api/services/api-socket/api-socket.service';
 /* Native Dependencies */
 import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
 import {EcashBalance} from '@client/modules/ecash/classes/ecash-balance.class';
@@ -16,6 +17,10 @@ import {EcashMintStatus} from '@client/modules/ecash/classes/ecash-mint-status.c
 import {EcashMintLookup} from '@client/modules/ecash/classes/ecash-mint-lookup.class';
 import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
 import {EcashSeed} from '@client/modules/ecash/classes/ecash-seed.class';
+import {EcashSendTokenPreview} from '@client/modules/ecash/classes/ecash-send-token-preview.class';
+import {EcashMeltQuote} from '@client/modules/ecash/classes/ecash-melt-quote.class';
+import {EcashMintQuote} from '@client/modules/ecash/classes/ecash-mint-quote.class';
+import {EcashReceiveTokenPreview} from '@client/modules/ecash/classes/ecash-receive-token-preview.class';
 import {
 	EcashMintsResponse,
 	EcashBalancesResponse,
@@ -29,6 +34,20 @@ import {
 	EcashMintRefreshResponse,
 	EcashSeedRevealResponse,
 	EcashSeedBackupResponse,
+	EcashOperationResponse,
+	EcashOperationTokenResponse,
+	EcashSendTokenPreviewResponse,
+	EcashSendTokenResponse,
+	EcashSendCheckResponse,
+	EcashSendReclaimResponse,
+	EcashMeltQuoteNewResponse,
+	EcashMeltQuotePayResponse,
+	EcashReceiveTokenPreviewResponse,
+	EcashReceiveTokenResponse,
+	EcashMintQuoteNewResponse,
+	EcashMintQuoteOpenResponse,
+	EcashOperationWatchResponse,
+	EcashMintQuoteWatchResponse,
 } from '@client/modules/ecash/types/ecash.types';
 /* Local Dependencies */
 import {
@@ -44,9 +63,32 @@ import {
 	ECASH_MINT_REFRESH_MUTATION,
 	ECASH_SEED_REVEAL_MUTATION,
 	ECASH_SEED_BACKUP_MUTATION,
+	ECASH_OPERATION_QUERY,
+	ECASH_OPERATION_TOKEN_QUERY,
+	ECASH_SEND_TOKEN_PREVIEW_QUERY,
+	ECASH_SEND_TOKEN_MUTATION,
+	ECASH_SEND_CHECK_MUTATION,
+	ECASH_SEND_RECLAIM_MUTATION,
+	ECASH_MELT_QUOTE_NEW_MUTATION,
+	ECASH_MELT_QUOTE_PAY_MUTATION,
+	ECASH_RECEIVE_TOKEN_PREVIEW_QUERY,
+	ECASH_RECEIVE_TOKEN_MUTATION,
+	ECASH_MINT_QUOTE_NEW_MUTATION,
+	ECASH_MINT_QUOTE_OPEN_MUTATION,
+	ECASH_OPERATION_WATCH_SUBSCRIPTION,
+	ECASH_MINT_QUOTE_WATCH_SUBSCRIPTION,
 } from './ecash.queries';
 /* Shared Dependencies */
-import {QueryEcash_OperationsArgs} from '@shared/generated.types';
+import {
+	MutationEcash_Melt_Quote_NewArgs,
+	MutationEcash_Melt_Quote_PayArgs,
+	MutationEcash_Mint_Quote_NewArgs,
+	MutationEcash_Mint_Quote_OpenArgs,
+	MutationEcash_Receive_TokenArgs,
+	MutationEcash_Send_TokenArgs,
+	QueryEcash_OperationsArgs,
+	QueryEcash_Send_Token_PreviewArgs,
+} from '@shared/generated.types';
 
 @Injectable({
 	providedIn: 'root',
@@ -55,6 +97,7 @@ export class EcashService {
 	private readonly http = inject(HttpClient);
 	private readonly cache = inject(CacheService);
 	private readonly apiService = inject(ApiService);
+	private readonly apiSocketService = inject(ApiSocketService);
 
 	private readonly CACHE_KEYS = {
 		MINTS: 'ecash-mints',
@@ -246,5 +289,179 @@ export class EcashService {
 			}),
 			catchError((error) => throwError(() => error)),
 		);
+	}
+
+	/* *******************************************************
+		Send
+	******************************************************** */
+
+	/** What sending a token would cost, the redeemer's fee included; max finds the most it can carry, and nothing is reserved */
+	public previewSendToken(args: QueryEcash_Send_Token_PreviewArgs): Observable<EcashSendTokenPreview> {
+		const query = getApiQuery(ECASH_SEND_TOKEN_PREVIEW_QUERY, args);
+		return this.http.post<OrchardRes<EcashSendTokenPreviewResponse>>(this.apiService.api, query).pipe(
+			map((response) => {
+				if (response.errors) throw new OrchardErrors(response.errors);
+				return new EcashSendTokenPreview(response.data.ecash_send_token_preview);
+			}),
+			catchError((error) => throwError(() => error)),
+		);
+	}
+
+	/** Send ecash as a token; loadOperationToken gives the token itself */
+	public sendToken(args: MutationEcash_Send_TokenArgs): Observable<EcashOperation> {
+		const query = getApiQuery(ECASH_SEND_TOKEN_MUTATION, args);
+		return this.http.post<OrchardRes<EcashSendTokenResponse>>(this.apiService.api, query).pipe(
+			map((response) => {
+				if (response.errors) throw new OrchardErrors(response.errors);
+				return new EcashOperation(response.data.ecash_send_token);
+			}),
+			catchError((error) => throwError(() => error)),
+		);
+	}
+
+	/** Check whether a sent token was claimed, finishing the send once it was */
+	public checkSend(id: string): Observable<EcashOperation> {
+		const query = getApiQuery(ECASH_SEND_CHECK_MUTATION, {id});
+		return this.http.post<OrchardRes<EcashSendCheckResponse>>(this.apiService.api, query).pipe(
+			map((response) => {
+				if (response.errors) throw new OrchardErrors(response.errors);
+				return new EcashOperation(response.data.ecash_send_check);
+			}),
+			catchError((error) => throwError(() => error)),
+		);
+	}
+
+	/** Take back what's still unclaimed of a sent token */
+	public reclaimSend(id: string): Observable<EcashOperation> {
+		const query = getApiQuery(ECASH_SEND_RECLAIM_MUTATION, {id});
+		return this.http.post<OrchardRes<EcashSendReclaimResponse>>(this.apiService.api, query).pipe(
+			map((response) => {
+				if (response.errors) throw new OrchardErrors(response.errors);
+				return new EcashOperation(response.data.ecash_send_reclaim);
+			}),
+			catchError((error) => throwError(() => error)),
+		);
+	}
+
+	/** Quote paying an invoice, offer or address at a mint; nothing is stored until it's paid */
+	public newMeltQuote(args: MutationEcash_Melt_Quote_NewArgs): Observable<EcashMeltQuote> {
+		const query = getApiQuery(ECASH_MELT_QUOTE_NEW_MUTATION, args);
+		return this.http.post<OrchardRes<EcashMeltQuoteNewResponse>>(this.apiService.api, query).pipe(
+			map((response) => {
+				if (response.errors) throw new OrchardErrors(response.errors);
+				return new EcashMeltQuote(response.data.ecash_melt_quote_new);
+			}),
+			catchError((error) => throwError(() => error)),
+		);
+	}
+
+	/** Pay a melt quote from the wallet, at the chosen onchain speed when there are several */
+	public payMeltQuote(args: MutationEcash_Melt_Quote_PayArgs): Observable<EcashOperation> {
+		const query = getApiQuery(ECASH_MELT_QUOTE_PAY_MUTATION, args);
+		return this.http.post<OrchardRes<EcashMeltQuotePayResponse>>(this.apiService.api, query).pipe(
+			map((response) => {
+				if (response.errors) throw new OrchardErrors(response.errors);
+				return new EcashOperation(response.data.ecash_melt_quote_pay);
+			}),
+			catchError((error) => throwError(() => error)),
+		);
+	}
+
+	/* *******************************************************
+		Receive
+	******************************************************** */
+
+	/** What a token holds and which wallet mint it's from, before receiving it */
+	public previewReceiveToken(token: string): Observable<EcashReceiveTokenPreview> {
+		const query = getApiQuery(ECASH_RECEIVE_TOKEN_PREVIEW_QUERY, {token});
+		return this.http.post<OrchardRes<EcashReceiveTokenPreviewResponse>>(this.apiService.api, query).pipe(
+			map((response) => {
+				if (response.errors) throw new OrchardErrors(response.errors);
+				return new EcashReceiveTokenPreview(response.data.ecash_receive_token_preview);
+			}),
+			catchError((error) => throwError(() => error)),
+		);
+	}
+
+	/** Receive a token into the wallet, adding its mint first when asked */
+	public receiveToken(args: MutationEcash_Receive_TokenArgs): Observable<EcashOperation> {
+		const query = getApiQuery(ECASH_RECEIVE_TOKEN_MUTATION, args);
+		return this.http.post<OrchardRes<EcashReceiveTokenResponse>>(this.apiService.api, query).pipe(
+			map((response) => {
+				if (response.errors) throw new OrchardErrors(response.errors);
+				return new EcashOperation(response.data.ecash_receive_token);
+			}),
+			catchError((error) => throwError(() => error)),
+		);
+	}
+
+	/** Make an invoice, offer or address to receive with, reusing an unpaid one with the same terms */
+	public newMintQuote(args: MutationEcash_Mint_Quote_NewArgs): Observable<EcashMintQuote> {
+		const query = getApiQuery(ECASH_MINT_QUOTE_NEW_MUTATION, args);
+		return this.http.post<OrchardRes<EcashMintQuoteNewResponse>>(this.apiService.api, query).pipe(
+			map((response) => {
+				if (response.errors) throw new OrchardErrors(response.errors);
+				return new EcashMintQuote(response.data.ecash_mint_quote_new);
+			}),
+			catchError((error) => throwError(() => error)),
+		);
+	}
+
+	/** Open the offer or address a receive screen shows, making one when the mint has none */
+	public openMintQuote(args: MutationEcash_Mint_Quote_OpenArgs): Observable<EcashMintQuote> {
+		const query = getApiQuery(ECASH_MINT_QUOTE_OPEN_MUTATION, args);
+		return this.http.post<OrchardRes<EcashMintQuoteOpenResponse>>(this.apiService.api, query).pipe(
+			map((response) => {
+				if (response.errors) throw new OrchardErrors(response.errors);
+				return new EcashMintQuote(response.data.ecash_mint_quote_open);
+			}),
+			catchError((error) => throwError(() => error)),
+		);
+	}
+
+	/* *******************************************************
+		Operations
+	******************************************************** */
+
+	/** One wallet operation as it's stored */
+	public loadOperation(id: string): Observable<EcashOperation> {
+		const query = getApiQuery(ECASH_OPERATION_QUERY, {id});
+		return this.http.post<OrchardRes<EcashOperationResponse>>(this.apiService.api, query).pipe(
+			map((response) => {
+				if (response.errors) throw new OrchardErrors(response.errors);
+				return new EcashOperation(response.data.ecash_operation);
+			}),
+			catchError((error) => throwError(() => error)),
+		);
+	}
+
+	/** The token a send carries; only this call hands it out */
+	public loadOperationToken(id: string): Observable<string> {
+		const query = getApiQuery(ECASH_OPERATION_TOKEN_QUERY, {id});
+		return this.http.post<OrchardRes<EcashOperationTokenResponse>>(this.apiService.api, query).pipe(
+			map((response) => {
+				if (response.errors) throw new OrchardErrors(response.errors);
+				return response.data.ecash_operation_token;
+			}),
+			catchError((error) => throwError(() => error)),
+		);
+	}
+
+	/* *******************************************************
+		Watches
+	******************************************************** */
+
+	/** An operation now, then each change until it's final; unsubscribing ends the watch */
+	public watchOperation(id: string): Observable<EcashOperation> {
+		return this.apiSocketService
+			.subscribe<EcashOperationWatchResponse>(ECASH_OPERATION_WATCH_SUBSCRIPTION, {id})
+			.pipe(map((data) => new EcashOperation(data.ecash_operation_watch)));
+	}
+
+	/** A mint quote now, then each change until it takes no more payments; unsubscribing ends the watch */
+	public watchMintQuote(id: string): Observable<EcashMintQuote> {
+		return this.apiSocketService
+			.subscribe<EcashMintQuoteWatchResponse>(ECASH_MINT_QUOTE_WATCH_SUBSCRIPTION, {id})
+			.pipe(map((data) => new EcashMintQuote(data.ecash_mint_quote_watch)));
 	}
 }

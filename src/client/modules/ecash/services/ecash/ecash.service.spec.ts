@@ -1,7 +1,16 @@
 /* Core Dependencies */
 import {TestBed} from '@angular/core/testing';
+/* Vendor Dependencies */
+import {of} from 'rxjs';
+/* Application Dependencies */
+import {ApiSocketService} from '@client/modules/api/services/api-socket/api-socket.service';
+/* Native Dependencies */
+import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
+/* Shared Dependencies */
+import {OrchardEcashOperation, WalletOperationState, WalletOperationType} from '@shared/generated.types';
 /* Local Dependencies */
 import {EcashService} from './ecash.service';
+import {ECASH_OPERATION_WATCH_SUBSCRIPTION} from './ecash.queries';
 
 describe('EcashService', () => {
 	let service: EcashService;
@@ -13,5 +22,23 @@ describe('EcashService', () => {
 
 	it('should be created', () => {
 		expect(service).toBeTruthy();
+	});
+
+	it('watches an operation by id, as an EcashOperation', () => {
+		const operation: OrchardEcashOperation = {
+			id: 'op-1',
+			mint_id: 'mint-1',
+			type: WalletOperationType.Melt,
+			state: WalletOperationState.Pending,
+			unit: 'sat',
+			amount: 2100,
+			created_at: 0,
+			updated_at: 0,
+		};
+		const subscribe_spy = spyOn(TestBed.inject(ApiSocketService), 'subscribe').and.returnValue(of({ecash_operation_watch: operation}));
+		const seen: EcashOperation[] = [];
+		service.watchOperation('op-1').subscribe((watched) => seen.push(watched));
+		expect(subscribe_spy).toHaveBeenCalledWith(ECASH_OPERATION_WATCH_SUBSCRIPTION, {id: 'op-1'});
+		expect(seen).toEqual([new EcashOperation(operation)]);
 	});
 });
