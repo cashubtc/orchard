@@ -45,6 +45,7 @@ import {EcashGeneralReceiveTokenComponent} from './components/ecash-general-rece
 import {EcashGeneralMethodChipComponent} from './components/ecash-general-method-chip/ecash-general-method-chip.component';
 import {EcashGeneralFactComponent} from './components/ecash-general-fact/ecash-general-fact.component';
 import {EcashGeneralPaymentInputComponent} from './components/ecash-general-payment-input/ecash-general-payment-input.component';
+import {EcashGeneralAmountComponent} from './components/ecash-general-amount/ecash-general-amount.component';
 
 @NgModule({
 	declarations: [
@@ -73,6 +74,7 @@ import {EcashGeneralPaymentInputComponent} from './components/ecash-general-paym
 		EcashGeneralMethodChipComponent,
 		EcashGeneralFactComponent,
 		EcashGeneralPaymentInputComponent,
+		EcashGeneralAmountComponent,
 	],
 	imports: [
 		CommonModule,

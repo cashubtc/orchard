@@ -162,45 +162,15 @@ describe('EcashGeneralIssueComponent', () => {
 		expect(component.unit_balance()).toBe(601);
 	});
 
-	it('shows the typed amount in the hero and the issue button', () => {
-		for (const key of ['2', '1', '0', '0']) component.onKey(key);
+	it('shows the amount in the issue button', () => {
+		component.form.controls.amount.setValue(2100);
 		fixture.detectChanges();
-		expect(component.amount_text()).toBe('2100');
 		expect(fixture.nativeElement.querySelector('.ecash-issue-submit').textContent).toContain('2,100');
 	});
 
-	it('builds the amount from keypad keys at the unit precision', () => {
-		for (const key of ['2', '1', '.']) component.onKey(key);
-		expect(component.amount()).toBe(21);
-
-		component.onUnit('usd');
-		for (const key of ['1', '2', '.', '5', '0', '9']) component.onKey(key);
-		expect(component.amount()).toBe(12.5);
-		expect(component.base_amount()).toBe(1250);
-		component.onKey('backspace');
-		component.onKey('backspace');
-		expect(component.amount()).toBe(12);
-	});
-
-	it("warns of the mint's limit in the unit once the amount breaches it", () => {
-		const hint = (): string => fixture.nativeElement.querySelector('.orc-error-color')?.textContent.replace(/\s+/g, '') ?? '';
-		fixture.detectChanges();
-		expect(hint()).toBe('');
-
-		for (const key of ['6', '0', '0', '0', '0', '0']) component.onKey(key);
-		fixture.detectChanges();
-		expect(hint()).toBe('Cannotbegreaterthan₿500,000');
-	});
-
-	it('replaces the amount with pasted text, held to the unit precision', () => {
-		component.onUnit('usd');
-		component.onReplace('12.509');
-		expect(component.amount_text()).toBe('12.50');
-	});
-
-	it('rejects an amount past the unit precision', () => {
-		component.form.controls.amount.setValue(2.5);
-		expect(component.form.controls.amount.errors).toEqual({orchardDecimals: {decimals: 0}});
+	it('keeps its unit when text in the amount is selected', () => {
+		fixture.nativeElement.querySelector('orc-ecash-general-amount input').dispatchEvent(new Event('select', {bubbles: true}));
+		expect(component.unit()).toBe('sat');
 	});
 
 	it('issues the amount and closes with the operation', () => {
@@ -226,28 +196,26 @@ describe('EcashGeneralIssueComponent', () => {
 
 	it('says it is issuing while the request runs', () => {
 		ecash_service.issueEcash.and.returnValue(new Subject());
-		for (const key of ['2', '1', '0', '0']) component.onKey(key);
+		component.form.controls.amount.setValue(2100);
 		component.onSubmit();
 		fixture.detectChanges();
 		expect(fixture.nativeElement.querySelector('.ecash-issue-submit').textContent.replace(/\s+/g, '')).toBe('Issuing₿2,100…');
 	});
 
-	it('locks the amount, unit and memo while issuing, and unlocks them on a refusal', () => {
+	it('locks the unit and memo while issuing, and unlocks them on a refusal', () => {
 		const response = new Subject<EcashOperation>();
 		ecash_service.issueEcash.and.returnValue(response);
-		for (const key of ['2', '1']) component.onKey(key);
+		component.form.controls.amount.setValue(21);
 		component.onSubmit();
 
-		component.onKey('5');
 		component.onUnit('usd');
-		expect(component.amount_text()).toBe('21');
 		expect(component.unit()).toBe('sat');
 		expect(component.form.controls.memo.disabled).toBeTrue();
 
 		response.error(new OrchardErrors([{message: 'EcashWalletError', extensions: {code: 70001, details: 'mint offline'}}]));
+		expect(component.submitting()).toBeFalse();
 		expect(component.form.controls.memo.enabled).toBeTrue();
-		component.onKey('5');
-		expect(component.amount_text()).toBe('215');
+		expect(component.amount()).toBe(21);
 	});
 
 	it("stays open with the inputs when the server refuses, showing the server's message", () => {
@@ -275,13 +243,6 @@ describe('EcashGeneralIssueComponent', () => {
 		expect(panel_ref.close).toHaveBeenCalled();
 	});
 
-	it("warns of the mint's minimum in the unit", () => {
-		component.onUnit('usd');
-		for (const key of ['0', '.', '5']) component.onKey(key);
-		fixture.detectChanges();
-		expect(fixture.nativeElement.querySelector('.orc-error-color').textContent).toContain('Must be at least');
-	});
-
 	it('notes that assets are only tracked for bitcoin units', () => {
 		component.onUnit('usd');
 		fixture.detectChanges();
@@ -304,7 +265,9 @@ describe('EcashGeneralIssueComponent', () => {
 		});
 
 		it('takes the amount from the keypad and the unit from the picker, with a collapsible balance sheet', () => {
-			expect(fixture.nativeElement.querySelector('orc-form-keypad')).not.toBeNull();
+			const keys: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('.form-keypad-key'));
+			for (const digit of ['2', '1']) keys.find((key) => key.textContent?.trim() === digit)?.click();
+			expect(component.amount()).toBe(21);
 			expect(fixture.nativeElement.querySelector('orc-ecash-general-unit-picker')).not.toBeNull();
 			expect(fixture.nativeElement.querySelector('.ecash-solvency-toggle')).not.toBeNull();
 		});

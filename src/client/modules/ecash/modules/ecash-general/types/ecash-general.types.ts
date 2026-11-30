@@ -30,6 +30,12 @@ export type EcashMintStatusPill = {
 	error: string | null;
 };
 
+/** The least and most an amount may be, in base units; null where there's no bound */
+export type EcashAmountLimits = {
+	min: number | null;
+	max: number | null;
+};
+
 /** What the issue panel reads from the wallet page, live, and the unit it opens in */
 export type EcashIssuePanelData = {
 	mint: EcashMint;

@@ -10,28 +10,14 @@
 		<div class="orc-form-panel-content">
 			<div class="orc-form-panel-body flex-gap-1-5">
 				<orc-ecash-general-mint-chip [mint]="data.mint" [status]="data.status()"></orc-ecash-general-mint-chip>
-				<div class="flex flex-column flex-items-center flex-gap-0-5 w-full">
-					<span class="font-size-s orc-outline-color">Amount</span>
-					<orc-ecash-general-amount-hero
-						class="w-full"
-						[text]="amount_text()"
-						[unit]="unit()"
-						[editable]="true"
-						(key)="onKey($event)"
-						(replace)="onReplace($event)"
-					></orc-ecash-general-amount-hero>
-					<ng-container *ngTemplateOutlet="amount_hint"></ng-container>
-					@if (units.length > 1) {
-						<orc-cashu-unit-chips
-							class="p-t-0-5"
-							[chips]="unit_chips()"
-							[disabled]="submitting()"
-							[selected]="unit()"
-							[show_unit]="true"
-							(select)="onUnit($event)"
-						></orc-cashu-unit-chips>
-					}
-				</div>
+				<orc-ecash-general-amount
+					[control]="form.controls.amount"
+					[unit]="unit()"
+					[limits]="limits()"
+					[chips]="unit_chips()"
+					[disabled]="submitting()"
+					(pick)="onUnit($event)"
+				></orc-ecash-general-amount>
 				<ng-container *ngTemplateOutlet="memo_field"></ng-container>
 				<ng-container *ngTemplateOutlet="solvency"></ng-container>
 			</div>
@@ -73,8 +59,13 @@
 			}
 		</div>
 		<div class="flex flex-column flex-items-center flex-gap-0-25 p-v-0-5">
-			<orc-ecash-general-amount-hero class="w-full" [text]="amount_text()" [unit]="unit()"></orc-ecash-general-amount-hero>
-			<ng-container *ngTemplateOutlet="amount_hint"></ng-container>
+			<orc-ecash-general-amount
+				#amount_entry
+				[control]="form.controls.amount"
+				[unit]="unit()"
+				[limits]="limits()"
+				[disabled]="submitting()"
+			></orc-ecash-general-amount>
 			<ng-container *ngTemplateOutlet="solvency"></ng-container>
 		</div>
 		<div class="flex flex-column">
@@ -83,7 +74,11 @@
 					<div class="p-b-1"><ng-container *ngTemplateOutlet="memo_field"></ng-container></div>
 				</div>
 			</div>
-			<orc-form-keypad [decimal]="decimals() > 0" [disabled]="submitting()" (key)="onKey($event)"></orc-form-keypad>
+			<orc-form-keypad
+				[decimal]="amount_entry.decimals() > 0"
+				[disabled]="submitting()"
+				(key)="amount_entry.onKey($event)"
+			></orc-form-keypad>
 		</div>
 	</div>
 	<div class="orc-form-panel-sheet-actions">
@@ -101,20 +96,6 @@
 		<ng-container *ngTemplateOutlet="submit_button"></ng-container>
 	</div>
 }
-
-<ng-template #amount_hint>
-	@if (form.controls.amount.dirty && form.controls.amount.errors; as errors) {
-		<div class="font-size-xs orc-error-color text-center">
-			@if (errors['min']) {
-				Must be at least <span [innerHTML]="limits().min | localAmount: unit() : 'mint'"></span>
-			} @else if (errors['max']) {
-				Cannot be greater than <span [innerHTML]="limits().max | localAmount: unit() : 'mint'"></span>
-			} @else {
-				<orc-form-error [errors]="errors">Invalid amount</orc-form-error>
-			}
-		</div>
-	}
-</ng-template>
 
 <ng-template #solvency>
 	@if (solvency_reserves(); as reserves) {

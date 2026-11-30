@@ -7,29 +7,26 @@ import {
 	Injector,
 	afterNextRender,
 	computed,
-	effect,
 	inject,
 	signal,
 	viewChild,
 } from '@angular/core';
 import {takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
-import {FormControl, FormGroup, Validators} from '@angular/forms';
+import {FormControl, FormGroup} from '@angular/forms';
 /* Vendor Dependencies */
 import {MatBottomSheetRef} from '@angular/material/bottom-sheet';
 import {filter, take} from 'rxjs';
 /* Application Dependencies */
 import {FormPanelRef} from '@client/modules/form/services/form-panel/form-panel-ref';
 import {FORM_PANEL_DATA} from '@client/modules/form/services/form-panel/form-panel.types';
-import {OrchardValidators} from '@client/modules/form/validators';
-import {applyKeypadKey} from '@client/modules/form/helpers/form-keypad.helpers';
 import {EventService} from '@client/modules/event/services/event/event.service';
 import {EventData} from '@client/modules/event/classes/event-data.class';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
-import {compareUnits, fromDisplayAmount, getUnitMeta, toDisplayAmount} from '@client/modules/local/helpers/unit.helpers';
+import {compareUnits, fromDisplayAmount, getUnitMeta} from '@client/modules/local/helpers/unit.helpers';
 import {CashuUnitChip} from '@client/modules/cashu/types/cashu.types';
 /* Native Dependencies */
 import {EcashService} from '@client/modules/ecash/services/ecash/ecash.service';
-import {EcashIssuePanelData} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
+import {EcashAmountLimits, EcashIssuePanelData} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
 /* Shared Dependencies */
 import {WalletOperationState} from '@shared/generated.types';
 
@@ -59,7 +56,6 @@ export class EcashGeneralIssueComponent {
 	public readonly unit = signal<string>(
 		this.data.unit && this.units.includes(this.data.unit) ? this.data.unit : (this.units[0] ?? 'sat'),
 	);
-	public readonly amount_text = signal<string>('');
 	public readonly submitting = signal<boolean>(false);
 	public readonly focused_memo = signal<boolean>(false);
 	public readonly memo_open = signal<boolean>(false);
@@ -77,9 +73,6 @@ export class EcashGeneralIssueComponent {
 
 	public readonly can_submit = computed(() => (this.amount() ?? 0) > 0 && this.amount_status() === 'VALID' && !this.submitting());
 
-	/** Fraction digits the amount is entered with, e.g. cents for usd */
-	public readonly decimals = computed(() => getUnitMeta(this.unit()).decimals);
-
 	/** The entered amount in the unit's base units, as the mint counts it */
 	public readonly base_amount = computed(() => {
 		const amount = this.amount();
@@ -87,7 +80,7 @@ export class EcashGeneralIssueComponent {
 	});
 
 	/** The mint's own limits for issuing in the selected unit, in base units */
-	public readonly limits = computed(() => {
+	public readonly limits = computed((): EcashAmountLimits => {
 		const method = this.data.mint.getIssueMethod(this.unit());
 		return {min: method?.min_amount ?? null, max: method?.max_amount ?? null};
 	});
@@ -100,33 +93,6 @@ export class EcashGeneralIssueComponent {
 
 	private readonly memo_input = viewChild<ElementRef<HTMLTextAreaElement>>('memo_input');
 
-	constructor() {
-		effect(() => this.applyLimits());
-	}
-
-	/* *******************************************************
-		Form
-	******************************************************** */
-
-	/** Sets the amount from its typed text, as an edit, so a breach of the mint's limits shows */
-	private setAmountText(text: string): void {
-		this.amount_text.set(text);
-		this.form.controls.amount.setValue(text === '' ? null : Number(text));
-		this.form.controls.amount.markAsDirty();
-		this.form.controls.amount.markAsTouched();
-	}
-
-	/** Holds the amount, entered in display units, to the unit's precision and the mint's limits */
-	private applyLimits(): void {
-		const unit = this.unit();
-		const {min, max} = this.limits();
-		const validators = [OrchardValidators.decimals(this.decimals())];
-		if (min !== null) validators.push(Validators.min(toDisplayAmount(unit, min)));
-		if (max !== null) validators.push(Validators.max(toDisplayAmount(unit, max)));
-		this.form.controls.amount.setValidators(validators);
-		this.form.controls.amount.updateValueAndValidity();
-	}
-
 	/* *******************************************************
 		Actions
 	******************************************************** */
@@ -135,20 +101,7 @@ export class EcashGeneralIssueComponent {
 	public onUnit(unit: string): void {
 		if (this.submitting()) return;
 		this.unit.set(unit);
-		this.amount_text.set('');
 		this.form.controls.amount.reset();
-	}
-
-	/** Applies a key from the amount or the keypad, within the unit's precision */
-	public onKey(key: string): void {
-		if (this.submitting()) return;
-		this.setAmountText(applyKeypadKey(this.amount_text(), key, this.decimals()));
-	}
-
-	/** Replaces the amount with pasted or retyped text, still held to the unit's precision */
-	public onReplace(text: string): void {
-		if (this.submitting()) return;
-		this.setAmountText([...text].reduce((amount, key) => applyKeypadKey(amount, key, this.decimals()), ''));
 	}
 
 	/** Opens the memo field the sheet keeps folded, focused, or folds it again; a written memo is kept either way */
