@@ -1,7 +1,7 @@
 /* Application Dependencies */
 import {MintInfo} from '@client/modules/mint/classes/mint-info.class';
 /* Shared Dependencies */
-import {OrchardEcashMint, OrchardNut4Method} from '@shared/generated.types';
+import {OrchardEcashMint, OrchardNut4Method, OrchardNut5Method} from '@shared/generated.types';
 
 /** Issuing always takes a bolt11 quote, matching the server's issue saga */
 const ISSUE_METHOD = 'bolt11';
@@ -46,6 +46,20 @@ export class EcashMint implements OrchardEcashMint {
 		return nut4.methods.filter((method) => method.method === ISSUE_METHOD);
 	}
 
+	/** The melting methods the mint pays with; none until info is fetched or while the mint has melting disabled */
+	public get melt_methods(): OrchardNut5Method[] {
+		const nut5 = this.info?.nuts.nut5;
+		if (!nut5 || nut5.disabled) return [];
+		return nut5.methods;
+	}
+
+	/** Why this mint can't pay out right now, per its NUT-05 settings; null when it can */
+	public get melt_blocked(): string | null {
+		if (!this.info) return "Waiting for this mint's info";
+		if (this.info.nuts.nut5.disabled) return 'Melting is disabled on this mint';
+		return null;
+	}
+
 	/** Units ecash can be issued in */
 	public get issue_units(): string[] {
 		return [...new Set(this.issue_methods.map((method) => method.unit))];
@@ -62,6 +76,11 @@ export class EcashMint implements OrchardEcashMint {
 	/** The issuing method for a unit, carrying the mint's limits */
 	public getIssueMethod(unit: string): OrchardNut4Method | null {
 		return this.issue_methods.find((method) => method.unit === unit) ?? null;
+	}
+
+	/** The melting method for a payment method and unit, carrying the mint's limits */
+	public getMeltMethod(method: string, unit: string): OrchardNut5Method | null {
+		return this.melt_methods.find((candidate) => candidate.method === method && candidate.unit === unit) ?? null;
 	}
 
 	constructor(oem: OrchardEcashMint) {

@@ -1,17 +1,18 @@
 /* Shared Dependencies */
-import {OrchardNut4} from '@shared/generated.types';
+import {OrchardNut4, OrchardNut5} from '@shared/generated.types';
 /* Local Dependencies */
 import {EcashMint} from './ecash-mint.class';
 
 describe('EcashMint', () => {
-	const withNut4 = (nut4: OrchardNut4 | null) =>
+	const withNut4 = (nut4: OrchardNut4 | null, nut5: OrchardNut5 = {disabled: false, methods: []}) =>
 		new EcashMint({
 			id: 'mint-1',
 			urls: ['https://mint.orchard.example:3338'],
 			is_orchard: true,
 			created_at: 0,
-			info: nut4 ? {nuts: {nut4, nut5: {disabled: false, methods: []}}} : null,
+			info: nut4 ? {nuts: {nut4, nut5}} : null,
 		});
+	const NO_NUT4: OrchardNut4 = {disabled: false, methods: []};
 
 	it('falls back to its host while it has no info', () => {
 		const mint = withNut4(null);
@@ -44,5 +45,25 @@ describe('EcashMint', () => {
 		expect(withNut4({disabled: false, methods: [{method: 'bolt12', unit: 'sat'}]}).issue_blocked).toBe(
 			'Your mint offers no Lightning minting',
 		);
+	});
+
+	it('melts with every NUT-05 method, carrying the limits, and with none while melting is disabled', () => {
+		const methods = [
+			{method: 'bolt11', unit: 'sat', max_amount: 100000},
+			{method: 'onchain', unit: 'sat'},
+		];
+		const mint = withNut4(NO_NUT4, {disabled: false, methods});
+		expect(mint.melt_methods).toEqual(methods);
+		expect(mint.getMeltMethod('bolt11', 'sat')).toEqual(jasmine.objectContaining({max_amount: 100000}));
+		expect(mint.getMeltMethod('bolt11', 'usd')).toBeNull();
+		expect(mint.getMeltMethod('bolt12', 'sat')).toBeNull();
+		expect(withNut4(NO_NUT4, {disabled: true, methods}).melt_methods).toEqual([]);
+		expect(withNut4(null).melt_methods).toEqual([]);
+	});
+
+	it("explains why it can't melt, per its NUT-05 settings", () => {
+		expect(withNut4(null).melt_blocked).toBe("Waiting for this mint's info");
+		expect(withNut4(NO_NUT4, {disabled: true, methods: []}).melt_blocked).toBe('Melting is disabled on this mint');
+		expect(withNut4(NO_NUT4).melt_blocked).toBeNull();
 	});
 });
