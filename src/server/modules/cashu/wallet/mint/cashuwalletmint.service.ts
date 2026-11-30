@@ -8,6 +8,7 @@ import {In, Raw, Repository} from 'typeorm';
 import {DateTime} from 'luxon';
 import {
 	JSONInt,
+	KeyChain,
 	Mint,
 	MintInfo,
 	NetworkError,
@@ -163,9 +164,7 @@ export class CashuWalletMintService {
 		const mint_url = this.parseMintUrl(url);
 		const known = await this.findKnownMint(user_id, mint_url, identity);
 		if (known) return {url: mint_url, known};
-		const fetched = await this.memoize(this.lookups, `${allow_local}:${mint_url}`, STATUS_TTL_MS, () =>
-			this.fetchMint(mint_url, allow_local),
-		);
+		const fetched = await this.fetchMintShared(mint_url, allow_local);
 		const redirected_known = fetched.url === mint_url ? null : await this.findKnownMint(user_id, fetched.url, identity);
 		if (redirected_known) return {url: fetched.url, known: redirected_known};
 		const pubkey = fetched.info.pubkey || null;
@@ -217,6 +216,15 @@ export class CashuWalletMintService {
 	/** Loaded cashu-ts wallet for a mint and unit, cached briefly; cashu-ts repairs stale keysets itself */
 	public getWallet(mint_id: string, unit: string): Promise<Wallet> {
 		return this.memoize(this.wallets, `${mint_id}:${unit}`, WALLET_TTL_MS, () => this.loadWallet(mint_id, unit));
+	}
+
+	/** cashu-ts wallet for a mint outside the wallet that reads a token's fee and state: the looked-up info and the mint's keysets without keys, through the guarded transport and cached nowhere */
+	public async loadOutsideWallet(url: string, unit: string, allow_local: boolean): Promise<Wallet> {
+		const mint = new Mint(url, {customRequest: this.cashuWalletMintTransportService.guardedRequest(allow_local)});
+		const [fetched, {keysets}] = await Promise.all([this.fetchMintShared(url, allow_local), mint.getKeySets()]);
+		const wallet = new Wallet(mint, {unit});
+		wallet.loadMintFromCache(fetched.info.cache, KeyChain.mintToCacheDTO(url, keysets, []));
+		return wallet;
 	}
 
 	/** A user's wallet at a mint for building outputs: the shared wallet's client and keys with the user's seed and counters; keys it repairs reach the shared wallet */
@@ -519,6 +527,11 @@ export class CashuWalletMintService {
 	/** Whether a wallet mint has the given pubkey or shares a URL */
 	private matchesIdentity(mint: CashuWalletMint, pubkey: string | null, urls: string[]): boolean {
 		return (!!pubkey && mint.pubkey === pubkey) || mint.urls.some((url) => urls.includes(url));
+	}
+
+	/** A mint's /v1/info lookup, shared across users for 60s per URL */
+	private fetchMintShared(mint_url: string, allow_local: boolean): Promise<CashuWalletMintFetch> {
+		return this.memoize(this.lookups, `${allow_local}:${mint_url}`, STATUS_TTL_MS, () => this.fetchMint(mint_url, allow_local));
 	}
 
 	/** Time a fresh /v1/info against Orchard's clock; a redirect is followed to the mint behind it, which is then known by the first URL it publishes */

@@ -192,8 +192,8 @@ export type CashuWalletReceiveTokenPreview = {
 	amount: number;
 	unit: string;
 	memo: string | null;
-	fee: number | null;
-	claimed: boolean | null;
+	fee: number;
+	claimed: boolean;
 	mint: CashuWalletMintLookup;
 };
 

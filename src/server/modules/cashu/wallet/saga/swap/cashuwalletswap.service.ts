@@ -160,24 +160,25 @@ export class CashuWalletSwapService {
 		Receive
 	******************************************************** */
 
-	/** What a token holds and the mint it's from; fee and claimed state once that mint is in the wallet */
+	/** What a token holds, its fee and claimed state, and the mint it's from; a mint outside the wallet is asked directly */
 	public async previewReceive(user_id: string, token: string, allow_local: boolean): Promise<CashuWalletReceiveTokenPreview> {
 		const encoded = token.trim();
 		const metadata = this.readToken(encoded);
 		const mint = await this.cashuWalletMintService.lookupMint(user_id, metadata.mint, allow_local);
-		const preview: CashuWalletReceiveTokenPreview = {
+		const wallet = mint.mint_id
+			? await this.cashuWalletMintService.getWallet(mint.mint_id, metadata.unit)
+			: await this.cashuWalletMintService.loadOutsideWallet(mint.url, metadata.unit, allow_local);
+		// An outside wallet was just loaded, so there are no stale keysets to reload
+		const proofs = mint.mint_id ? await this.decodeProofs(wallet, encoded) : wallet.decodeToken(encoded).proofs;
+		const {unspent} = await wallet.groupProofsByState(proofs);
+		return {
 			amount: metadata.amount.toNumber(),
 			unit: metadata.unit,
 			memo: metadata.memo ?? null,
-			fee: null,
-			claimed: null,
+			fee: wallet.getFeesForProofs(proofs).toNumber(),
+			claimed: unspent.length < proofs.length,
 			mint,
 		};
-		if (mint.match !== WalletMintMatch.URL || !mint.mint_id) return preview;
-		const wallet = await this.cashuWalletMintService.getWallet(mint.mint_id, metadata.unit);
-		const proofs = await this.decodeProofs(wallet, encoded);
-		const {unspent} = await wallet.groupProofsByState(proofs);
-		return {...preview, fee: wallet.getFeesForProofs(proofs).toNumber(), claimed: unspent.length < proofs.length};
 	}
 
 	/** Receive a token by swapping its proofs for the wallet's own; a mint not in the wallet is added only with add_mint */

@@ -20,11 +20,11 @@ export class OrchardEcashReceiveTokenPreview {
 	@Field(() => String, {nullable: true, description: 'Note the sender attached'})
 	memo: string | null;
 
-	@Field(() => Float, {nullable: true, description: "The mint's fee for receiving it; null until its mint is in the wallet"})
-	fee: number | null;
+	@Field(() => Float, {description: "The mint's fee for receiving it"})
+	fee: number;
 
-	@Field(() => Boolean, {nullable: true, description: 'Whether any of it is already spent; null until its mint is in the wallet'})
-	claimed: boolean | null;
+	@Field(() => Boolean, {description: 'Whether any of it is already spent'})
+	claimed: boolean;
 
 	@Field(() => OrchardEcashMintLookup, {description: 'The mint the token is from, and how it matches one in the wallet'})
 	mint: OrchardEcashMintLookup;

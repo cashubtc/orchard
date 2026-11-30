@@ -41,6 +41,7 @@ import {CashuWalletSwapService} from './cashuwalletswap.service.js';
 const ORCHARD_API = 'http://localhost:3338';
 const ORCHARD_URL = 'https://mint.orchard.example';
 const CEDAR = 'https://203.0.113.10';
+const CEDAR_ALT = 'https://203.0.113.11';
 
 describe('CashuWalletSwapService', () => {
 	let service: CashuWalletSwapService;
@@ -444,7 +445,7 @@ describe('CashuWalletSwapService', () => {
 			expect(await balance('user-2')).toBe(30);
 		});
 
-		it('previews a token with its fee and claimed state once its mint is in the wallet', async () => {
+		it('previews a token from a wallet mint with its fee and claimed state', async () => {
 			const mint_id = await funded();
 			const sent = await send(mint_id, 30, 'Lunch');
 			expect(await service.previewReceive('user-2', sent.token!, false)).toMatchObject({
@@ -463,15 +464,47 @@ describe('CashuWalletSwapService', () => {
 			const mint_id = (await mint_service.addMint('user-1', CEDAR)).id;
 			await fund(mint_id, 100, cedar());
 			const sent = await send(mint_id, 10);
-			expect(await service.previewReceive('user-2', sent.token!, false)).toMatchObject({
-				fee: null,
-				claimed: null,
-				mint: {url: CEDAR, match: null, mint_id: null},
-			});
+			fetch_service.fetchWithProxy.mockClear();
+			const preview = await service.previewReceive('user-2', sent.token!, false);
+			expect(preview).toMatchObject({claimed: false, mint: {url: CEDAR, match: null, mint_id: null}});
+			expect(preview.fee).toBeGreaterThan(0);
+			expect(fetch_service.fetchWithProxy.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
+				'/v1/keysets',
+				'/v1/checkstate',
+			]);
 			await expect(receive(sent.token!)).rejects.toEqual(walletError(`Add ${CEDAR} to receive this token`));
-			expect(await receive(sent.token!, true)).toMatchObject({state: WalletOperationState.FINALIZED, mint_id: expect.any(String)});
+			expect(await receive(sent.token!, true)).toMatchObject({
+				state: WalletOperationState.FINALIZED,
+				mint_id: expect.any(String),
+				fee: preview.fee,
+			});
 			expect(await data_source.getRepository(CashuWalletMint).findOneBy({user_id: 'user-2', pubkey: '02cedar'})).toMatchObject({
 				urls: [CEDAR],
+			});
+		});
+
+		it('previews a spent token from a mint outside the wallet as claimed', async () => {
+			const mint_id = (await mint_service.addMint('user-1', CEDAR)).id;
+			await fund(mint_id, 100, cedar());
+			const sent = await send(mint_id, 10);
+			await service.receiveToken('user-1', sent.token!, false, false);
+			expect(await service.previewReceive('user-2', sent.token!, false)).toMatchObject({claimed: true, mint: {match: null}});
+		});
+
+		it('previews a token naming a wallet mint at another URL through that mint', async () => {
+			mints.set(CEDAR_ALT, cedar());
+			await mint_service.addMint('user-2', CEDAR);
+			const outsider = new Wallet(new Mint(CEDAR_ALT, {customRequest: fakeMintRequest(cedar())}), {unit: 'sat'});
+			await outsider.loadMint();
+			const quote = await outsider.createMintQuoteBolt11(16);
+			cedar().mint_quotes.get(quote.quote)!.state = 'PAID';
+			const proofs = await outsider.mintProofsBolt11(16, quote.quote);
+			const token = getEncodedToken({mint: CEDAR_ALT, proofs, unit: 'sat'});
+
+			expect(await service.previewReceive('user-2', token, false)).toMatchObject({
+				fee: 1,
+				claimed: false,
+				mint: {url: CEDAR_ALT, match: WalletMintMatch.PUBKEY},
 			});
 		});
 
