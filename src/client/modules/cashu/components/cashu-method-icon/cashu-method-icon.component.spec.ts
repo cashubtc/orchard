@@ -27,12 +27,9 @@ describe('CashuMethodIconComponent', () => {
 		expect(component).toBeTruthy();
 	});
 
-	it('draws a font icon small by default, or at the size asked for', () => {
+	it('draws a small font icon', () => {
 		expect(icon().textContent.trim()).toBe('bolt');
 		expect(icon().classList).toContain('icon-sm');
-		fixture.componentRef.setInput('size', null);
-		fixture.detectChanges();
-		expect(icon().classList).not.toContain('icon-sm');
 	});
 
 	it('draws an svg icon by name', () => {

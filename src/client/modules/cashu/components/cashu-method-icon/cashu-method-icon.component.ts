@@ -1,5 +1,5 @@
 /* Core Dependencies */
-import {ChangeDetectionStrategy, Component, computed, input} from '@angular/core';
+import {ChangeDetectionStrategy, Component, input} from '@angular/core';
 /* Native Dependencies */
 import {CashuMethodDisplay} from '@client/modules/cashu/types/cashu.types';
 
@@ -12,7 +12,4 @@ import {CashuMethodDisplay} from '@client/modules/cashu/types/cashu.types';
 })
 export class CashuMethodIconComponent {
 	public readonly display = input.required<CashuMethodDisplay>();
-	public readonly size = input<'sm' | 'md' | 'lg' | null>('sm');
-
-	public readonly size_class = computed(() => (this.size() ? `icon-${this.size()}` : ''));
 }
