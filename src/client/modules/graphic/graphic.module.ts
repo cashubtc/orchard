@@ -15,6 +15,7 @@ import {GraphicStatusComponent} from './components/graphic-status/graphic-status
 import {GraphicGroundskeeperComponent} from './components/graphic-groundskeeper/graphic-groundskeeper.component';
 import {GraphicQrComponent} from './components/graphic-qr/graphic-qr.component';
 import {GraphicQrDialogComponent} from './components/graphic-qr-dialog/graphic-qr-dialog.component';
+import {GraphicQrAnimatedComponent} from './components/graphic-qr-animated/graphic-qr-animated.component';
 import {GraphicCoinStackComponent} from './components/graphic-coin-stack/graphic-coin-stack.component';
 
 @NgModule({
@@ -27,6 +28,7 @@ import {GraphicCoinStackComponent} from './components/graphic-coin-stack/graphic
 		GraphicGroundskeeperComponent,
 		GraphicQrComponent,
 		GraphicQrDialogComponent,
+		GraphicQrAnimatedComponent,
 		GraphicCoinStackComponent,
 	],
 	imports: [CommonModule, MatIconModule, MatDialogModule, MatButtonModule, MatSliderModule],
@@ -38,6 +40,7 @@ import {GraphicCoinStackComponent} from './components/graphic-coin-stack/graphic
 		GraphicStatusComponent,
 		GraphicGroundskeeperComponent,
 		GraphicQrComponent,
+		GraphicQrAnimatedComponent,
 		GraphicCoinStackComponent,
 	],
 })

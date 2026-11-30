@@ -1,0 +1,4 @@
+<!-- Frames carry little and a scanner skips a missed one, so the sparsest error correction keeps the modules large -->
+@if (frame()) {
+	<orc-graphic-qr [data]="frame()" [size]="size()" ecc="low"></orc-graphic-qr>
+}
