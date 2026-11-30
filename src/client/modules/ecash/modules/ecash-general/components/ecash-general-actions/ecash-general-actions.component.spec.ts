@@ -26,9 +26,17 @@ describe('EcashGeneralActionsComponent', () => {
 		expect(component).toBeTruthy();
 	});
 
-	it('hides issuing when it is not allowed and keeps send and receive disabled', () => {
+	it('hides issuing when it is not allowed and keeps send disabled', () => {
 		expect(buttons().length).toBe(2);
-		expect(buttons().every((button) => button.disabled)).toBeTrue();
+		expect(buttons()[0].disabled).toBeTrue();
+		expect(buttons()[1].disabled).toBeFalse();
+	});
+
+	it('emits receive when picked', () => {
+		const receive = jasmine.createSpy('receive');
+		component.receive.subscribe(receive);
+		buttons()[1].click();
+		expect(receive).toHaveBeenCalled();
 	});
 
 	it("disables issuing with the reason in place of its detail when the mint can't issue", () => {

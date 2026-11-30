@@ -40,6 +40,11 @@ import {EcashGeneralMintHeaderComponent} from './components/ecash-general-mint-h
 import {EcashGeneralMintDetailsComponent} from './components/ecash-general-mint-details/ecash-general-mint-details.component';
 import {EcashGeneralBackupComponent} from './components/ecash-general-backup/ecash-general-backup.component';
 import {EcashGeneralRestoreUrlsComponent} from './components/ecash-general-restore-urls/ecash-general-restore-urls.component';
+import {EcashGeneralSendReceiveComponent} from './components/ecash-general-send-receive/ecash-general-send-receive.component';
+import {EcashGeneralReceiveTokenComponent} from './components/ecash-general-receive-token/ecash-general-receive-token.component';
+import {EcashGeneralMethodChipComponent} from './components/ecash-general-method-chip/ecash-general-method-chip.component';
+import {EcashGeneralFactComponent} from './components/ecash-general-fact/ecash-general-fact.component';
+import {EcashGeneralPaymentInputComponent} from './components/ecash-general-payment-input/ecash-general-payment-input.component';
 
 @NgModule({
 	declarations: [
@@ -63,6 +68,11 @@ import {EcashGeneralRestoreUrlsComponent} from './components/ecash-general-resto
 		EcashGeneralMintDetailsComponent,
 		EcashGeneralBackupComponent,
 		EcashGeneralRestoreUrlsComponent,
+		EcashGeneralSendReceiveComponent,
+		EcashGeneralReceiveTokenComponent,
+		EcashGeneralMethodChipComponent,
+		EcashGeneralFactComponent,
+		EcashGeneralPaymentInputComponent,
 	],
 	imports: [
 		CommonModule,

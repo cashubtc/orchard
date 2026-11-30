@@ -16,6 +16,7 @@ import {EcashBalance} from '@client/modules/ecash/classes/ecash-balance.class';
 import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
 import {EcashMintStatus} from '@client/modules/ecash/classes/ecash-mint-status.class';
 import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
+import {ECASH_METHOD_DISPLAY} from '@client/modules/ecash/modules/ecash-general/constants/ecash-general.constants';
 import {
 	EcashActivityGroup,
 	EcashActivityProgress,
@@ -36,11 +37,9 @@ type EcashActivityKind = {
 	pending_pill?: string;
 };
 
-const ECASH_METHOD: CashuMethodDisplay = {label: 'Ecash', icon: 'payments', svg_icon: false};
-
 const ACTIVITY_KINDS: Record<WalletOperationType, EcashActivityKind> = {
 	[WalletOperationType.Issue]: {
-		method: ECASH_METHOD,
+		method: ECASH_METHOD_DISPLAY.ecash,
 		titles: {done: 'Issued', open: 'Issuing', failed: 'Issue failed'},
 		outgoing: false,
 	},
@@ -49,12 +48,12 @@ const ACTIVITY_KINDS: Record<WalletOperationType, EcashActivityKind> = {
 		outgoing: false,
 	},
 	[WalletOperationType.Receive]: {
-		method: ECASH_METHOD,
+		method: ECASH_METHOD_DISPLAY.ecash,
 		titles: {done: 'Received', open: 'Receiving', failed: 'Receive failed'},
 		outgoing: false,
 	},
 	[WalletOperationType.Send]: {
-		method: ECASH_METHOD,
+		method: ECASH_METHOD_DISPLAY.ecash,
 		titles: {done: 'Sent', open: 'Sent', failed: 'Send failed'},
 		outgoing: true,
 		pending_pill: 'Unclaimed',

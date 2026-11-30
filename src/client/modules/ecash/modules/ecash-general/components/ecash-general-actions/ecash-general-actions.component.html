@@ -26,7 +26,7 @@
 					<span class="ecash-action-detail font-size-xs orc-outline-color">Create a token or a public link</span>
 				</div>
 			</button>
-			<button type="button" class="ecash-action orc-high-card" disabled>
+			<button type="button" class="ecash-action orc-high-card" matRipple (click)="receive.emit()">
 				<mat-icon>call_received</mat-icon>
 				<div class="flex flex-column flex-grow">
 					<span class="font-weight-semi-bold">Receive</span>

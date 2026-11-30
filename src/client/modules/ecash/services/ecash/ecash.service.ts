@@ -2,7 +2,7 @@
 import {Injectable, inject} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 /* Vendor Dependencies */
-import {BehaviorSubject, catchError, map, Observable, of, tap, throwError} from 'rxjs';
+import {BehaviorSubject, catchError, filter, map, Observable, of, take, tap, throwError} from 'rxjs';
 /* Application Dependencies */
 import {getApiQuery} from '@client/modules/api/helpers/api.helpers';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
@@ -88,6 +88,7 @@ import {
 	MutationEcash_Send_TokenArgs,
 	QueryEcash_OperationsArgs,
 	QueryEcash_Send_Token_PreviewArgs,
+	WalletOperationState,
 } from '@shared/generated.types';
 
 @Injectable({
@@ -456,6 +457,14 @@ export class EcashService {
 		return this.apiSocketService
 			.subscribe<EcashOperationWatchResponse>(ECASH_OPERATION_WATCH_SUBSCRIPTION, {id})
 			.pipe(map((data) => new EcashOperation(data.ecash_operation_watch)));
+	}
+
+	/** An operation once it stops executing: finalized, failed, or a sent token waiting to be claimed */
+	public watchSettled(id: string): Observable<EcashOperation> {
+		return this.watchOperation(id).pipe(
+			filter((operation) => operation.state !== WalletOperationState.Executing),
+			take(1),
+		);
 	}
 
 	/** A mint quote now, then each change until it takes no more payments; unsubscribing ends the watch */

@@ -1,0 +1,71 @@
+/* Core Dependencies */
+import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {FormControl} from '@angular/forms';
+/* Native Dependencies */
+import {OrcEcashGeneralModule} from '@client/modules/ecash/modules/ecash-general/ecash-general.module';
+/* Local Dependencies */
+import {EcashGeneralPaymentInputComponent} from './ecash-general-payment-input.component';
+
+describe('EcashGeneralPaymentInputComponent', () => {
+	let component: EcashGeneralPaymentInputComponent;
+	let fixture: ComponentFixture<EcashGeneralPaymentInputComponent>;
+	let control: FormControl<string>;
+
+	const text_area = (): HTMLTextAreaElement => fixture.nativeElement.querySelector('textarea');
+
+	beforeEach(async () => {
+		control = new FormControl<string>('', {nonNullable: true});
+		await TestBed.configureTestingModule({
+			imports: [OrcEcashGeneralModule],
+		}).compileComponents();
+
+		fixture = TestBed.createComponent(EcashGeneralPaymentInputComponent);
+		component = fixture.componentInstance;
+		fixture.componentRef.setInput('control', control);
+		fixture.componentRef.setInput('label', 'Ecash token');
+		fixture.detectChanges();
+	});
+
+	it('should create', () => {
+		expect(component).toBeTruthy();
+	});
+
+	it('grows to four rows, then fades the bottom while more is below and the top once scrolled down', () => {
+		expect(component.max_rows).toBe(4);
+		control.setValue('cashuB'.padEnd(2000, 'x'));
+		fixture.detectChanges();
+		expect(component.fade_bottom()).toBeTrue();
+		expect(component.fade_top()).toBeFalse();
+
+		text_area().scrollTop = text_area().scrollHeight;
+		component.measure();
+		expect(component.fade_top()).toBeTrue();
+		expect(component.fade_bottom()).toBeFalse();
+	});
+
+	it('shows the string from its start again on leaving the field', () => {
+		control.setValue('cashuB'.padEnd(2000, 'x'));
+		fixture.detectChanges();
+		text_area().scrollTop = text_area().scrollHeight;
+		component.onBlur();
+		expect(text_area().scrollTop).toBe(0);
+		expect(component.fade_top()).toBeFalse();
+	});
+
+	it('counts the characters while focused', () => {
+		control.setValue('cashuB');
+		text_area().dispatchEvent(new Event('focus'));
+		fixture.detectChanges();
+		expect(fixture.nativeElement.textContent).toContain('6 characters');
+	});
+
+	it('keeps Enter from breaking the line, and clears the field from its cancel', () => {
+		const enter = new KeyboardEvent('keydown', {key: 'Enter', cancelable: true});
+		text_area().dispatchEvent(enter);
+		expect(enter.defaultPrevented).toBeTrue();
+
+		control.setValue('cashuB');
+		component.onCancel(new Event('click'));
+		expect(control.value).toBe('');
+	});
+});

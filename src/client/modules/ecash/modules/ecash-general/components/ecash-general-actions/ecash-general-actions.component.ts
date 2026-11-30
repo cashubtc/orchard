@@ -16,6 +16,7 @@ export class EcashGeneralActionsComponent {
 	public readonly device_type = input.required<DeviceType>();
 
 	public readonly issue = output<void>();
+	public readonly receive = output<void>();
 
 	/** Phones show the actions as a row of compact tiles */
 	public readonly tiles = computed(() => this.device_type() === 'mobile');

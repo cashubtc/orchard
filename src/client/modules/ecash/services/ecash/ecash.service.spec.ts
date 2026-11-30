@@ -41,4 +41,29 @@ describe('EcashService', () => {
 		expect(subscribe_spy).toHaveBeenCalledWith(ECASH_OPERATION_WATCH_SUBSCRIPTION, {id: 'op-1'});
 		expect(seen).toEqual([new EcashOperation(operation)]);
 	});
+
+	it('watches an operation until it stops executing, once', () => {
+		const operation = (state: WalletOperationState): {ecash_operation_watch: OrchardEcashOperation} => ({
+			ecash_operation_watch: {
+				id: 'op-1',
+				mint_id: 'mint-1',
+				type: WalletOperationType.Send,
+				state,
+				unit: 'sat',
+				amount: 2100,
+				created_at: 0,
+				updated_at: 0,
+			},
+		});
+		spyOn(TestBed.inject(ApiSocketService), 'subscribe').and.returnValue(
+			of(
+				operation(WalletOperationState.Executing),
+				operation(WalletOperationState.Pending),
+				operation(WalletOperationState.Finalized),
+			),
+		);
+		const seen: WalletOperationState[] = [];
+		service.watchSettled('op-1').subscribe((settled) => seen.push(settled.state));
+		expect(seen).toEqual([WalletOperationState.Pending]);
+	});
 });

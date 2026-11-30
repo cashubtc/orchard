@@ -26,13 +26,17 @@ import {getMintStatusPill} from '@client/modules/ecash/modules/ecash-general/hel
 import {EcashGeneralMintAddComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-mint-add/ecash-general-mint-add.component';
 import {EcashGeneralMintViewComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-mint-view/ecash-general-mint-view.component';
 import {EcashGeneralBackupComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-backup/ecash-general-backup.component';
+import {EcashGeneralSendReceiveComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-send-receive/ecash-general-send-receive.component';
 import {
 	EcashBackupPanelData,
 	EcashIssuePanelData,
 	EcashMintAddPanelData,
 	EcashMintStatusPill,
 	EcashMintViewPanelData,
+	EcashSendReceivePanelData,
 } from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
+/* Shared Dependencies */
+import {WalletOperationState, WalletOperationType} from '@shared/generated.types';
 
 const ACTIVITY_RECENT_COUNT = 8;
 
@@ -81,6 +85,9 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 	public readonly backup_due = computed(
 		() => !this.loading_seed() && !this.seed()?.backed_up_at && this.balances().some((balance) => balance.balance > 0),
 	);
+
+	/** Ids of executing operations already followed, so each is watched once */
+	private readonly following = new Set<string>();
 
 	private subscriptions: Subscription = new Subscription();
 
@@ -184,12 +191,28 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 				next: ({operations}) => {
 					this.operations.set(operations);
 					this.loading_operations.set(false);
+					this.followExecuting(operations);
 				},
 				error: (error) => {
 					console.error(error);
 					this.loading_operations.set(false);
 				},
 			});
+	}
+
+	/** Watches each executing operation once, even one a closed panel started; one that settles reloads what it changed, and a lost watch is retried on the next reload */
+	private followExecuting(operations: EcashOperation[]): void {
+		for (const operation of operations) {
+			if (operation.state !== WalletOperationState.Executing || this.following.has(operation.id)) continue;
+			this.following.add(operation.id);
+			this.ecashService
+				.watchSettled(operation.id)
+				.pipe(takeUntilDestroyed(this.destroyRef))
+				.subscribe({
+					next: (settled) => this.onEcashMoved(settled),
+					error: () => this.following.delete(operation.id),
+				});
+		}
 	}
 
 	/** Whether the wallet's recovery words were backed up; without it the reminder still shows once the wallet holds ecash */
@@ -261,6 +284,35 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 				this.loadMintReserves();
 				this.loadOperations();
 			});
+	}
+
+	/** Opens the receive panel, which reads the mints and balances live; closed while a receive still runs, the activity reloads and follows it */
+	public onReceive(): void {
+		const data: EcashSendReceivePanelData = {
+			direction: 'receive',
+			mints: this.mints,
+			balances: this.balances,
+			changed: (operation) => this.onEcashMoved(operation),
+		};
+		this.formPanelService
+			.open<EcashSendReceivePanelData, boolean>(EcashGeneralSendReceiveComponent, {data})
+			.afterClosed()
+			.pipe(takeUntilDestroyed(this.destroyRef))
+			.subscribe((running) => {
+				if (running) this.loadOperations();
+			});
+	}
+
+	/** Shows the moved ecash's unit and reloads what it changed: balances and activity, and for a receive the mints with that mint's status, as it may add a mint or a URL */
+	private onEcashMoved(operation: EcashOperation): void {
+		this.selected_unit.set(operation.unit.toLowerCase());
+		this.ecashService.clearBalancesCache();
+		this.loadBalances();
+		this.loadOperations();
+		if (operation.type !== WalletOperationType.Receive) return;
+		this.ecashService.clearMintsCache();
+		this.loadMints();
+		this.loadMintStatuses(operation.mint_id);
 	}
 
 	/** Opens the add-mint panel; an added mint refreshes the mints and their statuses */

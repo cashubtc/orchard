@@ -33,6 +33,7 @@ import {FormDaterangeScrollPickerComponent} from './components/form-daterange-sc
 import {FormMarkdownEditorComponent} from './components/form-markdown-editor/form-markdown-editor.component';
 import {FormCronBuilderComponent} from './components/form-cron-builder/form-cron-builder.component';
 import {FormKeypadComponent} from './components/form-keypad/form-keypad.component';
+import {FormPanelLayoutComponent} from './components/form-panel-layout/form-panel-layout.component';
 
 @NgModule({
 	declarations: [
@@ -50,6 +51,7 @@ import {FormKeypadComponent} from './components/form-keypad/form-keypad.componen
 		FormMarkdownEditorComponent,
 		FormCronBuilderComponent,
 		FormKeypadComponent,
+		FormPanelLayoutComponent,
 	],
 	imports: [
 		CommonModule,
@@ -85,6 +87,7 @@ import {FormKeypadComponent} from './components/form-keypad/form-keypad.componen
 		FormMarkdownEditorComponent,
 		FormCronBuilderComponent,
 		FormKeypadComponent,
+		FormPanelLayoutComponent,
 	],
 })
 export class OrcFormModule {}

@@ -39,6 +39,27 @@ export type EcashIssuePanelData = {
 	unit: string | null;
 };
 
+/** Which way ecash moves through the send and receive panel */
+export type EcashDirection = 'send' | 'receive';
+
+/** A way to send or receive: auto detects it from a paste, ecash is a token, the rest are payment methods */
+export type EcashMethod = 'auto' | 'ecash' | 'bolt11' | 'bolt12' | 'onchain';
+
+/** How a method shows: its chip label and icon, a short title, and what it does each way; null where it doesn't go that way */
+export type EcashMethodDisplay = CashuMethodDisplay & {
+	title: string;
+	receive: string | null;
+	send: string;
+};
+
+/** What the send and receive panel reads from the wallet page, live, and the call that tells the page ecash moved */
+export type EcashSendReceivePanelData = {
+	direction: EcashDirection;
+	mints: Signal<EcashMint[]>;
+	balances: Signal<EcashBalance[]>;
+	changed: (operation: EcashOperation) => void;
+};
+
 /** What the add-mint panel reads from the wallet page, live */
 export type EcashMintAddPanelData = {
 	mints: Signal<EcashMint[]>;

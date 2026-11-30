@@ -1,0 +1,40 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+// Alpha masks: black shows the text, transparent hides it, so the fade works over any theme's field colour
+$fade-top: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, 0.35) 1rem, #000 2.75rem);
+$fade-bottom: linear-gradient(to top, transparent 0, rgba(0, 0, 0, 0.18) 0.875rem, rgba(0, 0, 0, 0.55) 2.5rem, #000 4.375rem);
+$font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+
+:host {
+	@extend %block;
+	@extend %w-full;
+}
+
+// A payment string kept whole: broken anywhere so each line fills, faded where it runs past the box
+.ecash-payment-input-text {
+	@extend %resize-none;
+	@extend %text-break-all;
+	@extend %font-size-s;
+	font-family: $font-mono;
+	line-height: 1.375rem;
+
+	&.fade-top {
+		mask-image: $fade-top;
+	}
+
+	&.fade-bottom {
+		mask-image: $fade-bottom;
+	}
+
+	&.fade-top.fade-bottom {
+		mask-image: $fade-top, $fade-bottom;
+		mask-composite: intersect;
+	}
+}
+
+.ecash-payment-input-paste {
+	@extend %flex;
+	@extend %flex-items-center;
+	@extend %p-r-0-5;
+}

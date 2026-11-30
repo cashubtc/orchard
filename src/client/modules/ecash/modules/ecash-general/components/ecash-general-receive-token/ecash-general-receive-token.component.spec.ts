@@ -1,0 +1,223 @@
+/* Core Dependencies */
+import {ComponentFixture, TestBed, fakeAsync, tick} from '@angular/core/testing';
+import {HttpErrorResponse} from '@angular/common/http';
+/* Vendor Dependencies */
+import {of, throwError} from 'rxjs';
+/* Application Dependencies */
+import {FormPanelRef} from '@client/modules/form/services/form-panel/form-panel-ref';
+import {OrchardErrors} from '@client/modules/error/classes/error.class';
+/* Native Dependencies */
+import {OrcEcashGeneralModule} from '@client/modules/ecash/modules/ecash-general/ecash-general.module';
+import {EcashService} from '@client/modules/ecash/services/ecash/ecash.service';
+import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
+import {EcashBalance} from '@client/modules/ecash/classes/ecash-balance.class';
+import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
+import {EcashReceiveTokenPreview} from '@client/modules/ecash/classes/ecash-receive-token-preview.class';
+/* Shared Dependencies */
+import {
+	OrchardEcashMintLookup,
+	OrchardEcashReceiveTokenPreview,
+	WalletMintMatch,
+	WalletOperationState,
+	WalletOperationType,
+} from '@shared/generated.types';
+/* Local Dependencies */
+import {EcashGeneralReceiveTokenComponent} from './ecash-general-receive-token.component';
+
+describe('EcashGeneralReceiveTokenComponent', () => {
+	let component: EcashGeneralReceiveTokenComponent;
+	let fixture: ComponentFixture<EcashGeneralReceiveTokenComponent>;
+	let ecash_service: {previewReceiveToken: jasmine.Spy; receiveToken: jasmine.Spy; watchSettled: jasmine.Spy};
+	let panel_ref: {close: jasmine.Spy; setResult: jasmine.Spy};
+
+	const TOKEN = 'cashuBo2F0gqJhaUgA_9SLj17PgGFwgaNhYQFhc3hAYWNjMTI0MzVlN2I4NDg0YzNjZjE4NTAxNDkyMThhZjkwZjcxNmE1MmJmNGE1ZWQzNDdl';
+	const NUTS = {nut4: {disabled: false, methods: []}, nut5: {disabled: false, methods: []}};
+	const kelp = new EcashMint({
+		id: 'mint-1',
+		urls: ['https://mint.kelp.example'],
+		is_orchard: false,
+		created_at: 0,
+		info: {name: 'Kelp Mint', nuts: NUTS},
+	});
+
+	/** A preview of a 5,000 sat token from a mint the wallet has, unless told otherwise */
+	function previewOf(
+		mint: Partial<OrchardEcashMintLookup> = {match: WalletMintMatch.Url, mint_id: 'mint-1'},
+		token: Partial<OrchardEcashReceiveTokenPreview> = {},
+	): EcashReceiveTokenPreview {
+		return new EcashReceiveTokenPreview({
+			amount: 5000,
+			fee: 0,
+			unit: 'sat',
+			claimed: false,
+			mint: {url: 'https://mint.kelp.example', ...mint},
+			...token,
+		});
+	}
+
+	/** The receive operation, in a state */
+	function operationIn(state: WalletOperationState): EcashOperation {
+		return new EcashOperation({
+			id: 'op-1',
+			mint_id: 'mint-1',
+			type: WalletOperationType.Receive,
+			state,
+			unit: 'sat',
+			amount: 5000,
+			created_at: 0,
+			updated_at: 0,
+		});
+	}
+
+	beforeEach(async () => {
+		ecash_service = {
+			previewReceiveToken: jasmine.createSpy('previewReceiveToken').and.returnValue(of(previewOf())),
+			receiveToken: jasmine.createSpy('receiveToken').and.returnValue(of(operationIn(WalletOperationState.Finalized))),
+			watchSettled: jasmine.createSpy('watchSettled'),
+		};
+		panel_ref = {close: jasmine.createSpy('close'), setResult: jasmine.createSpy('setResult')};
+
+		await TestBed.configureTestingModule({
+			imports: [OrcEcashGeneralModule],
+			providers: [
+				{provide: EcashService, useValue: ecash_service},
+				{provide: FormPanelRef, useValue: panel_ref},
+			],
+		}).compileComponents();
+
+		fixture = TestBed.createComponent(EcashGeneralReceiveTokenComponent);
+		component = fixture.componentInstance;
+		fixture.componentRef.setInput('mints', [kelp]);
+		fixture.componentRef.setInput('balances', [new EcashBalance({mint_id: 'mint-1', unit: 'sat', balance: 17400})]);
+		fixture.detectChanges();
+	});
+
+	it('should create', () => {
+		expect(component).toBeTruthy();
+	});
+
+	it('marks the token field for the panel to focus once open, and focuses it on coming back from the review', fakeAsync(() => {
+		const field = (): HTMLTextAreaElement => fixture.nativeElement.querySelector('textarea');
+		expect(field().hasAttribute('cdkFocusInitial')).toBeTrue();
+
+		component.form.controls.token.setValue(TOKEN);
+		tick(300);
+		fixture.detectChanges();
+		expect(component.step()).toBe('review');
+
+		component.onBack();
+		fixture.detectChanges();
+		expect(component.step()).toBe('paste');
+		expect(document.activeElement).toBe(field());
+		expect(fixture.nativeElement.textContent).toContain('from Kelp Mint');
+	}));
+
+	it('checks a pasted token once typing settles, then reviews it', fakeAsync(() => {
+		component.form.controls.token.setValue(` cashu:${TOKEN} `);
+		tick(299);
+		expect(ecash_service.previewReceiveToken).not.toHaveBeenCalled();
+		tick(1);
+
+		expect(ecash_service.previewReceiveToken).toHaveBeenCalledWith(TOKEN);
+		expect(component.step()).toBe('review');
+		expect(component.mint_name()).toBe('Kelp Mint');
+		expect(component.caption()).toBeNull();
+	}));
+
+	it('says why text cannot be received: not a token, or a token already claimed', fakeAsync(() => {
+		component.form.controls.token.setValue('hello');
+		tick(300);
+		expect(component.error()).toBe('That is not an ecash token.');
+		expect(ecash_service.previewReceiveToken).not.toHaveBeenCalled();
+
+		ecash_service.previewReceiveToken.and.returnValue(of(previewOf(undefined, {claimed: true})));
+		component.form.controls.token.setValue(TOKEN);
+		tick(300);
+		expect(component.error()).toBe('This token was already claimed.');
+		expect(component.step()).toBe('paste');
+	}));
+
+	it("says when Orchard's server can't be reached, and checks the next paste", fakeAsync(() => {
+		ecash_service.previewReceiveToken.and.returnValue(throwError(() => new HttpErrorResponse({status: 0})));
+		component.form.controls.token.setValue(TOKEN);
+		tick(300);
+		expect(component.error()).toContain("Orchard's server did not respond");
+
+		ecash_service.previewReceiveToken.and.returnValue(of(previewOf()));
+		component.form.controls.token.setValue(`${TOKEN} `);
+		tick(300);
+		expect(component.step()).toBe('review');
+	}));
+
+	it('receives a token from a new mint by adding it, then shows what landed and the balance there', fakeAsync(() => {
+		ecash_service.previewReceiveToken.and.returnValue(of(previewOf({match: null, info: {name: 'Spruce Mint', nuts: NUTS}})));
+		const received = jasmine.createSpy('received');
+		component.received.subscribe(received);
+		component.form.controls.token.setValue(TOKEN);
+		tick(300);
+		expect(component.new_mint()).toBeTrue();
+		expect(component.caption()).toBe('Spruce Mint is added to your wallet and holds this ecash.');
+
+		component.onReceive();
+		expect(ecash_service.receiveToken).toHaveBeenCalledWith({token: TOKEN, add_mint: true});
+		expect(component.step()).toBe('done');
+		expect(received).toHaveBeenCalledWith(operationIn(WalletOperationState.Finalized));
+		expect(component.received_balance()).toBe(17400);
+	}));
+
+	it('adds a known mint’s new URL, and receives from a mint the wallet has without adding anything', fakeAsync(() => {
+		ecash_service.previewReceiveToken.and.returnValue(of(previewOf({match: WalletMintMatch.Pubkey, mint_id: 'mint-1'})));
+		component.form.controls.token.setValue(TOKEN);
+		tick(300);
+		expect(component.caption()).toBe('Same mint as Kelp Mint, matched by its key. This URL is added to it.');
+		component.onReceive();
+		expect(ecash_service.receiveToken).toHaveBeenCalledWith({token: TOKEN, add_mint: true});
+
+		ecash_service.previewReceiveToken.and.returnValue(of(previewOf()));
+		component.form.controls.token.setValue(`${TOKEN} `);
+		tick(300);
+		component.onReceive();
+		expect(ecash_service.receiveToken).toHaveBeenCalledWith({token: TOKEN, add_mint: false});
+	}));
+
+	it('watches a receive still running until it finishes, telling the page while it runs', fakeAsync(() => {
+		ecash_service.receiveToken.and.returnValue(of(operationIn(WalletOperationState.Executing)));
+		ecash_service.watchSettled.and.returnValue(of(operationIn(WalletOperationState.Finalized)));
+		component.form.controls.token.setValue(TOKEN);
+		tick(300);
+		component.onReceive();
+
+		expect(ecash_service.watchSettled).toHaveBeenCalledWith('op-1');
+		expect(component.step()).toBe('done');
+		expect(panel_ref.setResult.calls.allArgs()).toEqual([[true], [false]]);
+	}));
+
+	it('shows the fee on the review, and what lands net of it', fakeAsync(() => {
+		ecash_service.previewReceiveToken.and.returnValue(of(previewOf({match: null}, {fee: 1})));
+		component.form.controls.token.setValue(TOKEN);
+		tick(300);
+		fixture.detectChanges();
+
+		expect(component.landing()).toBe(4999);
+		expect(fixture.nativeElement.textContent).toContain('Fee');
+	}));
+
+	it("shows the server's refusal in the panel and lets the receive be tried again", fakeAsync(() => {
+		const errors = new OrchardErrors([{message: 'EcashWalletError', extensions: {code: 70001, details: 'Token already claimed'}}]);
+		ecash_service.receiveToken.and.returnValue(throwError(() => errors));
+		component.form.controls.token.setValue(TOKEN);
+		tick(300);
+		component.onReceive();
+		fixture.detectChanges();
+
+		expect(component.failure()).toBe('Token already claimed');
+		expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain('Token already claimed');
+		expect(panel_ref.setResult).toHaveBeenCalledWith(false);
+		expect(component.receiving()).toBeFalse();
+		expect(component.step()).toBe('review');
+
+		ecash_service.receiveToken.and.returnValue(of(operationIn(WalletOperationState.Finalized)));
+		component.onReceive();
+		expect(component.failure()).toBeNull();
+	}));
+});

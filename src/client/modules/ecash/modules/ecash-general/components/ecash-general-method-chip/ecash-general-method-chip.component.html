@@ -1,0 +1,15 @@
+<button
+	type="button"
+	class="ecash-method-chip orc-pill orc-pill-outlined"
+	matRipple
+	aria-haspopup="dialog"
+	[attr.aria-label]="'Method: ' + display().label"
+	(click)="open.emit()"
+>
+	<orc-cashu-method-icon class="flex-shrink-0" [display]="display()"></orc-cashu-method-icon>
+	<span class="flex flex-column text-left">
+		<span class="font-weight-semi-bold">{{ display().label }}</span>
+		<span class="font-size-xs orc-outline-color">{{ detected() ? 'Detected' : display().title }}</span>
+	</span>
+	<mat-icon class="orc-outline-color">unfold_more</mat-icon>
+</button>

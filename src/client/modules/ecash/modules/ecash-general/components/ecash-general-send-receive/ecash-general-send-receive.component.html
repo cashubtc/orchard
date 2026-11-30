@@ -1,0 +1,35 @@
+@if (data.direction === 'receive' && method() === 'ecash') {
+	<orc-ecash-general-receive-token
+		[hidden]="picking()"
+		[mints]="data.mints()"
+		[balances]="data.balances()"
+		(methods)="picking.set(true)"
+		(received)="data.changed($event)"
+	></orc-ecash-general-receive-token>
+}
+
+@if (picking()) {
+	<orc-form-panel-layout [title]="methods_title" [can_back]="true" [footer]="false" (back)="picking.set(false)">
+		<div class="flex flex-column w-full" role="listbox" [attr.aria-label]="methods_title">
+			@for (option of options; track option.method) {
+				<button
+					type="button"
+					role="option"
+					class="ecash-send-receive-method"
+					matRipple
+					[attr.aria-selected]="option.method === method()"
+					(click)="onPick(option.method)"
+				>
+					<orc-cashu-method-icon class="flex-shrink-0" [display]="option.display"></orc-cashu-method-icon>
+					<span class="flex flex-column flex-grow text-left">
+						<span class="font-weight-semi-bold">{{ option.display.label }}</span>
+						<span class="font-size-xs orc-outline-color">{{ option.description }}</span>
+					</span>
+					@if (option.method === method()) {
+						<mat-icon class="orc-primary-color">check</mat-icon>
+					}
+				</button>
+			}
+		</div>
+	</orc-form-panel-layout>
+}

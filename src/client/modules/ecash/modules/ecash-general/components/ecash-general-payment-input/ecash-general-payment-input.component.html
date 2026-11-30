@@ -1,0 +1,51 @@
+<orc-form-field-dynamic
+	[hot]="focused() || control().dirty"
+	[invalid]="error() !== null"
+	[standalone]="false"
+	subscript_sizing="dynamic"
+	(cancel)="onCancel($event)"
+>
+	<mat-form-field
+		appearance="fill"
+		subscriptSizing="dynamic"
+		[ngClass]="focused() || control().dirty ? 'orc-hot-form-field' : 'orc-cold-form-field'"
+		class="orc-dynamic-form-field w-full"
+	>
+		<mat-label>{{ label() }}</mat-label>
+		<textarea
+			#text_area
+			matInput
+			cdkFocusInitial
+			cdkTextareaAutosize
+			cdkAutosizeMinRows="1"
+			[cdkAutosizeMaxRows]="max_rows"
+			class="ecash-payment-input-text"
+			[class.fade-top]="fade_top()"
+			[class.fade-bottom]="fade_bottom()"
+			[formControl]="control()"
+			[placeholder]="placeholder()"
+			autocapitalize="off"
+			spellcheck="false"
+			autocomplete="off"
+			(focus)="focused.set(true)"
+			(blur)="onBlur()"
+			(scroll)="measure()"
+			(keydown.enter)="onEnter($event)"
+		></textarea>
+		@if (can_paste && !value()) {
+			<div matSuffix class="ecash-payment-input-paste">
+				<button matButton type="button" (click)="onPaste()">
+					<mat-icon>content_paste</mat-icon>
+					Paste
+				</button>
+			</div>
+		}
+		<mat-hint class="font-size-xs orc-outline-color"><ng-content select="[payment-input-hint]"></ng-content></mat-hint>
+		@if (focused() && value()) {
+			<mat-hint align="end" class="font-size-xs orc-outline-color">{{ value().length }} characters</mat-hint>
+		}
+		<mat-error>
+			<orc-form-error [errors]="control().errors">{{ error() }}</orc-form-error>
+		</mat-error>
+	</mat-form-field>
+</orc-form-field-dynamic>

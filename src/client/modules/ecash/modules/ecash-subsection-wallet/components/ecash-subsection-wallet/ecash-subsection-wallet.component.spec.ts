@@ -1,7 +1,7 @@
 /* Core Dependencies */
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 /* Vendor Dependencies */
-import {of} from 'rxjs';
+import {Subject, of} from 'rxjs';
 /* Application Dependencies */
 import {SettingAppService} from '@client/modules/settings/services/setting-app/setting-app.service';
 import {BitcoinService} from '@client/modules/bitcoin/services/bitcoin/bitcoin.service';
@@ -23,6 +23,7 @@ import {EcashGeneralBackupComponent} from '@client/modules/ecash/modules/ecash-g
 import {EcashGeneralIssueComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-issue/ecash-general-issue.component';
 import {EcashGeneralMintAddComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-mint-add/ecash-general-mint-add.component';
 import {EcashGeneralMintViewComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-mint-view/ecash-general-mint-view.component';
+import {EcashGeneralSendReceiveComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-send-receive/ecash-general-send-receive.component';
 /* Shared Dependencies */
 import {UserRole, WalletOperationState, WalletOperationType} from '@shared/generated.types';
 /* Local Dependencies */
@@ -61,7 +62,8 @@ describe('EcashSubsectionWalletComponent', () => {
 		loadBalances: jasmine.createSpy('loadBalances').and.returnValue(of(balances)),
 		loadMints: jasmine.createSpy('loadMints').and.returnValue(of(mints)),
 		loadMintStatuses: jasmine.createSpy('loadMintStatuses').and.returnValue(of([])),
-		getOperationsData: jasmine.createSpy('getOperationsData').and.returnValue(of({operations: [operation], count: 1})),
+		getOperationsData: jasmine.createSpy('getOperationsData'),
+		watchSettled: jasmine.createSpy('watchSettled'),
 		clearBalancesCache: jasmine.createSpy('clearBalancesCache'),
 		clearMintsCache: jasmine.createSpy('clearMintsCache'),
 		loadSeed: jasmine.createSpy('loadSeed'),
@@ -105,6 +107,7 @@ describe('EcashSubsectionWalletComponent', () => {
 		bitcoin_service.loadBitcoinOraclePrice.calls.reset();
 		ecash_service.loadMintStatuses.and.returnValue(of([]));
 		ecash_service.loadSeed.and.returnValue(of(new EcashSeed({created_at: 1, backed_up_at: null})));
+		ecash_service.getOperationsData.and.returnValue(of({operations: [operation], count: 1}));
 	});
 
 	it('should create', async () => {
@@ -190,6 +193,61 @@ describe('EcashSubsectionWalletComponent', () => {
 		expect(ecash_service.loadBalances).toHaveBeenCalled();
 		expect(mint_service.loadMintReserves).toHaveBeenCalled();
 		expect(ecash_service.getOperationsData).toHaveBeenCalled();
+	});
+
+	it('opens the receive panel on the live mints and balances, reloading what a receive changed as it lands', async () => {
+		await create();
+		form_panel_service.open.and.returnValue({afterClosed: () => of(false)});
+		component.onReceive();
+		const [panel, {data}] = form_panel_service.open.calls.mostRecent().args;
+		expect(panel).toBe(EcashGeneralSendReceiveComponent);
+		expect(data.direction).toBe('receive');
+		expect(data.mints()).toEqual(mints);
+		expect(data.balances()).toEqual(balances);
+
+		ecash_service.loadMints.calls.reset();
+		ecash_service.loadBalances.calls.reset();
+		ecash_service.loadMintStatuses.calls.reset();
+		ecash_service.getOperationsData.calls.reset();
+		data.changed(new EcashOperation({...operation, type: WalletOperationType.Receive, unit: 'usd'}));
+		expect(component.selected_unit()).toBe('usd');
+		expect(ecash_service.clearMintsCache).toHaveBeenCalled();
+		expect(ecash_service.clearBalancesCache).toHaveBeenCalled();
+		expect(ecash_service.loadMints).toHaveBeenCalled();
+		expect(ecash_service.loadBalances).toHaveBeenCalled();
+		expect(ecash_service.getOperationsData).toHaveBeenCalled();
+		expect(ecash_service.loadMintStatuses).toHaveBeenCalledOnceWith('mint-1');
+	});
+
+	it('reloads the activity when the receive panel closes while a receive still runs', async () => {
+		await create();
+		ecash_service.getOperationsData.calls.reset();
+		form_panel_service.open.and.returnValue({afterClosed: () => of(false)});
+		component.onReceive();
+		expect(ecash_service.getOperationsData).not.toHaveBeenCalled();
+
+		form_panel_service.open.and.returnValue({afterClosed: () => of(true)});
+		component.onReceive();
+		expect(ecash_service.getOperationsData).toHaveBeenCalledTimes(1);
+	});
+
+	it('follows an operation still executing in the activity once, reloading balances and activity but not mints when a send settles', async () => {
+		const executing = new EcashOperation({...operation, type: WalletOperationType.Send, state: WalletOperationState.Executing});
+		const settled = new Subject<EcashOperation>();
+		ecash_service.getOperationsData.and.returnValue(of({operations: [executing], count: 1}));
+		ecash_service.watchSettled.calls.reset();
+		ecash_service.watchSettled.and.returnValue(settled);
+		await create();
+		expect(ecash_service.watchSettled).toHaveBeenCalledOnceWith('op-1');
+
+		ecash_service.loadBalances.calls.reset();
+		ecash_service.loadMints.calls.reset();
+		ecash_service.getOperationsData.calls.reset();
+		settled.next(new EcashOperation({...executing, state: WalletOperationState.Pending}));
+		expect(ecash_service.loadBalances).toHaveBeenCalled();
+		expect(ecash_service.getOperationsData).toHaveBeenCalled();
+		expect(ecash_service.loadMints).not.toHaveBeenCalled();
+		expect(ecash_service.watchSettled).toHaveBeenCalledTimes(1);
 	});
 
 	it('opens the add-mint panel with the wallet mints, refreshing mints and checking only the added mint once one is added', async () => {

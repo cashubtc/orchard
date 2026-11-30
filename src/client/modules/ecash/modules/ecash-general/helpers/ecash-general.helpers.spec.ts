@@ -7,6 +7,7 @@ import {EcashBalance} from '@client/modules/ecash/classes/ecash-balance.class';
 import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
 import {EcashMintStatus} from '@client/modules/ecash/classes/ecash-mint-status.class';
 import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
+import {ECASH_METHOD_DISPLAY} from '@client/modules/ecash/modules/ecash-general/constants/ecash-general.constants';
 /* Shared Dependencies */
 import {OrchardEcashOperation, WalletOperationState, WalletOperationType} from '@shared/generated.types';
 /* Local Dependencies */
@@ -187,16 +188,17 @@ describe('buildActivityGroups', () => {
 			{title: 'Paying', subtitle: null, progress: 'open', sign: '−', pill: 'Pending'},
 			{title: 'Payment failed', subtitle: 'Mint error 20006: Invoice already paid.', progress: 'failed', sign: null, pill: null},
 		]);
+		const ecash = ECASH_METHOD_DISPLAY.ecash;
 		expect(rows.map((row) => row.method)).toEqual([
-			{label: 'Ecash', icon: 'payments', svg_icon: false},
-			{label: 'Ecash', icon: 'payments', svg_icon: false},
-			{label: 'Ecash', icon: 'payments', svg_icon: false},
+			ecash,
+			ecash,
+			ecash,
 			{label: 'BOLT 12', icon: 'double_bolt', svg_icon: true},
 			{label: 'BRANCH', icon: 'money_bag', svg_icon: false},
-			{label: 'Ecash', icon: 'payments', svg_icon: false},
-			{label: 'Ecash', icon: 'payments', svg_icon: false},
-			{label: 'Ecash', icon: 'payments', svg_icon: false},
-			{label: 'Ecash', icon: 'payments', svg_icon: false},
+			ecash,
+			ecash,
+			ecash,
+			ecash,
 			{label: 'BOLT 11', icon: 'bolt', svg_icon: false},
 			{label: 'ONCHAIN', icon: 'deployed_code', svg_icon: false},
 		]);

@@ -1,0 +1,19 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+.ecash-send-receive-method {
+	@extend %relative;
+	@extend %overflow-hidden;
+	@extend %flex;
+	@extend %flex-items-center;
+	@extend %flex-gap-1;
+	@extend %w-full;
+	@extend %p-1;
+	@extend %border-none;
+	@extend %transparent-bg;
+	@extend %cursor-pointer;
+	@extend %orc-corner-large;
+	@extend %m-0;
+	font: inherit;
+	color: inherit;
+}

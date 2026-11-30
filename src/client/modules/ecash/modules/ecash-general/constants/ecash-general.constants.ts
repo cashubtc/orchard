@@ -1,0 +1,13 @@
+/* Application Dependencies */
+import {CASHU_METHOD_DISPLAY} from '@client/modules/cashu/constants/cashu.constants';
+/* Native Dependencies */
+import type {EcashMethod, EcashMethodDisplay} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
+
+/** How each send and receive method shows in its chip and in the method list */
+export const ECASH_METHOD_DISPLAY: Record<EcashMethod, EcashMethodDisplay> = {
+	auto: {label: 'AUTO', icon: 'auto_awesome', svg_icon: false, title: 'Detect', receive: null, send: 'Detect from what you paste'},
+	ecash: {label: 'ECASH', icon: 'payments', svg_icon: false, title: 'Token', receive: 'Paste or scan a token', send: 'Create a token'},
+	bolt11: {...CASHU_METHOD_DISPLAY['bolt11'], title: 'Invoice', receive: 'One-time Lightning invoice', send: 'Pay a Lightning invoice'},
+	bolt12: {...CASHU_METHOD_DISPLAY['bolt12'], title: 'Offer', receive: 'Reusable Lightning offer', send: 'Pay a Lightning offer'},
+	onchain: {...CASHU_METHOD_DISPLAY['onchain'], title: 'Address', receive: 'Bitcoin address', send: 'Send to a Bitcoin address'},
+};
