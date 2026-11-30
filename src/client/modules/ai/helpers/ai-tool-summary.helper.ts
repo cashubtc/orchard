@@ -69,7 +69,7 @@ export function buildToolSummary(
 				category,
 				count,
 				available,
-				icon: TOOL_ICONS[category] ?? 'build',
+				icon: TOOL_ICONS[category] ?? 'construction',
 				reason: available ? null : (TOOL_REASONS[category] ?? null),
 			};
 		});

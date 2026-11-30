@@ -120,7 +120,15 @@ const ICONS = [
   'sticky_note_2',
   'check_circle',
   'lock',
-  'shield'
+  'shield',
+  'arrow_back',
+  'content_paste',
+  'auto_awesome',
+  'qr_code_scanner',
+  'share',
+  'undo',
+  'no_photography',
+  'videocam_off'
 ];
 
 // Sort alphabetically and remove duplicates
