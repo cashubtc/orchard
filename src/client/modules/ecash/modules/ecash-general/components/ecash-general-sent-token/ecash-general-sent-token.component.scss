@@ -9,6 +9,11 @@
 	min-height: 15rem;
 }
 
+// Empty until the token is claimed, held at a line so Claimed rolls in without moving the facts
+.ecash-sent-token-status {
+	@extend %h-1-5;
+}
+
 .ecash-sent-token-submit {
 	@extend %w-full;
 	@extend %h-3;

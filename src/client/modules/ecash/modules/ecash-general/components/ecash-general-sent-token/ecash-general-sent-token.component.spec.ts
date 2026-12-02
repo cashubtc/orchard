@@ -108,7 +108,7 @@ describe('EcashGeneralSentTokenComponent', () => {
 	it('shows the token as a QR with what it holds, still unclaimed, and copies it', () => {
 		expect(ecash_service.loadOperationToken).toHaveBeenCalledWith('op-1');
 		expect(fixture.nativeElement.querySelector('orc-graphic-qr')).not.toBeNull();
-		expect(text()).toContain('Not claimed yet');
+		expect(fixture.nativeElement.querySelector('.ecash-sent-token-status').textContent.trim()).toBe('');
 		expect(text()).toContain('Kelp Mint');
 		expect(text()).toContain('Coffee');
 
@@ -169,7 +169,7 @@ describe('EcashGeneralSentTokenComponent', () => {
 		watched.next(sendIn(WalletOperationState.Executing));
 		fixture.detectChanges();
 		expect(component.settled()).toBeFalse();
-		expect(text()).toContain('Not claimed yet');
+		expect(text()).not.toContain('Claimed');
 	});
 
 	it('reclaims on a tap, then shows what came back and tells the page', () => {

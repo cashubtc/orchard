@@ -35,7 +35,7 @@
 					<div class="font-size-xl font-weight-semi-bold">
 						<span [innerHTML]="current().amount | localAmount: current().unit : 'mint'"></span>
 					</div>
-					<span class="orc-motion-roll">
+					<span class="ecash-sent-token-status orc-motion-roll">
 						@if (settled()) {
 							<div
 								class="flex flex-items-center flex-gap-0-25"
@@ -47,15 +47,6 @@
 									<span class="orc-motion-ring" aria-hidden="true" animate.enter="orc-motion-burst"></span>
 								</span>
 								<span>Claimed</span>
-							</div>
-						} @else {
-							<div
-								class="flex flex-items-center flex-gap-0-25 font-size-s"
-								animate.enter="orc-motion-roll-in"
-								animate.leave="orc-motion-roll-out"
-							>
-								<mat-icon class="icon-sm orc-outline-color">schedule</mat-icon>
-								<span>Not claimed yet</span>
 							</div>
 						}
 					</span>
