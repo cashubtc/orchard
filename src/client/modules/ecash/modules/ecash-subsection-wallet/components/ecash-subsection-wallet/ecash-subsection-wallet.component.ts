@@ -1,6 +1,7 @@
 /* Core Dependencies */
 import {ChangeDetectionStrategy, Component, DestroyRef, OnDestroy, OnInit, Signal, computed, inject, signal} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {Router} from '@angular/router';
 import {BreakpointObserver, Breakpoints} from '@angular/cdk/layout';
 /* Vendor Dependencies */
 import {Subscription} from 'rxjs';
@@ -29,6 +30,7 @@ import {EcashGeneralBackupComponent} from '@client/modules/ecash/modules/ecash-g
 import {EcashGeneralSendReceiveComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-send-receive/ecash-general-send-receive.component';
 import {
 	EcashBackupPanelData,
+	EcashDirection,
 	EcashIssuePanelData,
 	EcashMintAddPanelData,
 	EcashMintStatusPill,
@@ -55,6 +57,7 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 	private readonly mintService = inject(MintService);
 	private readonly formPanelService = inject(FormPanelService);
 	private readonly breakpointObserver = inject(BreakpointObserver);
+	private readonly router = inject(Router);
 	private readonly destroyRef = inject(DestroyRef);
 
 	public readonly bitcoin_oracle_enabled: boolean = this.settingAppService.getSetting('bitcoin_oracle').value;
@@ -80,6 +83,7 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 	public readonly can_issue = computed(() => this.is_admin() && this.orchard_mint() !== null);
 
 	public readonly issue_blocked = computed(() => this.orchard_mint()?.issue_blocked ?? null);
+	public readonly can_send = computed(() => !this.loading_mints() && !this.loading_balances());
 
 	/** The wallet holds ecash and its recovery words were never written down */
 	public readonly backup_due = computed(
@@ -286,13 +290,28 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 			});
 	}
 
-	/** Opens the receive panel, which reads the mints and balances live; closed while a receive still runs, the activity reloads and follows it */
+	/** Opens the send panel on the unit the page shows */
+	public onSend(): void {
+		this.openSendReceive('send');
+	}
+
+	/** Opens the receive panel */
 	public onReceive(): void {
+		this.openSendReceive('receive');
+	}
+
+	/** Opens the send or receive panel, which reads the mints and balances live; closed while a send or receive still runs, the activity reloads and follows it */
+	private openSendReceive(direction: EcashDirection): void {
 		const data: EcashSendReceivePanelData = {
-			direction: 'receive',
+			direction,
 			mints: this.mints,
 			balances: this.balances,
+			unit: this.selected_unit(),
 			changed: (operation) => this.onEcashMoved(operation),
+			failed: () => this.reloadEcash(),
+			receive: () => this.onReceive(),
+			issue: this.can_issue() && this.issue_blocked() === null ? () => this.onIssue() : null,
+			add_url: this.is_admin() ? () => this.onAddMintUrl() : null,
 		};
 		this.formPanelService
 			.open<EcashSendReceivePanelData, boolean>(EcashGeneralSendReceiveComponent, {data})
@@ -306,13 +325,24 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 	/** Shows the moved ecash's unit and reloads what it changed: balances and activity, and for a receive the mints with that mint's status, as it may add a mint or a URL */
 	private onEcashMoved(operation: EcashOperation): void {
 		this.selected_unit.set(operation.unit.toLowerCase());
-		this.ecashService.clearBalancesCache();
-		this.loadBalances();
-		this.loadOperations();
+		this.reloadEcash();
 		if (operation.type !== WalletOperationType.Receive) return;
 		this.ecashService.clearMintsCache();
 		this.loadMints();
 		this.loadMintStatuses(operation.mint_id);
+	}
+
+	/** Reloads the balances and activity, after ecash moved or a send failed and may have left them stale */
+	private reloadEcash(): void {
+		this.ecashService.clearBalancesCache();
+		this.loadBalances();
+		this.loadOperations();
+	}
+
+	/** Closes the panel for Mint info, where the Orchard mint's public URL is added */
+	private onAddMintUrl(): void {
+		this.formPanelService.close();
+		this.router.navigate(['/mint', 'info']);
 	}
 
 	/** Opens the add-mint panel; an added mint refreshes the mints and their statuses */

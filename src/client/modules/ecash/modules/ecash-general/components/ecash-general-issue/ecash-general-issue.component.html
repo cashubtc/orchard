@@ -82,17 +82,11 @@
 		</div>
 	</div>
 	<div class="orc-form-panel-sheet-actions">
-		<button
-			mat-icon-button
-			type="button"
-			class="ecash-issue-memo-toggle orc-icon-button orc-pill orc-pill-outlined"
-			[class.orc-pill-selected]="memo_open() || form.controls.memo.value"
-			[attr.aria-expanded]="memo_open()"
-			aria-label="Memo"
-			(click)="onToggleMemo()"
-		>
-			<mat-icon>sticky_note_2</mat-icon>
-		</button>
+		<orc-ecash-general-memo-toggle
+			[open]="memo_open()"
+			[written]="!!form.controls.memo.value"
+			(toggle)="onToggleMemo()"
+		></orc-ecash-general-memo-toggle>
 		<ng-container *ngTemplateOutlet="submit_button"></ng-container>
 	</div>
 }
@@ -138,40 +132,10 @@
 </ng-template>
 
 <ng-template #memo_field>
-	<form class="flex flex-column flex-gap-0-5 w-full" [formGroup]="form" (ngSubmit)="onSubmit()">
-		<orc-form-field-dynamic
-			[hot]="focused_memo() || form.controls.memo.dirty"
-			[invalid]="form.controls.memo.invalid"
-			[info]="!sheet"
-			[standalone]="false"
-			(inform)="help_memo.set(!help_memo())"
-			(cancel)="onCancelMemo($event)"
-		>
-			<mat-form-field
-				appearance="fill"
-				[ngClass]="focused_memo() || form.controls.memo.dirty ? 'orc-hot-form-field' : 'orc-cold-form-field'"
-				class="orc-dynamic-form-field w-full"
-			>
-				<mat-label>Memo</mat-label>
-				<textarea
-					#memo_input
-					rows="1"
-					matInput
-					formControlName="memo"
-					[formAutogrow]="true"
-					(focus)="focused_memo.set(true)"
-					(blur)="focused_memo.set(false)"
-				></textarea>
-			</mat-form-field>
-		</orc-form-field-dynamic>
-		<div class="orc-animation-expand-collapse" [class.animation-expanded]="help_memo()">
-			<div class="orc-animation-expand-collapse-inner">
-				<div class="flex">
-					<orc-form-help-text class="orc-surface-container-high-bg">
-						A note kept with this issue in your wallet history.
-					</orc-form-help-text>
-				</div>
-			</div>
-		</div>
+	<form class="w-full" [formGroup]="form" (ngSubmit)="onSubmit()">
+		<orc-ecash-general-memo-field
+			[control]="form.controls.memo"
+			help="A note kept with this issue in your wallet history."
+		></orc-ecash-general-memo-field>
 	</form>
 </ng-template>

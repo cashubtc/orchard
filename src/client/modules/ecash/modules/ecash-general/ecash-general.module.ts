@@ -46,6 +46,11 @@ import {EcashGeneralMethodChipComponent} from './components/ecash-general-method
 import {EcashGeneralFactComponent} from './components/ecash-general-fact/ecash-general-fact.component';
 import {EcashGeneralPaymentInputComponent} from './components/ecash-general-payment-input/ecash-general-payment-input.component';
 import {EcashGeneralAmountComponent} from './components/ecash-general-amount/ecash-general-amount.component';
+import {EcashGeneralMintPickerComponent} from './components/ecash-general-mint-picker/ecash-general-mint-picker.component';
+import {EcashGeneralSendTokenComponent} from './components/ecash-general-send-token/ecash-general-send-token.component';
+import {EcashGeneralSentTokenComponent} from './components/ecash-general-sent-token/ecash-general-sent-token.component';
+import {EcashGeneralMemoToggleComponent} from './components/ecash-general-memo-toggle/ecash-general-memo-toggle.component';
+import {EcashGeneralMemoFieldComponent} from './components/ecash-general-memo-field/ecash-general-memo-field.component';
 
 @NgModule({
 	declarations: [
@@ -75,6 +80,11 @@ import {EcashGeneralAmountComponent} from './components/ecash-general-amount/eca
 		EcashGeneralFactComponent,
 		EcashGeneralPaymentInputComponent,
 		EcashGeneralAmountComponent,
+		EcashGeneralMintPickerComponent,
+		EcashGeneralSendTokenComponent,
+		EcashGeneralSentTokenComponent,
+		EcashGeneralMemoToggleComponent,
+		EcashGeneralMemoFieldComponent,
 	],
 	imports: [
 		CommonModule,

@@ -52,4 +52,11 @@
         @extend %font-weight-semi-bold;
         padding: 0 0.875rem 0 0.375rem;
     }
+
+    // A small text pill, like Max or a two-way switch
+    &.orc-pill-small {
+        @extend %h-2;
+        @extend %font-weight-semi-bold;
+        padding: 0 0.875rem;
+    }
 }

@@ -1,35 +1,88 @@
 @if (data.direction === 'receive' && method() === 'ecash') {
 	<orc-ecash-general-receive-token
-		[hidden]="picking()"
+		[inert]="methods_picker.covering()"
 		[mints]="data.mints()"
 		[balances]="data.balances()"
-		(methods)="picking.set(true)"
+		(methods)="onMethods()"
 		(received)="data.changed($event)"
 	></orc-ecash-general-receive-token>
 }
 
-@if (picking()) {
-	<orc-form-panel-layout [title]="methods_title" [can_back]="true" [footer]="false" (back)="picking.set(false)">
-		<div class="flex flex-column w-full" role="listbox" [attr.aria-label]="methods_title">
-			@for (option of options; track option.method) {
-				<button
-					type="button"
-					role="option"
-					class="ecash-send-receive-method"
-					matRipple
-					[attr.aria-selected]="option.method === method()"
-					(click)="onPick(option.method)"
-				>
-					<orc-cashu-method-icon class="flex-shrink-0" [display]="option.display"></orc-cashu-method-icon>
-					<span class="flex flex-column flex-grow text-left">
-						<span class="font-weight-semi-bold">{{ option.display.label }}</span>
-						<span class="font-size-xs orc-outline-color">{{ option.description }}</span>
-					</span>
-					@if (option.method === method()) {
-						<mat-icon class="orc-primary-color">check</mat-icon>
-					}
+@if (data.direction === 'send' && method() === 'ecash') {
+	@if (sent(); as operation) {
+		<orc-ecash-general-sent-token
+			animate.enter="orc-panel-screen-in"
+			[operation]="operation"
+			[mints]="data.mints()"
+			(changed)="data.changed($event)"
+		></orc-ecash-general-sent-token>
+	} @else if (send_start; as start) {
+		@if (start.mint.host) {
+			<orc-ecash-general-send-token
+				animate.leave="orc-panel-screen-out"
+				[inert]="methods_picker.covering()"
+				[start]="start"
+				[mints]="data.mints()"
+				[balances]="data.balances()"
+				(methods)="onMethods()"
+				(sent)="onSent($event)"
+				(failed)="data.failed()"
+			></orc-ecash-general-send-token>
+		} @else {
+			<orc-form-panel-layout title="Send" [inert]="methods_picker.covering()" [footer]="data.add_url !== null">
+				<div class="flex flex-gap-0-5 w-full">
+					<orc-ecash-general-method-chip method="ecash" (open)="onMethods()"></orc-ecash-general-method-chip>
+					<orc-ecash-general-mint-chip
+						class="flex-1"
+						[mint]="start.mint"
+						[balance]="start_balance()"
+						[unit]="start.unit"
+					></orc-ecash-general-mint-chip>
+				</div>
+				<orc-form-panel-empty icon="link_off" heading="Tokens need a public URL">
+					{{ start.mint.display_name }} has no public URL, so others can’t redeem its tokens.
+				</orc-form-panel-empty>
+				@if (data.add_url; as add_url) {
+					<div panel-footer class="flex w-full">
+						<button matButton="filled" type="button" class="ecash-send-receive-submit" (click)="add_url()">
+							<mat-icon>arrow_forward</mat-icon>
+							Add a URL in Mint info
+						</button>
+					</div>
+				}
+			</orc-form-panel-layout>
+		}
+	} @else {
+		<orc-form-panel-layout title="Send">
+			<orc-form-panel-empty icon="account_balance_wallet" heading="Nothing to send yet">
+				Receive some ecash first{{ data.issue ? ', or issue it from your mint' : '' }}.
+				@if (data.issue; as issue) {
+					<button matButton type="button" empty-action (click)="issue()">
+						<mat-icon>add_circle</mat-icon>
+						Issue ecash
+					</button>
+				}
+			</orc-form-panel-empty>
+			<div panel-footer class="flex w-full">
+				<button matButton="filled" type="button" class="ecash-send-receive-submit" (click)="data.receive()">
+					<mat-icon>call_received</mat-icon>
+					Receive ecash
 				</button>
-			}
-		</div>
-	</orc-form-panel-layout>
+			</div>
+		</orc-form-panel-layout>
+	}
 }
+
+<orc-form-panel-picker #methods_picker [title]="methods_title" [caption]="methods_caption" [open]="picking()" (close)="onCloseMethods()">
+	<ng-template>
+		@for (option of options; track option.method) {
+			<orc-form-panel-picker-option [selected]="option.method === method()" (pick)="onPick(option.method)">
+				<span option-icon class="ecash-send-receive-method-icon">
+					<orc-cashu-method-icon [display]="option.display"></orc-cashu-method-icon>
+				</span>
+				<span option-title>{{ option.display.label }}</span>
+				<span option-detail>{{ option.description }}</span>
+			</orc-form-panel-picker-option>
+		}
+	</ng-template>
+</orc-form-panel-picker>

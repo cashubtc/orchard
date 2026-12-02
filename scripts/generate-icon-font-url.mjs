@@ -128,7 +128,10 @@ const ICONS = [
   'share',
   'undo',
   'no_photography',
-  'videocam_off'
+  'videocam_off',
+  'account_balance_wallet',
+  'link_off',
+  'edit_note'
 ];
 
 // Sort alphabetically and remove duplicates

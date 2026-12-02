@@ -19,8 +19,3 @@
 	@extend %w-full;
 	@extend %h-3;
 }
-
-.ecash-issue-memo-toggle {
-	@extend %flex-shrink-0;
-	--mat-icon-button-state-layer-size: 3rem;
-}

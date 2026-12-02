@@ -3,7 +3,6 @@ import {
 	ChangeDetectionStrategy,
 	Component,
 	DestroyRef,
-	ElementRef,
 	Injector,
 	afterNextRender,
 	computed,
@@ -27,6 +26,7 @@ import {CashuUnitChip} from '@client/modules/cashu/types/cashu.types';
 /* Native Dependencies */
 import {EcashService} from '@client/modules/ecash/services/ecash/ecash.service';
 import {EcashAmountLimits, EcashIssuePanelData} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
+import {EcashGeneralMemoFieldComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-memo-field/ecash-general-memo-field.component';
 /* Shared Dependencies */
 import {WalletOperationState} from '@shared/generated.types';
 
@@ -57,9 +57,7 @@ export class EcashGeneralIssueComponent {
 		this.data.unit && this.units.includes(this.data.unit) ? this.data.unit : (this.units[0] ?? 'sat'),
 	);
 	public readonly submitting = signal<boolean>(false);
-	public readonly focused_memo = signal<boolean>(false);
 	public readonly memo_open = signal<boolean>(false);
-	public readonly help_memo = signal<boolean>(false);
 	public readonly amount = toSignal(this.form.controls.amount.valueChanges, {initialValue: null});
 	public readonly amount_status = toSignal(this.form.controls.amount.statusChanges, {initialValue: 'VALID'});
 
@@ -91,7 +89,7 @@ export class EcashGeneralIssueComponent {
 	/** The reserves the issue is weighed against; reserves back bitcoin units only */
 	public readonly solvency_reserves = computed(() => (getUnitMeta(this.unit()).family === 'btc' ? this.data.reserves() : null));
 
-	private readonly memo_input = viewChild<ElementRef<HTMLTextAreaElement>>('memo_input');
+	private readonly memo_field = viewChild(EcashGeneralMemoFieldComponent);
 
 	/* *******************************************************
 		Actions
@@ -107,13 +105,7 @@ export class EcashGeneralIssueComponent {
 	/** Opens the memo field the sheet keeps folded, focused, or folds it again; a written memo is kept either way */
 	public onToggleMemo(): void {
 		this.memo_open.update((open) => !open);
-		if (this.memo_open()) afterNextRender(() => this.memo_input()?.nativeElement.focus(), {injector: this.injector});
-	}
-
-	/** Clears the memo back to where it started */
-	public onCancelMemo(event: Event): void {
-		event.preventDefault();
-		this.form.controls.memo.reset();
+		if (this.memo_open()) afterNextRender(() => this.memo_field()?.focus(), {injector: this.injector});
 	}
 
 	/** Issues the amount and closes with the operation once its success is on screen; the form is locked meanwhile, and a refusal unlocks it with the server's own message */

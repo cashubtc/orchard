@@ -1,0 +1,131 @@
+<orc-form-panel-layout title="Ecash token">
+	@if (can_share && token() && !settled()) {
+		<button panel-action mat-icon-button type="button" class="orc-icon-button" aria-label="Share token" (click)="onShare()">
+			<mat-icon>share</mat-icon>
+		</button>
+	}
+	<div class="flex flex-column flex-items-center flex-gap-0-5 w-full">
+		<div class="ecash-sent-token-qr">
+			@if (token(); as token) {
+				@if (animated()) {
+					<orc-graphic-qr-animated [data]="token" [size]="240" [paused]="settled()"></orc-graphic-qr-animated>
+				} @else {
+					<orc-graphic-qr [data]="token" [size]="240" [ecc]="long() ? 'low' : null"></orc-graphic-qr>
+				}
+			} @else if (token_failure()) {
+				<button matButton type="button" (click)="onRetryToken()">
+					<mat-icon>refresh</mat-icon>
+					Try again
+				</button>
+			} @else {
+				<mat-spinner diameter="32"></mat-spinner>
+			}
+		</div>
+		<div class="font-size-xl font-weight-semi-bold">
+			<span [innerHTML]="current().amount | localAmount: current().unit : 'mint'"></span>
+		</div>
+		<span class="orc-motion-roll">
+			@if (settled()) {
+				<div class="flex flex-items-center flex-gap-0-25" animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+					<span class="relative flex">
+						<mat-icon class="icon-sm" animate.enter="orc-motion-pop">check</mat-icon>
+						<span class="orc-motion-ring" aria-hidden="true" animate.enter="orc-motion-burst"></span>
+					</span>
+					<span>Claimed</span>
+				</div>
+			} @else {
+				<div
+					class="flex flex-items-center flex-gap-0-25 font-size-s"
+					animate.enter="orc-motion-roll-in"
+					animate.leave="orc-motion-roll-out"
+				>
+					<mat-icon class="icon-sm orc-outline-color">schedule</mat-icon>
+					<span>Not claimed yet</span>
+					<button type="button" class="ecash-sent-token-check" [disabled]="checking()" (click)="onCheck()">
+						{{ checking() ? 'Checking…' : 'Check' }}
+					</button>
+				</div>
+			}
+		</span>
+		@if (!settled()) {
+			<div class="flex flex-column flex-items-center flex-gap-0-5" animate.leave="orc-motion-roll-out">
+				<span class="font-size-xs orc-outline-color">Whoever redeems it first gets the ecash.</span>
+				@if (long()) {
+					<div class="flex flex-gap-0-5 p-t-0-5" role="radiogroup" aria-label="QR code style">
+						<button
+							type="button"
+							role="radio"
+							class="orc-pill orc-pill-outlined orc-pill-small"
+							matRipple
+							[class.orc-pill-selected]="animated()"
+							[attr.aria-checked]="animated()"
+							(click)="onQrMode('animated')"
+						>
+							Animated
+						</button>
+						<button
+							type="button"
+							role="radio"
+							class="orc-pill orc-pill-outlined orc-pill-small"
+							matRipple
+							[class.orc-pill-selected]="!animated()"
+							[attr.aria-checked]="!animated()"
+							[disabled]="!single_fits()"
+							(click)="onQrMode('single')"
+						>
+							One code
+						</button>
+					</div>
+					<span class="orc-motion-roll font-size-xs orc-outline-color text-center">
+						@if (animated()) {
+							<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+								Some wallets only read one code. Switch, or copy the token.
+							</span>
+						} @else {
+							<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+								Hold the camera close and steady.
+							</span>
+						}
+					</span>
+				}
+			</div>
+		}
+	</div>
+	<div class="flex flex-column w-full">
+		<orc-ecash-general-fact label="Mint">{{ mint_name() }}</orc-ecash-general-fact>
+		@if (current().memo; as memo) {
+			<orc-ecash-general-fact label="Memo">{{ memo }}</orc-ecash-general-fact>
+		}
+		<orc-ecash-general-fact [label]="settled() ? 'Claimed' : 'Created'">{{ time_ago() }}</orc-ecash-general-fact>
+	</div>
+	@if (token_failure() ?? failure(); as failure) {
+		<p class="m-0 font-size-xs orc-error-color text-center" role="alert">{{ failure }}</p>
+	}
+	<div panel-footer class="orc-motion-roll w-full">
+		@if (settled()) {
+			<div class="flex flex-column" animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+				<button matButton="filled" type="button" class="ecash-sent-token-submit" (click)="onDone()">Done</button>
+			</div>
+		} @else {
+			<div class="flex flex-column" animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+				<button
+					#copy_button
+					matButton="filled"
+					type="button"
+					class="ecash-sent-token-submit"
+					[disabled]="!token()"
+					(click)="onCopy()"
+				>
+					<mat-icon>content_copy</mat-icon>
+					<span class="orc-motion-roll">
+						@if (copied()) {
+							<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Copied</span>
+						} @else {
+							<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Copy token</span>
+						}
+					</span>
+				</button>
+			</div>
+		}
+	</div>
+</orc-form-panel-layout>

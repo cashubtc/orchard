@@ -61,4 +61,15 @@ describe('EcashGeneralMintChipComponent', () => {
 		expect(text()).toContain('e2e-nutshell');
 		expect(text()).toContain('Balance');
 	});
+
+	it('opens a choice of mint when selectable', () => {
+		const open = jasmine.createSpy('open');
+		component.open.subscribe(open);
+		expect(fixture.nativeElement.querySelector('button')).toBeNull();
+
+		fixture.componentRef.setInput('selectable', true);
+		fixture.detectChanges();
+		fixture.nativeElement.querySelector('button[aria-label="Mint: e2e-nutshell"]').click();
+		expect(open).toHaveBeenCalled();
+	});
 });

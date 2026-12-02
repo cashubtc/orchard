@@ -58,13 +58,27 @@ export type EcashMethodDisplay = CashuMethodDisplay & {
 	send: string;
 };
 
-/** What the send and receive panel reads from the wallet page, live, and the call that tells the page ecash moved */
+/** What the send and receive panel reads from the wallet page, live, the unit the page shows, and the call that tells the page ecash moved */
 export type EcashSendReceivePanelData = {
 	direction: EcashDirection;
 	mints: Signal<EcashMint[]>;
 	balances: Signal<EcashBalance[]>;
+	unit: string | null;
 	changed: (operation: EcashOperation) => void;
+	failed: () => void;
+	receive: () => void;
+	issue: (() => void) | null;
+	add_url: (() => void) | null;
 };
+
+/** The mint and unit a send takes ecash from */
+export type EcashSendSource = {
+	mint: EcashMint;
+	unit: string;
+};
+
+/** What a preview request found: the preview, or the server's reason there's none */
+export type EcashPreviewCheck<T> = {preview: T; error: null} | {preview: null; error: string};
 
 /** What the add-mint panel reads from the wallet page, live */
 export type EcashMintAddPanelData = {

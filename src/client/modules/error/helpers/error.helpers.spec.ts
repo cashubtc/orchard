@@ -1,7 +1,14 @@
 /* Core Dependencies */
 import {HttpErrorResponse} from '@angular/common/http';
 /* Native Dependencies */
-import {CONNECTION_ERROR_CODE, formatOrchardError, getRequestErrorMessage, isAuthRedirectError, toConnectionError} from './error.helpers';
+import {
+	CONNECTION_ERROR_CODE,
+	formatOrchardError,
+	getRequestErrorDescription,
+	getRequestErrorMessage,
+	isAuthRedirectError,
+	toConnectionError,
+} from './error.helpers';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
 
 describe('Orchard error formatting', () => {
@@ -80,6 +87,16 @@ describe('getRequestErrorMessage', () => {
 
 	it('stays quiet while the session redirect handles the failure', () => {
 		expect(getRequestErrorMessage({type: 'auth_error'})).toBeNull();
+	});
+});
+
+describe('getRequestErrorDescription', () => {
+	it("gives Orchard's own error without its code, or why the server couldn't be reached", () => {
+		const errors = new OrchardErrors([{message: 'EcashWalletError', extensions: {code: 70001, details: 'Mint not found'}}]);
+		expect(getRequestErrorDescription(errors)).toBe('Mint not found');
+		expect(getRequestErrorDescription(new HttpErrorResponse({status: 0}))).toBe(
+			"Orchard's server did not respond. Check that it is running, then retry.",
+		);
 	});
 });
 

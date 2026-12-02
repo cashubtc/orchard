@@ -13,7 +13,7 @@
 	@extend %text-nowrap;
 	@extend %font-weight-semi-bold;
 	align-items: baseline;
-	font-size: min(4.5rem, calc(100cqi / var(--amount-ems)));
+	font-size: min(4.5rem, calc(100cqi / var(--amount-ems)), 9dvh);
 	line-height: 1;
 	font-variant-numeric: tabular-nums;
 	letter-spacing: -0.01em;

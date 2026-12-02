@@ -29,11 +29,7 @@ import {QrDialogData} from '@client/modules/graphic/types/graphic-qr.types';
 /* Native Dependencies */
 import {EcashService} from '@client/modules/ecash/services/ecash/ecash.service';
 import {EcashMintViewPanelData} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
-import {
-	buildUnitChips,
-	getMintCheckedText,
-	getMintSubtitle,
-} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
+import {buildUnitChips, getEcashTimeAgo, getMintSubtitle} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
 
 const COPIED_RESET_MS = 2000;
 
@@ -73,7 +69,7 @@ export class EcashGeneralMintViewComponent {
 
 	public readonly checked_text = computed(() => {
 		const checked_at = this.data.checked_at();
-		return checked_at === null ? null : getMintCheckedText(checked_at, DateTime.now().toUnixInteger());
+		return checked_at === null ? null : (getEcashTimeAgo(checked_at, DateTime.now().toUnixInteger()) ?? 'just now');
 	});
 
 	/** Why the mint can't be removed, as far as the page knows; the server has the final say */

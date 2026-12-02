@@ -1,96 +1,139 @@
 <orc-form-panel-layout title="Receive" [can_back]="step() === 'review' && !receiving()" (back)="onBack()">
-	@switch (step()) {
-		@case ('paste') {
-			<div class="flex w-full">
-				<orc-ecash-general-method-chip method="ecash" (open)="methods.emit()"></orc-ecash-general-method-chip>
-			</div>
-			<orc-ecash-general-payment-input label="Ecash token" placeholder="cashuB…" [control]="form.controls.token" [error]="error()">
-				<span payment-input-hint>
-					@if (checking()) {
-						Checking the token…
-					} @else if (preview(); as preview) {
-						<span [innerHTML]="landing() | localAmount: preview.unit : 'mint'"></span> from {{ mint_name() }}
-					} @else {
-						Paste a token.
-					}
-				</span>
-			</orc-ecash-general-payment-input>
-		}
-		@case ('review') {
-			@if (preview(); as preview) {
-				<orc-ecash-general-amount-hero class="w-full" [text]="landing_text()" [unit]="preview.unit"></orc-ecash-general-amount-hero>
-				<div class="flex flex-column w-full">
-					<orc-ecash-general-fact label="From" [tag]="new_mint() ? 'New mint' : 'Known mint'" [warn]="new_mint()">
-						{{ mint_name() }}
-					</orc-ecash-general-fact>
-					@if (new_mint() || new_url()) {
-						<orc-ecash-general-fact label="URL" [tag]="new_url() ? 'New URL' : null">
-							{{ mint_address() }}
-						</orc-ecash-general-fact>
-					}
-					@if (preview.memo) {
-						<orc-ecash-general-fact label="Memo">{{ preview.memo }}</orc-ecash-general-fact>
-					}
-					<orc-ecash-general-fact label="Fee">
-						@if (preview.fee === 0) {
-							No fee
-						} @else {
-							<span [innerHTML]="preview.fee | localAmount: preview.unit : 'mint'"></span>
-						}
-					</orc-ecash-general-fact>
-				</div>
-				@if (caption(); as caption) {
-					<p class="m-0 font-size-s orc-outline-color text-center">{{ caption }}</p>
-				}
-				@if (failure(); as failure) {
-					<p class="m-0 font-size-xs orc-error-color text-center" role="alert">{{ failure }}</p>
-				}
-			}
-		}
-		@case ('done') {
-			@if (operation(); as operation) {
-				<div class="flex flex-column flex-items-center flex-gap-0-5 p-v-1">
-					<mat-icon class="icon-lg mat-symbol-fill orc-status-active-color">check_circle</mat-icon>
-					<div class="title-l">Received</div>
-					<div class="font-size-l">+ <span [innerHTML]="operation.amount | localAmount: operation.unit : 'mint'"></span></div>
-				</div>
-				<div class="flex flex-column w-full">
-					<orc-ecash-general-fact label="Mint">{{ received_mint() }}</orc-ecash-general-fact>
-					@if (received_balance(); as balance) {
-						<orc-ecash-general-fact label="Balance at this mint">
-							<span [innerHTML]="balance | localAmount: operation.unit : 'mint'"></span>
-						</orc-ecash-general-fact>
-					}
-				</div>
-			}
-		}
-	}
-	<div panel-footer class="flex w-full">
+	<div class="orc-panel-stack w-full">
 		@switch (step()) {
 			@case ('paste') {
-				<button
-					matButton="filled"
-					type="button"
-					class="ecash-receive-token-submit"
-					[disabled]="preview() === null"
-					(click)="onContinue()"
-				>
-					Receive
-				</button>
+				<div class="orc-panel-step" animate.enter="orc-panel-screen-in" animate.leave="orc-panel-screen-out">
+					<div class="flex w-full">
+						<orc-ecash-general-method-chip method="ecash" (open)="methods.emit()"></orc-ecash-general-method-chip>
+					</div>
+					<orc-ecash-general-payment-input
+						label="Ecash token"
+						placeholder="cashuB…"
+						[control]="form.controls.token"
+						[error]="error()"
+					>
+						<span payment-input-hint>
+							@if (checking()) {
+								Checking the token…
+							} @else if (preview(); as preview) {
+								<span [innerHTML]="landing() | localAmount: preview.unit : 'mint'"></span> from {{ mint_name() }}
+							} @else {
+								Paste a token.
+							}
+						</span>
+					</orc-ecash-general-payment-input>
+				</div>
 			}
 			@case ('review') {
-				<button matButton="filled" type="button" class="ecash-receive-token-submit" [disabled]="receiving()" (click)="onReceive()">
-					@if (receiving()) {
-						Receiving…
-					} @else if (new_mint()) {
-						Add mint & receive
-					} @else {
-						Receive <span [innerHTML]="landing() | localAmount: preview()?.unit ?? 'sat' : 'mint'"></span>
-					}
-				</button>
+				@if (preview(); as preview) {
+					<div class="orc-panel-step" animate.enter="orc-panel-screen-in" animate.leave="orc-panel-screen-out">
+						<orc-ecash-general-amount-hero
+							class="w-full"
+							[text]="landing_text()"
+							[unit]="preview.unit"
+						></orc-ecash-general-amount-hero>
+						<div class="flex flex-column w-full">
+							<orc-ecash-general-fact label="From" [tag]="new_mint() ? 'New mint' : 'Known mint'" [warn]="new_mint()">
+								{{ mint_name() }}
+							</orc-ecash-general-fact>
+							@if (new_mint() || new_url()) {
+								<orc-ecash-general-fact label="URL" [tag]="new_url() ? 'New URL' : null">
+									{{ mint_address() }}
+								</orc-ecash-general-fact>
+							}
+							@if (preview.memo) {
+								<orc-ecash-general-fact label="Memo">{{ preview.memo }}</orc-ecash-general-fact>
+							}
+							<orc-ecash-general-fact label="Fee">
+								@if (preview.fee === 0) {
+									No fee
+								} @else {
+									<span [innerHTML]="preview.fee | localAmount: preview.unit : 'mint'"></span>
+								}
+							</orc-ecash-general-fact>
+						</div>
+						@if (caption(); as caption) {
+							<p class="m-0 font-size-s orc-outline-color text-center">{{ caption }}</p>
+						}
+						@if (failure(); as failure) {
+							<p class="m-0 font-size-xs orc-error-color text-center" role="alert">{{ failure }}</p>
+						}
+					</div>
+				}
 			}
 			@case ('done') {
-				<button matButton="filled" type="button" class="ecash-receive-token-submit" (click)="onDone()">Done</button>
+				@if (operation(); as operation) {
+					<div class="orc-panel-step" animate.enter="orc-panel-screen-in" animate.leave="orc-panel-screen-out">
+						<div class="flex flex-column flex-items-center flex-gap-0-5 p-v-1">
+							<span class="relative flex orc-status-active-color">
+								<mat-icon class="icon-lg mat-symbol-fill" animate.enter="orc-motion-pop">check_circle</mat-icon>
+								<span class="orc-motion-ring" aria-hidden="true" animate.enter="orc-motion-burst"></span>
+							</span>
+							<div class="title-l">Received</div>
+							<div class="font-size-l">
+								+ <span [innerHTML]="operation.amount | localAmount: operation.unit : 'mint'"></span>
+							</div>
+						</div>
+						<div class="flex flex-column w-full">
+							<orc-ecash-general-fact label="Mint">{{ received_mint() }}</orc-ecash-general-fact>
+							@if (received_balance(); as balance) {
+								<orc-ecash-general-fact label="Balance at this mint">
+									<span [innerHTML]="balance | localAmount: operation.unit : 'mint'"></span>
+								</orc-ecash-general-fact>
+							}
+						</div>
+					</div>
+				}
+			}
+		}
+	</div>
+	<div panel-footer class="orc-motion-roll w-full">
+		@switch (step()) {
+			@case ('paste') {
+				<div class="flex flex-column" animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+					<button
+						matButton="filled"
+						type="button"
+						class="ecash-receive-token-submit"
+						[disabled]="preview() === null"
+						(click)="onContinue()"
+					>
+						Receive
+					</button>
+				</div>
+			}
+			@case ('review') {
+				<div class="flex flex-column" animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+					<button
+						matButton="filled"
+						type="button"
+						class="ecash-receive-token-submit"
+						[disabled]="receiving() || lost()"
+						(click)="onReceive()"
+					>
+						<span class="flex flex-items-center flex-gap-0-5">
+							@if (receiving()) {
+								<mat-spinner diameter="18"></mat-spinner>
+							}
+							<span class="orc-motion-roll">
+								@if (receiving()) {
+									<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Receiving…</span>
+								} @else if (new_mint()) {
+									<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Add mint & receive</span>
+								} @else {
+									<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+										Receive <span [innerHTML]="landing() | localAmount: preview()?.unit ?? 'sat' : 'mint'"></span>
+									</span>
+								}
+							</span>
+						</span>
+					</button>
+				</div>
+			}
+			@case ('done') {
+				<div class="flex flex-column" animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+					<button matButton="filled" type="button" class="ecash-receive-token-submit" (click)="onDone()">Done</button>
+				</div>
 			}
 		}
 	</div>

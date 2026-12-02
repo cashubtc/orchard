@@ -1,5 +1,7 @@
 /* Core Dependencies */
 import {ComponentFixture, TestBed} from '@angular/core/testing';
+/* Vendor Dependencies */
+import {MatBottomSheetRef} from '@angular/material/bottom-sheet';
 /* Native Dependencies */
 import {OrcEcashGeneralModule} from '@client/modules/ecash/modules/ecash-general/ecash-general.module';
 /* Local Dependencies */
@@ -9,11 +11,18 @@ describe('EcashGeneralUnitPickerComponent', () => {
 	let component: EcashGeneralUnitPickerComponent;
 	let fixture: ComponentFixture<EcashGeneralUnitPickerComponent>;
 
-	const options = (): HTMLButtonElement[] => Array.from(document.querySelectorAll('.ecash-unit-picker-option'));
+	const options = (): HTMLButtonElement[] => Array.from(document.querySelectorAll('.cdk-overlay-container [role="radio"]'));
+
+	/** Opens the list, which rises once the view updates */
+	const open = (): void => {
+		component.onOpen();
+		fixture.detectChanges();
+	};
 
 	beforeEach(async () => {
 		await TestBed.configureTestingModule({
 			imports: [OrcEcashGeneralModule],
+			providers: [{provide: MatBottomSheetRef, useValue: {}}],
 		}).compileComponents();
 
 		fixture = TestBed.createComponent(EcashGeneralUnitPickerComponent);
@@ -34,25 +43,24 @@ describe('EcashGeneralUnitPickerComponent', () => {
 	});
 
 	it('lists the units over the page, the selected one checked', () => {
-		component.onOpen();
-		fixture.detectChanges();
+		open();
 		expect(component.is_open()).toBeTrue();
 		expect(options().map((option) => option.getAttribute('aria-checked'))).toEqual(['true', 'false']);
 	});
 
 	it('closes on Escape or a tap outside', () => {
-		component.onOpen();
+		open();
 		document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
 		expect(component.is_open()).toBeFalse();
+		fixture.detectChanges();
 
-		component.onOpen();
-		(document.querySelector('.cdk-overlay-backdrop') as HTMLElement).click();
+		open();
+		Array.from(document.querySelectorAll<HTMLElement>('.cdk-overlay-backdrop')).at(-1)?.click();
 		expect(component.is_open()).toBeFalse();
 	});
 
 	it('takes its list away with it when destroyed while open', () => {
-		component.onOpen();
-		fixture.detectChanges();
+		open();
 		fixture.destroy();
 		expect(options().length).toBe(0);
 	});
@@ -60,12 +68,14 @@ describe('EcashGeneralUnitPickerComponent', () => {
 	it('picks a unit and closes', () => {
 		const picked = jasmine.createSpy('select');
 		component.select.subscribe(picked);
-		component.onOpen();
-		fixture.detectChanges();
+		open();
 
 		options()[1].click();
+		fixture.detectChanges();
 		expect(picked).toHaveBeenCalledWith('usd');
 		expect(component.is_open()).toBeFalse();
+
+		document.querySelector('.form-panel-picker-sheet')?.dispatchEvent(new AnimationEvent('animationend'));
 		expect(options().length).toBe(0);
 	});
 });

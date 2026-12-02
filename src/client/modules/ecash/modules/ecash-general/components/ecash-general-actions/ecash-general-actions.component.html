@@ -19,7 +19,7 @@
 					<span class="ecash-action-detail ecash-action-badge font-size-xs font-weight-semi-bold">ADMIN</span>
 				</button>
 			}
-			<button type="button" class="ecash-action orc-high-card" disabled>
+			<button type="button" class="ecash-action orc-high-card" matRipple [disabled]="!can_send()" (click)="send.emit()">
 				<mat-icon>call_made</mat-icon>
 				<div class="flex flex-column flex-grow">
 					<span class="font-weight-semi-bold">Send</span>

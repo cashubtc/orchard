@@ -123,6 +123,11 @@ export function toConnectionError(error: unknown): OrchardError {
 	};
 }
 
+/** A failed request's description for a line under a form: Orchard's own error, or why its server couldn't be reached */
+export function getRequestErrorDescription(error: unknown): string {
+	return formatOrchardError(error instanceof OrchardErrors ? error.errors[0] : toConnectionError(error)).description;
+}
+
 /** A failed request as a toast message: Orchard's own error, or why its server couldn't be reached; null while the session redirect handles it */
 export function getRequestErrorMessage(error: unknown): string | null {
 	if (isAuthRedirectError(error)) return null;

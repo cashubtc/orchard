@@ -60,22 +60,25 @@ export function getUnitSign(unit: string, currency: Currency): UnitSign {
  * Converts an amount from a unit's stored base units to its display units.
  * @param {UnitMeta} meta - Metadata for the unit
  * @param {number} amount - The amount in base units
+ * @param {'up' | 'down'} round - Which way a whole-number unit rounds; down keeps a limit from being overshot
  * @returns {number} The amount in display units
  */
-export function toDisplayAmountFor(meta: UnitMeta, amount: number): number {
+export function toDisplayAmountFor(meta: UnitMeta, amount: number, round: 'up' | 'down' = 'up'): number {
 	if (meta.divisor === 1) return amount;
-	/* Whole-number units round up to the next display unit; fractional units keep their remainder */
-	return meta.decimals === 0 ? Math.ceil(amount / meta.divisor) : amount / meta.divisor;
+	/* Whole-number units round to a whole display unit; fractional units keep their remainder */
+	if (meta.decimals > 0) return amount / meta.divisor;
+	return round === 'up' ? Math.ceil(amount / meta.divisor) : Math.floor(amount / meta.divisor);
 }
 
 /**
  * Converts an amount from the unit's stored base units to its display units.
  * @param {string} unit - The unit the amount is denominated in
  * @param {number} amount - The amount in base units
+ * @param {'up' | 'down'} round - Which way a whole-number unit rounds; down keeps a limit from being overshot
  * @returns {number} The amount in display units
  */
-export function toDisplayAmount(unit: string, amount: number): number {
-	return toDisplayAmountFor(getUnitMeta(unit), amount);
+export function toDisplayAmount(unit: string, amount: number, round: 'up' | 'down' = 'up'): number {
+	return toDisplayAmountFor(getUnitMeta(unit), amount, round);
 }
 
 /**

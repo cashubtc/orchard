@@ -15,11 +15,12 @@ import {
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {FormControl, FormGroup} from '@angular/forms';
 /* Vendor Dependencies */
-import {EMPTY, Observable, catchError, map, of, switchMap, tap, timer} from 'rxjs';
+import {EMPTY, Observable, catchError, of, switchMap, tap, timer} from 'rxjs';
 /* Application Dependencies */
 import {FormPanelRef} from '@client/modules/form/services/form-panel/form-panel-ref';
+import {FormPanelMotionService} from '@client/modules/form/services/form-panel-motion/form-panel-motion.service';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
-import {formatOrchardError, toConnectionError} from '@client/modules/error/helpers/error.helpers';
+import {getRequestErrorDescription} from '@client/modules/error/helpers/error.helpers';
 import {getMintUri} from '@client/modules/mint/helpers/mint-uri.helpers';
 import {toDisplayAmount} from '@client/modules/local/helpers/unit.helpers';
 /* Native Dependencies */
@@ -30,14 +31,14 @@ import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.clas
 import {EcashReceiveTokenPreview} from '@client/modules/ecash/classes/ecash-receive-token-preview.class';
 import {findEcashToken} from '@client/modules/ecash/helpers/ecash-send.helpers';
 import {EcashGeneralPaymentInputComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-payment-input/ecash-general-payment-input.component';
+import {getEcashMintBalance} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
+import {checkEcashPreview} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general-preview.helpers';
+import {EcashPreviewCheck} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
 /* Shared Dependencies */
 import {WalletMintMatch, WalletOperationState} from '@shared/generated.types';
 
 /** Where receiving a token stands: pasting it, reviewing what it holds, or received */
 type EcashReceiveTokenStep = 'paste' | 'review' | 'done';
-
-/** What checking the pasted text found: a token's preview, or why there's none */
-type EcashReceiveTokenCheck = {preview: EcashReceiveTokenPreview; error: null} | {preview: null; error: string};
 
 /** Typing settles this long before the text is checked */
 const CHECK_DELAY_MS = 300;
@@ -53,6 +54,7 @@ const WATCH_LOST = 'Lost the connection; the receive finishes on its own';
 export class EcashGeneralReceiveTokenComponent {
 	private readonly ecashService = inject(EcashService);
 	private readonly panelRef = inject(FormPanelRef);
+	private readonly motion = inject(FormPanelMotionService);
 	private readonly destroyRef = inject(DestroyRef);
 	private readonly injector = inject(Injector);
 
@@ -72,6 +74,8 @@ export class EcashGeneralReceiveTokenComponent {
 	public readonly preview = signal<EcashReceiveTokenPreview | null>(null);
 	public readonly receiving = signal<boolean>(false);
 	public readonly failure = signal<string | null>(null);
+	/** A receive whose watch dropped still runs, so it isn't offered again until another token is pasted */
+	public readonly lost = signal<boolean>(false);
 	public readonly operation = signal<EcashOperation | null>(null);
 
 	/** The token is from a mint the wallet doesn't have */
@@ -117,10 +121,7 @@ export class EcashGeneralReceiveTokenComponent {
 	/** What the wallet now holds at that mint in the received unit, live from the wallet page */
 	public readonly received_balance = computed(() => {
 		const operation = this.operation();
-		if (!operation) return null;
-		const unit = operation.unit.toLowerCase();
-		const balance = this.balances().find((item) => item.mint_id === operation.mint_id && item.unit.toLowerCase() === unit);
-		return balance?.balance ?? null;
+		return operation ? getEcashMintBalance(this.balances(), operation.mint_id, operation.unit) : null;
 	});
 
 	private readonly payment_input = viewChild(EcashGeneralPaymentInputComponent);
@@ -145,32 +146,25 @@ export class EcashGeneralReceiveTokenComponent {
 		this.preview.set(null);
 		this.error.set(null);
 		this.failure.set(null);
+		this.lost.set(false);
 		this.checking.set(false);
 	}
 
 	/** Asks the server what a token holds; text that isn't a token never reaches it */
-	private check(text: string): Observable<EcashReceiveTokenCheck> {
+	private check(text: string): Observable<EcashPreviewCheck<EcashReceiveTokenPreview>> {
 		const token = findEcashToken(text);
 		if (token === null) return of({preview: null, error: 'That is not an ecash token.'});
 		this.checking.set(true);
-		return this.ecashService.previewReceiveToken(token).pipe(
-			map((preview) => ({preview, error: null})),
-			catchError((error: unknown) => of({preview: null, error: this.describeError(error)})),
-		);
-	}
-
-	/** The server's or the mint's own message for a refusal, or why Orchard's server couldn't be reached */
-	private describeError(error: unknown): string {
-		return formatOrchardError(error instanceof OrchardErrors ? error.errors[0] : toConnectionError(error)).description;
+		return checkEcashPreview(this.ecashService.previewReceiveToken(token));
 	}
 
 	/** Reviews a token that can still be received; otherwise says why on the field */
-	private onChecked(check: EcashReceiveTokenCheck): void {
+	private onChecked(check: EcashPreviewCheck<EcashReceiveTokenPreview>): void {
 		this.checking.set(false);
 		if (check.error !== null) return this.setError(check.error);
 		if (check.preview.claimed) return this.setError('This token was already claimed.');
 		this.preview.set(check.preview);
-		this.step.set('review');
+		this.motion.go('forward', () => this.step.set('review'));
 	}
 
 	/** Shows why the text can't be received, under the field */
@@ -182,13 +176,13 @@ export class EcashGeneralReceiveTokenComponent {
 
 	/** Returns to the field from the review, focused for another paste */
 	public onBack(): void {
-		this.step.set('paste');
+		this.motion.go('back', () => this.step.set('paste'));
 		afterNextRender(() => this.payment_input()?.focus(), {injector: this.injector});
 	}
 
 	/** Returns to the review of a token already checked */
 	public onContinue(): void {
-		if (this.preview() !== null) this.step.set('review');
+		if (this.preview() !== null) this.motion.go('forward', () => this.step.set('review'));
 	}
 
 	/* *******************************************************
@@ -199,48 +193,55 @@ export class EcashGeneralReceiveTokenComponent {
 	public onReceive(): void {
 		const preview = this.preview();
 		const token = findEcashToken(this.form.controls.token.value);
-		if (!preview || !token || this.receiving()) return;
-		this.receiving.set(true);
+		if (!preview || !token || this.receiving() || this.lost()) return;
+		this.motion.go('inplace', () => this.receiving.set(true));
 		this.failure.set(null);
 		this.panelRef.setResult(true);
 		this.ecashService
 			.receiveToken({token, add_mint: preview.mint.match !== WalletMintMatch.Url})
-			.pipe(takeUntilDestroyed(this.destroyRef))
-			.subscribe({
-				next: (operation) => this.settle(operation),
-				error: (error: unknown) => {
+			.pipe(
+				catchError((error: unknown) => {
 					this.panelRef.setResult(false);
-					this.onFailed(this.describeError(error));
-				},
+					this.onFailed(getRequestErrorDescription(error));
+					return EMPTY;
+				}),
+				switchMap((operation) => this.ecashService.settle(operation)),
+				takeUntilDestroyed(this.destroyRef),
+			)
+			.subscribe({
+				next: (operation) => this.onSettled(operation),
+				error: (error: unknown) =>
+					error instanceof OrchardErrors ? this.onFailed(getRequestErrorDescription(error)) : this.onLost(),
 			});
 	}
 
-	/** Shows a finished receive, or watches one still running until it settles; anything but finalized is a failure */
-	private settle(operation: EcashOperation): void {
+	/** Shows the receive once it settles; anything but finalized is a failure */
+	private onSettled(operation: EcashOperation): void {
 		if (operation.state === WalletOperationState.Finalized) return this.onReceived(operation);
-		if (operation.state !== WalletOperationState.Executing) return this.onFailed(operation.error ?? 'Receive failed');
-		this.ecashService
-			.watchSettled(operation.id)
-			.pipe(takeUntilDestroyed(this.destroyRef))
-			.subscribe({
-				next: (settled) => this.settle(settled),
-				error: (error: unknown) => this.onFailed(error instanceof OrchardErrors ? this.describeError(error) : WATCH_LOST),
-			});
+		this.onFailed(operation.error ?? 'Receive failed');
 	}
 
 	/** Lands on Received and tells the wallet page, which reloads what changed */
 	private onReceived(operation: EcashOperation): void {
-		this.operation.set(operation);
-		this.receiving.set(false);
-		this.step.set('done');
+		this.motion.go('inplace', () => {
+			this.operation.set(operation);
+			this.receiving.set(false);
+			this.step.set('done');
+		});
 		this.panelRef.setResult(false);
 		this.received.emit(operation);
 	}
 
 	/** Unlocks the review, saying why in the panel with the server's or the mint's own message */
 	private onFailed(message: string): void {
-		this.receiving.set(false);
+		this.motion.go('inplace', () => this.receiving.set(false));
 		this.failure.set(message);
+	}
+
+	/** Says the receive finishes on its own, holding Receive until another token is pasted so it isn't tried twice */
+	private onLost(): void {
+		this.lost.set(true);
+		this.onFailed(WATCH_LOST);
 	}
 
 	/** Closes the panel */

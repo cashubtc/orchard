@@ -76,6 +76,11 @@ describe('UnitHelpers', () => {
 			expect(toDisplayAmount('msat', 1500)).toBe(2);
 		});
 
+		it('should round msat down when asked, so a limit is never overshot', () => {
+			expect(toDisplayAmount('msat', 3140500, 'down')).toBe(3140);
+			expect(toDisplayAmount('usd', 215, 'down')).toBe(2.15);
+		});
+
 		it('should convert fiat minor units to major units', () => {
 			expect(toDisplayAmount('usd', 215)).toBe(2.15);
 			expect(toDisplayAmount('eur', 0)).toBe(0);

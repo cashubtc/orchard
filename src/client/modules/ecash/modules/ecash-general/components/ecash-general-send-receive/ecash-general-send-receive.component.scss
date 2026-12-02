@@ -1,19 +1,17 @@
 @use 'molecule/molecule';
 @use 'nucleus/nucleus';
 
-.ecash-send-receive-method {
-	@extend %relative;
-	@extend %overflow-hidden;
+.ecash-send-receive-method-icon {
 	@extend %flex;
 	@extend %flex-items-center;
-	@extend %flex-gap-1;
+	@extend %flex-justify-center;
+	@extend %orc-corner-full;
+	@extend %orc-surface-container-high-bg;
+	width: 2.75rem;
+	height: 2.75rem;
+}
+
+.ecash-send-receive-submit {
 	@extend %w-full;
-	@extend %p-1;
-	@extend %border-none;
-	@extend %transparent-bg;
-	@extend %cursor-pointer;
-	@extend %orc-corner-large;
-	@extend %m-0;
-	font: inherit;
-	color: inherit;
+	@extend %h-3;
 }

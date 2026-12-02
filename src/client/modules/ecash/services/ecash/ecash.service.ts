@@ -467,6 +467,11 @@ export class EcashService {
 		);
 	}
 
+	/** An operation as it settles: as it came when it already has, else once its watch sees it stop executing */
+	public settle(operation: EcashOperation): Observable<EcashOperation> {
+		return operation.state === WalletOperationState.Executing ? this.watchSettled(operation.id) : of(operation);
+	}
+
 	/** A mint quote now, then each change until it takes no more payments; unsubscribing ends the watch */
 	public watchMintQuote(id: string): Observable<EcashMintQuote> {
 		return this.apiSocketService

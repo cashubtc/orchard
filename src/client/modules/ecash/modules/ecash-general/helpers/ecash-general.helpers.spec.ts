@@ -18,13 +18,56 @@ import {
 	buildMintFeatures,
 	buildUnitChips,
 	getBalanceCellsWidth,
-	getMintCheckedText,
+	getEcashMintBalance,
+	getEcashMintUnitChips,
+	getEcashTimeAgo,
 	getMintOnlineText,
 	getMintRestoreUrls,
 	getMintStatusPill,
 	getMintSubtitle,
 	getTimeOffsetLabel,
+	pickEcashSendSource,
 } from './ecash-general.helpers';
+
+describe('send sources', () => {
+	const mint = (id: string, urls: string[]): EcashMint => new EcashMint({id, urls, is_orchard: false, created_at: 0, info: null});
+	const kelp = mint('kelp', ['https://mint.kelp.example']);
+	const cedar = mint('cedar', ['https://mint.cedar.example']);
+	const unpublished = mint('orchard', []);
+	const balances = [
+		new EcashBalance({mint_id: 'kelp', unit: 'sat', balance: 3150}),
+		new EcashBalance({mint_id: 'kelp', unit: 'usd', balance: 900000}),
+		new EcashBalance({mint_id: 'cedar', unit: 'sat', balance: 12400}),
+		new EcashBalance({mint_id: 'cedar', unit: 'eur', balance: 0}),
+		new EcashBalance({mint_id: 'orchard', unit: 'sat', balance: 99999}),
+	];
+
+	it('lists the units a mint holds ecash in, bitcoin first', () => {
+		expect(getEcashMintUnitChips(balances, 'kelp')).toEqual([
+			{unit: 'sat', amount: 3150},
+			{unit: 'usd', amount: 900000},
+		]);
+		expect(getEcashMintUnitChips(balances, 'cedar')).toEqual([{unit: 'sat', amount: 12400}]);
+	});
+
+	it('starts a send at the mint holding the most in the page unit, else the most in any, passing over mints without a public URL', () => {
+		const mints = [kelp, cedar, unpublished];
+		expect(pickEcashSendSource(mints, balances, 'sat')).toEqual({mint: cedar, unit: 'sat'});
+		expect(pickEcashSendSource(mints, balances, 'usd')).toEqual({mint: kelp, unit: 'usd'});
+		expect(pickEcashSendSource(mints, balances, 'eur')).toEqual({mint: kelp, unit: 'usd'});
+	});
+
+	it('falls back to a mint without a public URL only when no other mint holds ecash, and to nothing when none does', () => {
+		expect(pickEcashSendSource([unpublished, cedar], balances, 'sat')).toEqual({mint: cedar, unit: 'sat'});
+		expect(pickEcashSendSource([unpublished], balances, 'sat')).toEqual({mint: unpublished, unit: 'sat'});
+		expect(pickEcashSendSource([kelp], [], 'sat')).toBeNull();
+	});
+
+	it('reads what a mint holds in a unit, or null when it holds none', () => {
+		expect(getEcashMintBalance(balances, 'kelp', 'USD')).toBe(900000);
+		expect(getEcashMintBalance(balances, 'cedar', 'eur')).toBeNull();
+	});
+});
 
 describe('getMintSubtitle', () => {
 	it('names the host, or a Tor address, then the software', () => {
@@ -37,14 +80,14 @@ describe('getMintSubtitle', () => {
 	});
 });
 
-describe('getMintCheckedText', () => {
-	it('says just now within a minute, even when the server clock runs ahead', () => {
-		expect(getMintCheckedText(1_000, 1_059)).toBe('just now');
-		expect(getMintCheckedText(1_005, 1_000)).toBe('just now');
+describe('getEcashTimeAgo', () => {
+	it('is null within a minute, even when the server clock runs ahead', () => {
+		expect(getEcashTimeAgo(1_000, 1_059)).toBeNull();
+		expect(getEcashTimeAgo(1_005, 1_000)).toBeNull();
 	});
 
-	it('says how long ago an older check was', () => {
-		expect(getMintCheckedText(1_000, 1_300)).toBe('5 minutes ago');
+	it('says how long ago anything older happened', () => {
+		expect(getEcashTimeAgo(1_000, 1_300)).toBe('5 minutes ago');
 	});
 });
 

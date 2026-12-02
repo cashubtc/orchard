@@ -1,0 +1,13 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+.ecash-send-token-submit {
+	@extend %w-full;
+	@extend %h-3;
+}
+
+.ecash-send-token-max {
+	@extend %flex-shrink-0;
+	@extend %flex-justify-center;
+	min-width: 3.5rem;
+}

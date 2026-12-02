@@ -5,6 +5,7 @@ import {HttpErrorResponse} from '@angular/common/http';
 import {of, throwError} from 'rxjs';
 /* Application Dependencies */
 import {FormPanelRef} from '@client/modules/form/services/form-panel/form-panel-ref';
+import {FormPanelMotionService} from '@client/modules/form/services/form-panel-motion/form-panel-motion.service';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
 /* Native Dependencies */
 import {OrcEcashGeneralModule} from '@client/modules/ecash/modules/ecash-general/ecash-general.module';
@@ -27,8 +28,9 @@ import {EcashGeneralReceiveTokenComponent} from './ecash-general-receive-token.c
 describe('EcashGeneralReceiveTokenComponent', () => {
 	let component: EcashGeneralReceiveTokenComponent;
 	let fixture: ComponentFixture<EcashGeneralReceiveTokenComponent>;
-	let ecash_service: {previewReceiveToken: jasmine.Spy; receiveToken: jasmine.Spy; watchSettled: jasmine.Spy};
+	let ecash_service: {previewReceiveToken: jasmine.Spy; receiveToken: jasmine.Spy; settle: jasmine.Spy};
 	let panel_ref: {close: jasmine.Spy; setResult: jasmine.Spy};
+	let motion: {go: jasmine.Spy};
 
 	const TOKEN = 'cashuBo2F0gqJhaUgA_9SLj17PgGFwgaNhYQFhc3hAYWNjMTI0MzVlN2I4NDg0YzNjZjE4NTAxNDkyMThhZjkwZjcxNmE1MmJmNGE1ZWQzNDdl';
 	const NUTS = {nut4: {disabled: false, methods: []}, nut5: {disabled: false, methods: []}};
@@ -73,15 +75,17 @@ describe('EcashGeneralReceiveTokenComponent', () => {
 		ecash_service = {
 			previewReceiveToken: jasmine.createSpy('previewReceiveToken').and.returnValue(of(previewOf())),
 			receiveToken: jasmine.createSpy('receiveToken').and.returnValue(of(operationIn(WalletOperationState.Finalized))),
-			watchSettled: jasmine.createSpy('watchSettled'),
+			settle: jasmine.createSpy('settle').and.callFake((operation: EcashOperation) => of(operation)),
 		};
 		panel_ref = {close: jasmine.createSpy('close'), setResult: jasmine.createSpy('setResult')};
+		motion = {go: jasmine.createSpy('go').and.callFake((_nav: string, change: () => void) => change())};
 
 		await TestBed.configureTestingModule({
 			imports: [OrcEcashGeneralModule],
 			providers: [
 				{provide: EcashService, useValue: ecash_service},
 				{provide: FormPanelRef, useValue: panel_ref},
+				{provide: FormPanelMotionService, useValue: motion},
 			],
 		}).compileComponents();
 
@@ -104,10 +108,12 @@ describe('EcashGeneralReceiveTokenComponent', () => {
 		tick(300);
 		fixture.detectChanges();
 		expect(component.step()).toBe('review');
+		expect(motion.go).toHaveBeenCalledWith('forward', jasmine.any(Function));
 
 		component.onBack();
 		fixture.detectChanges();
 		expect(component.step()).toBe('paste');
+		expect(motion.go).toHaveBeenCalledWith('back', jasmine.any(Function));
 		expect(document.activeElement).toBe(field());
 		expect(fixture.nativeElement.textContent).toContain('from Kelp Mint');
 	}));
@@ -180,16 +186,35 @@ describe('EcashGeneralReceiveTokenComponent', () => {
 		expect(ecash_service.receiveToken).toHaveBeenCalledWith({token: TOKEN, add_mint: false});
 	}));
 
-	it('watches a receive still running until it finishes, telling the page while it runs', fakeAsync(() => {
+	it('waits for a receive still running to settle, telling the page while it runs', fakeAsync(() => {
 		ecash_service.receiveToken.and.returnValue(of(operationIn(WalletOperationState.Executing)));
-		ecash_service.watchSettled.and.returnValue(of(operationIn(WalletOperationState.Finalized)));
+		ecash_service.settle.and.returnValue(of(operationIn(WalletOperationState.Finalized)));
 		component.form.controls.token.setValue(TOKEN);
 		tick(300);
 		component.onReceive();
 
-		expect(ecash_service.watchSettled).toHaveBeenCalledWith('op-1');
+		expect(ecash_service.settle).toHaveBeenCalledWith(operationIn(WalletOperationState.Executing));
 		expect(component.step()).toBe('done');
 		expect(panel_ref.setResult.calls.allArgs()).toEqual([[true], [false]]);
+	}));
+
+	it('says a receive finishes on its own when its watch drops, holding Receive until another paste', fakeAsync(() => {
+		ecash_service.receiveToken.and.returnValue(of(operationIn(WalletOperationState.Executing)));
+		ecash_service.settle.and.returnValue(throwError(() => new Error('socket closed')));
+		component.form.controls.token.setValue(TOKEN);
+		tick(300);
+		component.onReceive();
+		fixture.detectChanges();
+
+		expect(component.failure()).toBe('Lost the connection; the receive finishes on its own');
+		expect(panel_ref.setResult.calls.allArgs()).toEqual([[true]]);
+		expect(fixture.nativeElement.querySelector('.ecash-receive-token-submit').disabled).toBeTrue();
+		component.onReceive();
+		expect(ecash_service.receiveToken).toHaveBeenCalledTimes(1);
+
+		component.form.controls.token.setValue(`${TOKEN} `);
+		expect(component.lost()).toBeFalse();
+		tick(300);
 	}));
 
 	it('shows the fee on the review, and what lands net of it', fakeAsync(() => {

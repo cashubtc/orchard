@@ -1,5 +1,6 @@
 /* Core Dependencies */
 import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {Router} from '@angular/router';
 /* Vendor Dependencies */
 import {Subject, of} from 'rxjs';
 /* Application Dependencies */
@@ -73,7 +74,7 @@ describe('EcashSubsectionWalletComponent', () => {
 		clearSolvencyCache: jasmine.createSpy('clearSolvencyCache'),
 		loadMintReserves: jasmine.createSpy('loadMintReserves').and.returnValue(of(reserves)),
 	};
-	const form_panel_service = {open: jasmine.createSpy('open')};
+	const form_panel_service = {open: jasmine.createSpy('open'), close: jasmine.createSpy('close')};
 	const price = new BitcoinOraclePrice({date: 0, price: 100_000});
 	const bitcoin_service = {loadBitcoinOraclePrice: jasmine.createSpy('loadBitcoinOraclePrice').and.returnValue(of(price))};
 
@@ -105,6 +106,7 @@ describe('EcashSubsectionWalletComponent', () => {
 		oracle_enabled = false;
 		role = UserRole.Reader;
 		bitcoin_service.loadBitcoinOraclePrice.calls.reset();
+		ecash_service.loadBalances.and.returnValue(of(balances));
 		ecash_service.loadMintStatuses.and.returnValue(of([]));
 		ecash_service.loadSeed.and.returnValue(of(new EcashSeed({created_at: 1, backed_up_at: null})));
 		ecash_service.getOperationsData.and.returnValue(of({operations: [operation], count: 1}));
@@ -145,6 +147,16 @@ describe('EcashSubsectionWalletComponent', () => {
 		expect(component.loading_mints()).toBeFalse();
 		expect(component.mint_statuses()).toEqual([]);
 		expect(component.loading_mint_statuses()).toBeFalse();
+	});
+
+	it('offers sending once the mints and balances have loaded', async () => {
+		const loaded = new Subject<EcashBalance[]>();
+		ecash_service.loadBalances.and.returnValue(loaded);
+		await create();
+		expect(component.can_send()).toBeFalse();
+
+		loaded.next(balances);
+		expect(component.can_send()).toBeTrue();
 	});
 
 	it('loads the latest operations for the activity summary', async () => {
@@ -217,6 +229,46 @@ describe('EcashSubsectionWalletComponent', () => {
 		expect(ecash_service.loadBalances).toHaveBeenCalled();
 		expect(ecash_service.getOperationsData).toHaveBeenCalled();
 		expect(ecash_service.loadMintStatuses).toHaveBeenCalledOnceWith('mint-1');
+	});
+
+	it('opens the send panel on the unit the page shows, live on the same mints and balances, reloading balances and activity once a send fails', async () => {
+		await create();
+		component.onSelectUnit('usd');
+		form_panel_service.open.and.returnValue({afterClosed: () => of(false)});
+		component.onSend();
+		const [panel, {data}] = form_panel_service.open.calls.mostRecent().args;
+		expect(panel).toBe(EcashGeneralSendReceiveComponent);
+		expect(data.direction).toBe('send');
+		expect(data.unit).toBe('usd');
+		expect(data.balances()).toEqual(balances);
+
+		ecash_service.clearBalancesCache.calls.reset();
+		ecash_service.loadBalances.calls.reset();
+		ecash_service.getOperationsData.calls.reset();
+		data.failed();
+		expect(ecash_service.clearBalancesCache).toHaveBeenCalled();
+		expect(ecash_service.loadBalances).toHaveBeenCalled();
+		expect(ecash_service.getOperationsData).toHaveBeenCalled();
+		expect(data.issue).toBeNull();
+		expect(data.add_url).toBeNull();
+	});
+
+	it('lets an admin go from the send panel to receiving, issuing or Mint info', async () => {
+		role = UserRole.Admin;
+		await create();
+		const router = TestBed.inject(Router);
+		spyOn(router, 'navigate').and.resolveTo(true);
+		form_panel_service.open.and.returnValue({afterClosed: () => of(false)});
+		component.onSend();
+		const [, {data}] = form_panel_service.open.calls.mostRecent().args;
+
+		data.receive();
+		expect(form_panel_service.open.calls.mostRecent().args[1].data.direction).toBe('receive');
+		data.issue();
+		expect(form_panel_service.open.calls.mostRecent().args[0]).toBe(EcashGeneralIssueComponent);
+		data.add_url();
+		expect(form_panel_service.close).toHaveBeenCalled();
+		expect(router.navigate).toHaveBeenCalledWith(['/mint', 'info']);
 	});
 
 	it('reloads the activity when the receive panel closes while a receive still runs', async () => {

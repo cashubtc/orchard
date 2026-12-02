@@ -1,5 +1,7 @@
 /* Core Dependencies */
-import {ChangeDetectionStrategy, Component, computed, input, output} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, inject, input, output} from '@angular/core';
+/* Vendor Dependencies */
+import {MatBottomSheetRef} from '@angular/material/bottom-sheet';
 /* Native Dependencies */
 import {ECASH_METHOD_DISPLAY} from '@client/modules/ecash/modules/ecash-general/constants/ecash-general.constants';
 import {EcashMethod} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
@@ -12,6 +14,9 @@ import {EcashMethod} from '@client/modules/ecash/modules/ecash-general/types/eca
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class EcashGeneralMethodChipComponent {
+	/** In a bottom sheet the chip drops its subtitle to leave the mint chip room */
+	public readonly sheet: boolean = inject(MatBottomSheetRef, {optional: true}) !== null;
+
 	public readonly method = input.required<EcashMethod>();
 	public readonly detected = input<boolean>(false);
 

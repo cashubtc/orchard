@@ -25,6 +25,7 @@ import {
 	EcashBalanceCell,
 	EcashMintFeature,
 	EcashMintStatusPill,
+	EcashSendSource,
 } from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
 /* Shared Dependencies */
 import {OrchardNuts, WalletOperationState, WalletOperationType} from '@shared/generated.types';
@@ -65,7 +66,7 @@ const ACTIVITY_KINDS: Record<WalletOperationType, EcashActivityKind> = {
 };
 
 const MINT_TIME_SYNC_S = 60;
-const MINT_CHECKED_RECENT_S = 60;
+const ECASH_RECENT_S = 60;
 const BALANCE_DIGIT_EM = 0.665;
 const BALANCE_SEPARATOR_EM = 0.24;
 
@@ -107,14 +108,14 @@ export function getMintSubtitle(url: string | null, version: string | null): str
 }
 
 /**
- * How long ago a mint was last checked
- * @param {number} checked_at - Unix seconds of the check
+ * How long ago something happened, as "5 minutes ago"; null within a minute, which callers word as just now
+ * @param {number} at - Unix seconds it happened
  * @param {number} now - Unix seconds now
- * @returns {string} "just now" within a minute, else relative, as "5 minutes ago"
+ * @returns {string | null} The relative time
  */
-export function getMintCheckedText(checked_at: number, now: number): string {
-	if (now - checked_at < MINT_CHECKED_RECENT_S) return 'just now';
-	return DateTime.fromSeconds(checked_at).toRelative({base: DateTime.fromSeconds(now)}) ?? 'just now';
+export function getEcashTimeAgo(at: number, now: number): string | null {
+	if (now - at < ECASH_RECENT_S) return null;
+	return DateTime.fromSeconds(at).toRelative({base: DateTime.fromSeconds(now)});
 }
 
 /**
@@ -124,6 +125,47 @@ export function getMintCheckedText(checked_at: number, now: number): string {
  */
 export function getMintRestoreUrls(mints: EcashMint[]): string[] {
 	return mints.map((mint) => mint.urls[0]).filter((url): url is string => !!url);
+}
+
+/**
+ * The units a mint holds ecash in, with what it holds, bitcoin first
+ * @param {EcashBalance[]} balances - Wallet balances per mint and unit
+ * @param {string} mint_id - The mint
+ * @returns {Required<CashuUnitChip>[]} One chip per unit with a balance
+ */
+export function getEcashMintUnitChips(balances: EcashBalance[], mint_id: string): Required<CashuUnitChip>[] {
+	return buildUnitChips(
+		[],
+		balances.filter((balance) => balance.mint_id === mint_id && balance.balance > 0),
+	);
+}
+
+/**
+ * What the wallet holds at a mint in a unit
+ * @param {EcashBalance[]} balances - Wallet balances per mint and unit
+ * @param {string} mint_id - The mint
+ * @param {string} unit - The unit
+ * @returns {number | null} The balance, or null when the mint holds none of the unit
+ */
+export function getEcashMintBalance(balances: EcashBalance[], mint_id: string, unit: string): number | null {
+	return getEcashMintUnitChips(balances, mint_id).find((chip) => chip.unit === unit.toLowerCase())?.amount ?? null;
+}
+
+/**
+ * Where a send starts: the mint holding the most in the unit, else the most in any unit, among mints with a public URL, else among the rest
+ * @param {EcashMint[]} mints - The wallet's mints
+ * @param {EcashBalance[]} balances - Wallet balances per mint and unit
+ * @param {string | null} unit - The unit the wallet page shows
+ * @returns {EcashSendSource | null} The mint and unit, a mint without a public URL when only such mints hold ecash, or null when none does
+ */
+export function pickEcashSendSource(mints: EcashMint[], balances: EcashBalance[], unit: string | null): EcashSendSource | null {
+	const held = balances.filter((balance) => balance.balance > 0 && mints.some((mint) => mint.id === balance.mint_id));
+	const sendable = held.filter((balance) => mints.some((mint) => mint.id === balance.mint_id && mint.host));
+	const pool = sendable.length > 0 ? sendable : held;
+	const in_unit = pool.filter((balance) => balance.unit.toLowerCase() === unit?.toLowerCase());
+	const [best] = (in_unit.length > 0 ? in_unit : pool).sort((a, b) => b.balance - a.balance);
+	const mint = mints.find((item) => item.id === best?.mint_id);
+	return best && mint ? {mint, unit: best.unit.toLowerCase()} : null;
 }
 
 /**

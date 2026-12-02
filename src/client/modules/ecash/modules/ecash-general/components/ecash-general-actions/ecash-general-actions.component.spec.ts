@@ -19,6 +19,7 @@ describe('EcashGeneralActionsComponent', () => {
 		fixture = TestBed.createComponent(EcashGeneralActionsComponent);
 		component = fixture.componentInstance;
 		fixture.componentRef.setInput('device_type', 'desktop');
+		fixture.componentRef.setInput('can_send', true);
 		fixture.detectChanges();
 	});
 
@@ -26,16 +27,25 @@ describe('EcashGeneralActionsComponent', () => {
 		expect(component).toBeTruthy();
 	});
 
-	it('hides issuing when it is not allowed and keeps send disabled', () => {
-		expect(buttons().length).toBe(2);
-		expect(buttons()[0].disabled).toBeTrue();
-		expect(buttons()[1].disabled).toBeFalse();
+	it('disables send until the wallet can pick where a send starts', () => {
+		fixture.componentRef.setInput('can_send', false);
+		fixture.detectChanges();
+		expect(buttons().map((button) => button.disabled)).toEqual([true, false]);
 	});
 
-	it('emits receive when picked', () => {
+	it('hides issuing when it is not allowed, offering send and receive', () => {
+		expect(buttons().length).toBe(2);
+		expect(buttons().map((button) => button.disabled)).toEqual([false, false]);
+	});
+
+	it('emits send and receive when picked', () => {
+		const send = jasmine.createSpy('send');
 		const receive = jasmine.createSpy('receive');
+		component.send.subscribe(send);
 		component.receive.subscribe(receive);
+		buttons()[0].click();
 		buttons()[1].click();
+		expect(send).toHaveBeenCalled();
 		expect(receive).toHaveBeenCalled();
 	});
 

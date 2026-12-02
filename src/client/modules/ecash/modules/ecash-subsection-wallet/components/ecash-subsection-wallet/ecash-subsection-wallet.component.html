@@ -35,8 +35,10 @@
 	<orc-ecash-general-actions
 		[can_issue]="can_issue()"
 		[issue_blocked]="issue_blocked()"
+		[can_send]="can_send()"
 		[device_type]="device_type()"
 		(issue)="onIssue()"
+		(send)="onSend()"
 		(receive)="onReceive()"
 	></orc-ecash-general-actions>
 </ng-template>
