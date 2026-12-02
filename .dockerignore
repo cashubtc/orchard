@@ -6,6 +6,7 @@
 /node_modules
 /dist
 /.github
+/.claude
 .vscode
 CHANGELOG.md
 .env.example
