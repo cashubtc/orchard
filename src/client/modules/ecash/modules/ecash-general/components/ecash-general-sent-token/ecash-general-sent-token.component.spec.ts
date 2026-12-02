@@ -3,10 +3,11 @@ import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {Clipboard} from '@angular/cdk/clipboard';
 /* Vendor Dependencies */
 import {DateTime} from 'luxon';
-import {NEVER, Subject, of, throwError} from 'rxjs';
+import {Subject, of, throwError} from 'rxjs';
 /* Application Dependencies */
 import {FormPanelRef} from '@client/modules/form/services/form-panel/form-panel-ref';
 import {FormPanelMotionService} from '@client/modules/form/services/form-panel-motion/form-panel-motion.service';
+import {OrchardErrors} from '@client/modules/error/classes/error.class';
 /* Native Dependencies */
 import {OrcEcashGeneralModule} from '@client/modules/ecash/modules/ecash-general/ecash-general.module';
 import {EcashService} from '@client/modules/ecash/services/ecash/ecash.service';
@@ -20,9 +21,14 @@ import {EcashGeneralSentTokenComponent} from './ecash-general-sent-token.compone
 describe('EcashGeneralSentTokenComponent', () => {
 	let component: EcashGeneralSentTokenComponent;
 	let fixture: ComponentFixture<EcashGeneralSentTokenComponent>;
-	let ecash_service: {loadOperationToken: jasmine.Spy; watchOperation: jasmine.Spy; checkSend: jasmine.Spy};
+	let ecash_service: {
+		loadOperationToken: jasmine.Spy;
+		watchOperation: jasmine.Spy;
+		reclaimSend: jasmine.Spy;
+		settle: jasmine.Spy;
+	};
 	let clipboard: {copy: jasmine.Spy};
-	let panel_ref: {close: jasmine.Spy};
+	let panel_ref: {close: jasmine.Spy; setResult: jasmine.Spy};
 	let watched: Subject<EcashOperation>;
 
 	const TOKEN = 'cashuBo2F0gqJhaUgA_9SLj17PgGFwgaNhYQFhc3hAYWNjMTI0MzVlN2I4NDg0YzNjZjE4NTAxNDkyMThhZjkwZjcxNmE1MmJmNGE1ZWQzNDdl';
@@ -45,17 +51,21 @@ describe('EcashGeneralSentTokenComponent', () => {
 			created_at: 0,
 			updated_at: 0,
 		});
+	const reclaimedOf = (claimed: number): EcashOperation =>
+		new EcashOperation({...sendIn(WalletOperationState.Reclaimed), reclaimed: 2100 - claimed, claimed});
 	const text = (): string => fixture.nativeElement.textContent.replace(/\s+/g, ' ');
+	const button = (selector: string): HTMLButtonElement => fixture.nativeElement.querySelector(selector);
 
 	beforeEach(async () => {
 		watched = new Subject<EcashOperation>();
 		ecash_service = {
 			loadOperationToken: jasmine.createSpy('loadOperationToken').and.returnValue(of(TOKEN)),
 			watchOperation: jasmine.createSpy('watchOperation').and.returnValue(watched),
-			checkSend: jasmine.createSpy('checkSend').and.returnValue(of(sendIn(WalletOperationState.Pending))),
+			reclaimSend: jasmine.createSpy('reclaimSend').and.returnValue(of(reclaimedOf(0))),
+			settle: jasmine.createSpy('settle').and.callFake((operation: EcashOperation) => of(operation)),
 		};
 		clipboard = {copy: jasmine.createSpy('copy').and.returnValue(true)};
-		panel_ref = {close: jasmine.createSpy('close')};
+		panel_ref = {close: jasmine.createSpy('close'), setResult: jasmine.createSpy('setResult')};
 		await TestBed.configureTestingModule({
 			imports: [OrcEcashGeneralModule],
 			providers: [
@@ -77,12 +87,10 @@ describe('EcashGeneralSentTokenComponent', () => {
 		expect(component).toBeTruthy();
 	});
 
-	it('keeps saying why the token could not be loaded after a check, rather than loading forever, and loads it again on request', () => {
+	it('says why the token could not be loaded, rather than loading forever, and loads it again on request', () => {
 		ecash_service.loadOperationToken.and.returnValue(throwError(() => new Error('offline')));
 		fixture.componentRef.setInput('operation', new EcashOperation({...sendIn(WalletOperationState.Pending), id: 'op-2'}));
 		component.token.set(null);
-		fixture.detectChanges();
-		component.onCheck();
 		fixture.detectChanges();
 		expect(fixture.nativeElement.querySelector('mat-spinner')).toBeNull();
 		expect(fixture.nativeElement.querySelector('[role="alert"]')).not.toBeNull();
@@ -137,7 +145,6 @@ describe('EcashGeneralSentTokenComponent', () => {
 		fixture.detectChanges();
 		expect(fixture.nativeElement.querySelector('orc-graphic-qr-animated')).toBeNull();
 		expect(fixture.nativeElement.querySelector('orc-graphic-qr')).not.toBeNull();
-		expect(text()).toContain('Hold the camera close and steady.');
 
 		component.token.set(TOKEN.padEnd(3000, 'x'));
 		fixture.detectChanges();
@@ -158,14 +165,53 @@ describe('EcashGeneralSentTokenComponent', () => {
 		expect(panel_ref.close).toHaveBeenCalled();
 	});
 
-	it('checks with the mint on request, staying unclaimed when it is', () => {
-		ecash_service.watchOperation.and.returnValue(NEVER);
-		component.onCheck();
-		expect(ecash_service.checkSend).toHaveBeenCalledWith('op-1');
+	it('stays unclaimed while a reclaim runs, rather than reading it as claimed', () => {
+		watched.next(sendIn(WalletOperationState.Executing));
+		fixture.detectChanges();
+		expect(component.settled()).toBeFalse();
+		expect(text()).toContain('Not claimed yet');
+	});
+
+	it('reclaims on a tap, then shows what came back and tells the page', () => {
+		const changed = jasmine.createSpy('changed');
+		component.changed.subscribe(changed);
+		button('.ecash-sent-token-reclaim').click();
+		fixture.detectChanges();
+		expect(ecash_service.reclaimSend).toHaveBeenCalledOnceWith('op-1');
+		expect(text()).toContain('Reclaimed');
+		expect(changed).toHaveBeenCalledOnceWith(reclaimedOf(0));
+		expect(panel_ref.setResult.calls.allArgs()).toEqual([['op-1'], [false]]);
+	});
+
+	it('tells the page a reclaim may still run when its watch drops, and drops a refusal landing after someone claimed the token', () => {
+		ecash_service.reclaimSend.and.returnValue(throwError(() => new Error('socket closed')));
+		component.onReclaim();
+		expect(panel_ref.setResult.calls.allArgs()).toEqual([['op-1']]);
+		expect(component.failure()).not.toBeNull();
+
+		const reclaim = new Subject<EcashOperation>();
+		ecash_service.reclaimSend.and.returnValue(reclaim);
+		component.onReclaim();
+		watched.next(sendIn(WalletOperationState.Finalized));
+		const details = 'Only an unclaimed token can be reclaimed';
+		reclaim.error(new OrchardErrors([{message: 'EcashWalletError', extensions: {code: 70001, details}}]));
+		fixture.detectChanges();
+		expect(text()).toContain('Claimed');
+		expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
+	});
+
+	it('shows a token claimed before the reclaim as claimed, and a reclaim put back to waiting with the reason', () => {
+		ecash_service.reclaimSend.and.returnValue(of(new EcashOperation({...sendIn(WalletOperationState.Pending), error: 'Mint offline'})));
+		component.onReclaim();
+		fixture.detectChanges();
+		expect(component.reclaiming()).toBeFalse();
+		expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain('Mint offline');
 		expect(component.settled()).toBeFalse();
 
-		ecash_service.checkSend.and.returnValue(of(sendIn(WalletOperationState.Finalized)));
-		component.onCheck();
-		expect(component.settled()).toBeTrue();
+		ecash_service.reclaimSend.and.returnValue(of(sendIn(WalletOperationState.Finalized)));
+		component.onReclaim();
+		fixture.detectChanges();
+		expect(text()).toContain('Claimed');
+		expect(component.reclaimed()).toBeFalse();
 	});
 });

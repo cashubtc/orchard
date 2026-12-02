@@ -11,7 +11,9 @@ import type {
 
 @ObjectType({description: "An ecash token read before receiving it into the current user's wallet"})
 export class OrchardEcashReceiveTokenPreview {
-	@Field(() => Float, {description: "Total of the token's proofs in the smallest unit, before the fee"})
+	@Field(() => Float, {
+		description: "Total of the token's proofs in the smallest unit, before the fee; for the user's own token, what's unclaimed",
+	})
 	amount: number;
 
 	@Field({description: 'Unit of the amount'})
@@ -23,8 +25,11 @@ export class OrchardEcashReceiveTokenPreview {
 	@Field(() => Float, {description: "The mint's fee for receiving it"})
 	fee: number;
 
-	@Field(() => Boolean, {description: 'Whether any of it is already spent'})
+	@Field(() => Boolean, {description: "Whether any of it is already spent; for the user's own unclaimed token, whether all of it is"})
 	claimed: boolean;
+
+	@Field(() => String, {nullable: true, description: "The user's unclaimed send that made this token; receiving it reclaims the send"})
+	send_id: string | null;
 
 	@Field(() => OrchardEcashMintLookup, {description: 'The mint the token is from, and how it matches one in the wallet'})
 	mint: OrchardEcashMintLookup;
@@ -35,6 +40,7 @@ export class OrchardEcashReceiveTokenPreview {
 		this.memo = preview.memo;
 		this.fee = preview.fee;
 		this.claimed = preview.claimed;
+		this.send_id = preview.send_id;
 		this.mint = new OrchardEcashMintLookup(preview.mint);
 	}
 }

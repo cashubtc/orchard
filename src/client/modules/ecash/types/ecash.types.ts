@@ -69,10 +69,6 @@ export type EcashSendTokenResponse = {
 	ecash_send_token: OrchardEcashOperation;
 };
 
-export type EcashSendCheckResponse = {
-	ecash_send_check: OrchardEcashOperation;
-};
-
 export type EcashSendReclaimResponse = {
 	ecash_send_reclaim: OrchardEcashOperation;
 };

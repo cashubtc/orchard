@@ -9,24 +9,12 @@
 	min-height: 15rem;
 }
 
-// A link-style action inside the status line
-.ecash-sent-token-check {
-	@extend %m-0;
-	@extend %border-none;
-	@extend %transparent-bg;
-	@extend %cursor-pointer;
-	@extend %orc-primary-color;
-	padding: 0 0.25rem;
-	font: inherit;
-	text-decoration: underline;
-
-	&:disabled {
-		cursor: default;
-		opacity: 0.6;
-	}
-}
-
 .ecash-sent-token-submit {
 	@extend %w-full;
+	@extend %h-3;
+}
+
+.ecash-sent-token-reclaim {
+	@extend %flex-shrink-0;
 	@extend %h-3;
 }

@@ -35,6 +35,7 @@ import {CashuWalletRequestPacer} from '#server/modules/cashu/wallet/classes/cash
 import {CashuWalletUnsentError} from '#server/modules/cashu/wallet/classes/cashu-wallet-unsent-error.class';
 import {WalletMintMatch, WalletOperationState, WalletOperationType, WalletProofState} from '#server/modules/cashu/wallet/cashuwallet.enums';
 import {walletError} from '#server/modules/cashu/wallet/helpers/cashuwalleterror.helpers';
+import {toWalletOperationUpdate} from '#server/modules/cashu/wallet/helpers/cashuwalletoperation.helpers';
 /* Local Dependencies */
 import {CashuWalletSwapService} from './cashuwalletswap.service.js';
 
@@ -70,6 +71,8 @@ describe('CashuWalletSwapService', () => {
 	const balance = (user_id = 'user-1') => sumOf(user_id, WalletProofState.READY);
 	const held = (user_id = 'user-1') => sumOf(user_id, WalletProofState.HELD);
 	const reload = (id: string) => data_source.getRepository(CashuWalletOperation).findOneByOrFail({id});
+	/** A send as the mint's state check leaves it */
+	const checkClaim = async (id: string) => (await service.checkClaims([await reload(id)]))[0];
 	const operationsOf = (user_id: string) => data_source.getRepository(CashuWalletOperation).findBy({user_id});
 	const tokenAmount = (token: string | null) => getTokenMetadata(token!).amount.toNumber();
 
@@ -244,6 +247,15 @@ describe('CashuWalletSwapService', () => {
 			expect(received.amount + received.fee!).toBe(tokenAmount(sent.token));
 			expect(await balance('user-2')).toBe(received.amount);
 		});
+
+		it('counts the fees a reclaim round trip paid the mint once, the redeemer allowance coming back with the token', async () => {
+			const mint_id = (await mint_service.addMint('user-1', CEDAR)).id;
+			await fund(mint_id, 100, cedar());
+			const sent = await send(mint_id, 10);
+			const reclaimed = await service.reclaimToken('user-1', sent.id);
+			expect(reclaimed.state).toBe(WalletOperationState.RECLAIMED);
+			expect(reclaimed.fee).toBe(100 - (await balance()));
+		});
 	});
 
 	describe('held back by Orchard', () => {
@@ -280,7 +292,7 @@ describe('CashuWalletSwapService', () => {
 			jest.spyOn(Wallet.prototype, 'completeSwap').mockRejectedValueOnce(new CashuWalletUnsentError(held_back));
 			await expect(receive(sent.token!)).rejects.toEqual(walletError(held_back));
 			expect(await operationsOf('user-2')).toEqual([]);
-			expect(await service.checkToken('user-1', sent.id)).toMatchObject({state: WalletOperationState.PENDING});
+			expect(await checkClaim(sent.id)).toMatchObject({state: WalletOperationState.PENDING});
 			expect(await held()).toBe(30);
 		});
 
@@ -288,7 +300,7 @@ describe('CashuWalletSwapService', () => {
 			const sent = await send(await funded(), 30);
 			jest.spyOn(Wallet.prototype, 'completeSwap').mockRejectedValueOnce(new CashuWalletUnsentError(held_back));
 			expect(await service.reclaimToken('user-1', sent.id)).toMatchObject({state: WalletOperationState.PENDING, error: held_back});
-			expect(await service.checkToken('user-1', sent.id)).toMatchObject({state: WalletOperationState.PENDING});
+			expect(await checkClaim(sent.id)).toMatchObject({state: WalletOperationState.PENDING});
 			expect(await held()).toBe(30);
 		});
 	});
@@ -347,11 +359,11 @@ describe('CashuWalletSwapService', () => {
 			const mint_id = await funded();
 			const first = await send(mint_id, 30);
 			const second = await send(mint_id, 20);
-			expect(await service.checkToken('user-1', first.id)).toMatchObject({state: WalletOperationState.PENDING});
+			expect(await checkClaim(first.id)).toMatchObject({state: WalletOperationState.PENDING});
 
 			await receive(first.token!);
 			await receive(second.token!);
-			expect(await service.checkToken('user-1', first.id)).toMatchObject({state: WalletOperationState.FINALIZED});
+			expect(await checkClaim(first.id)).toMatchObject({state: WalletOperationState.FINALIZED});
 			await recovery.reconcileOperations();
 			expect(await reload(second.id)).toMatchObject({state: WalletOperationState.FINALIZED});
 			expect(await held()).toBe(0);
@@ -427,6 +439,35 @@ describe('CashuWalletSwapService', () => {
 			await receive(sent.token!);
 			expect(await service.reclaimToken('user-1', sent.id)).toMatchObject({state: WalletOperationState.FINALIZED});
 			expect(await balance()).toBe(70);
+		});
+
+		it('says what a reclaim took back, and that none of the token was claimed first', async () => {
+			const mint_id = await funded();
+			const sent = await send(mint_id, 30);
+			const reclaimed = await service.reclaimToken('user-1', sent.id);
+			expect(toWalletOperationUpdate(await reload(reclaimed.id))).toMatchObject({reclaimed: 30, claimed: 0});
+		});
+
+		it("reclaims the user's own unclaimed token when they receive it, previewed as that reclaim at the send's mint", async () => {
+			const mint_id = await funded();
+			const sent = await send(mint_id, 30, 'Lunch');
+			expect(await service.previewReceive('user-1', sent.token!, false)).toMatchObject({
+				amount: 30,
+				fee: 0,
+				memo: 'Lunch',
+				claimed: false,
+				send_id: sent.id,
+				mint: {match: WalletMintMatch.URL, mint_id},
+			});
+			expect(await service.previewReceive('user-2', sent.token!, false)).toMatchObject({send_id: null});
+
+			expect(await service.receiveToken('user-1', sent.token!, false, false)).toMatchObject({
+				id: sent.id,
+				type: WalletOperationType.SEND,
+				state: WalletOperationState.RECLAIMED,
+			});
+			expect(await balance()).toBe(100);
+			expect((await operationsOf('user-1')).map(({type}) => type)).not.toContain(WalletOperationType.RECEIVE);
 		});
 	});
 

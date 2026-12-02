@@ -64,12 +64,17 @@ export type EcashSendReceivePanelData = {
 	mints: Signal<EcashMint[]>;
 	balances: Signal<EcashBalance[]>;
 	unit: string | null;
+	/** A send reopened from activity, shown on its token */
+	sent: EcashOperation | null;
 	changed: (operation: EcashOperation) => void;
 	failed: () => void;
 	receive: () => void;
 	issue: (() => void) | null;
 	add_url: (() => void) | null;
 };
+
+/** What the send or receive panel leaves running as it closes: whether a send or receive may be, or the send it was reclaiming */
+export type EcashSendReceivePanelResult = boolean | string;
 
 /** The mint and unit a send takes ecash from */
 export type EcashSendSource = {
@@ -120,6 +125,8 @@ export type EcashActivityRow = {
 	progress: EcashActivityProgress;
 	sign: '+' | '−' | null;
 	pill: string | null;
+	/** What the row shows moving, none for a sent token that came back whole */
+	amount: number | null;
 	amount_oracle: number | null;
 };
 

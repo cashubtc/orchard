@@ -119,16 +119,6 @@ export class EcashSendResolver {
 		});
 	}
 
-	@Mutation(() => OrchardEcashOperation, {description: "Check whether a token sent from the current user's wallet was claimed"})
-	async ecash_send_check(
-		@Context() context: any,
-		@Args('id', {type: () => ID, description: 'Send operation identifier'}) id: string,
-	): Promise<OrchardEcashOperation> {
-		const tag = 'MUTATION { ecash_send_check }';
-		this.logger.debug(tag);
-		return await this.ecashSendService.checkToken(tag, context.req.user.id, id);
-	}
-
 	@Mutation(() => OrchardEcashOperation, {description: "Take back what's left unclaimed of a token sent from the current user's wallet"})
 	async ecash_send_reclaim(
 		@Context() context: any,

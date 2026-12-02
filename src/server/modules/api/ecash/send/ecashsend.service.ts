@@ -4,6 +4,7 @@ import {Injectable, Logger} from '@nestjs/common';
 import {CashuWalletSwapService} from '#server/modules/cashu/wallet/saga/swap/cashuwalletswap.service';
 import {CashuWalletMeltService} from '#server/modules/cashu/wallet/saga/melt/cashuwalletmelt.service';
 import {toWalletError} from '#server/modules/cashu/wallet/helpers/cashuwalleterror.helpers';
+import {toWalletOperationUpdate} from '#server/modules/cashu/wallet/helpers/cashuwalletoperation.helpers';
 import {OrchardErrorCode} from '#server/modules/error/error.types';
 import {OrchardApiError} from '#server/modules/graphql/classes/orchard-error.class';
 import {ErrorService} from '#server/modules/error/error.service';
@@ -48,7 +49,7 @@ export class EcashSendService {
 	/** Pay a melt quote from a user's wallet */
 	async payMeltQuote(tag: string, request: CashuWalletMeltRequest): Promise<OrchardEcashOperation> {
 		try {
-			return new OrchardEcashOperation(await this.cashuWalletMeltService.payQuote(request));
+			return new OrchardEcashOperation(toWalletOperationUpdate(await this.cashuWalletMeltService.payQuote(request)));
 		} catch (error) {
 			throw this.handleError(tag, error);
 		}
@@ -57,16 +58,7 @@ export class EcashSendService {
 	/** Send ecash from a user's wallet as a token */
 	async sendToken(tag: string, request: CashuWalletSendRequest): Promise<OrchardEcashOperation> {
 		try {
-			return new OrchardEcashOperation(await this.cashuWalletSwapService.sendToken(request));
-		} catch (error) {
-			throw this.handleError(tag, error);
-		}
-	}
-
-	/** Check whether a user's sent token was claimed */
-	async checkToken(tag: string, user_id: string, operation_id: string): Promise<OrchardEcashOperation> {
-		try {
-			return new OrchardEcashOperation(await this.cashuWalletSwapService.checkToken(user_id, operation_id));
+			return new OrchardEcashOperation(toWalletOperationUpdate(await this.cashuWalletSwapService.sendToken(request)));
 		} catch (error) {
 			throw this.handleError(tag, error);
 		}
@@ -75,7 +67,9 @@ export class EcashSendService {
 	/** Take back what's left unclaimed of a user's sent token */
 	async reclaimToken(tag: string, user_id: string, operation_id: string): Promise<OrchardEcashOperation> {
 		try {
-			return new OrchardEcashOperation(await this.cashuWalletSwapService.reclaimToken(user_id, operation_id));
+			return new OrchardEcashOperation(
+				toWalletOperationUpdate(await this.cashuWalletSwapService.reclaimToken(user_id, operation_id)),
+			);
 		} catch (error) {
 			throw this.handleError(tag, error);
 		}

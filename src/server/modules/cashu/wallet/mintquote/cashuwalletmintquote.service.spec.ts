@@ -446,7 +446,13 @@ describe('CashuWalletMintQuoteService', () => {
 			await settled();
 			events = [];
 			emitter.on(CASHU_WALLET_OPERATION_UPDATED, (update: CashuWalletOperationUpdate) => service.onOperationUpdated(update));
-			service.onOperationUpdated({...operation, type: WalletOperationType.SEND, state: WalletOperationState.FINALIZED});
+			service.onOperationUpdated({
+				...operation,
+				type: WalletOperationType.SEND,
+				state: WalletOperationState.FINALIZED,
+				reclaimed: null,
+				claimed: null,
+			});
 			await issue.executeMintOperation(operation.id);
 			await settled();
 			expect(events).toEqual([expect.objectContaining({id: offer.id, amount_issued: 30, received: 30, payments: 1})]);

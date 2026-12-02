@@ -38,7 +38,6 @@ import {
 	EcashOperationTokenResponse,
 	EcashSendTokenPreviewResponse,
 	EcashSendTokenResponse,
-	EcashSendCheckResponse,
 	EcashSendReclaimResponse,
 	EcashMeltQuoteNewResponse,
 	EcashMeltQuotePayResponse,
@@ -67,7 +66,6 @@ import {
 	ECASH_OPERATION_TOKEN_QUERY,
 	ECASH_SEND_TOKEN_PREVIEW_QUERY,
 	ECASH_SEND_TOKEN_MUTATION,
-	ECASH_SEND_CHECK_MUTATION,
 	ECASH_SEND_RECLAIM_MUTATION,
 	ECASH_MELT_QUOTE_NEW_MUTATION,
 	ECASH_MELT_QUOTE_PAY_MUTATION,
@@ -315,18 +313,6 @@ export class EcashService {
 			map((response) => {
 				if (response.errors) throw new OrchardErrors(response.errors);
 				return new EcashOperation(response.data.ecash_send_token);
-			}),
-			catchError((error) => throwError(() => error)),
-		);
-	}
-
-	/** Check whether a sent token was claimed, finishing the send once it was */
-	public checkSend(id: string): Observable<EcashOperation> {
-		const query = getApiQuery(ECASH_SEND_CHECK_MUTATION, {id});
-		return this.http.post<OrchardRes<EcashSendCheckResponse>>(this.apiService.api, query).pipe(
-			map((response) => {
-				if (response.errors) throw new OrchardErrors(response.errors);
-				return new EcashOperation(response.data.ecash_send_check);
 			}),
 			catchError((error) => throwError(() => error)),
 		);

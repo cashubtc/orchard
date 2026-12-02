@@ -49,6 +49,15 @@ export class OrchardEcashOperation {
 	})
 	confirmations: number | null;
 
+	@Field(() => Float, {nullable: true, description: "What a reclaimed send's reclaim took back, net of its fee, in the smallest unit"})
+	reclaimed: number | null;
+
+	@Field(() => Float, {
+		nullable: true,
+		description: "The part of a reclaimed send's token someone claimed before the reclaim, in the smallest unit",
+	})
+	claimed: number | null;
+
 	@Field(() => String, {nullable: true, description: 'Operator note'})
 	memo: string | null;
 
@@ -75,6 +84,8 @@ export class OrchardEcashOperation {
 		this.expiry = operation.expiry;
 		this.payment_proof = operation.payment_proof;
 		this.confirmations = operation.state === WalletOperationState.PENDING ? operation.confirmations : null;
+		this.reclaimed = operation.reclaimed;
+		this.claimed = operation.claimed;
 		this.memo = operation.memo;
 		this.error = operation.error;
 		this.created_at = operation.created_at;

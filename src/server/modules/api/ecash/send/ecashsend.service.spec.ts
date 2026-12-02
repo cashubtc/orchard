@@ -43,7 +43,7 @@ describe('EcashSendService', () => {
 				EcashSendService,
 				{
 					provide: CashuWalletSwapService,
-					useValue: {sendToken: jest.fn(), checkToken: jest.fn(), reclaimToken: jest.fn(), previewSend: jest.fn()},
+					useValue: {sendToken: jest.fn(), reclaimToken: jest.fn(), previewSend: jest.fn()},
 				},
 				{provide: CashuWalletMeltService, useValue: {newQuote: jest.fn(), payQuote: jest.fn()}},
 				{provide: ErrorService, useValue: {resolveError: jest.fn()}},
@@ -112,10 +112,8 @@ describe('EcashSendService', () => {
 		expect(result).not.toHaveProperty('token');
 	});
 
-	it("checkToken and reclaimToken act on the user's send", async () => {
-		cashuWalletSwapService.checkToken.mockResolvedValue({...operation, state: 'FINALIZED'});
+	it("reclaimToken acts on the user's send", async () => {
 		cashuWalletSwapService.reclaimToken.mockResolvedValue({...operation, state: 'RECLAIMED'});
-		expect(await ecashSendService.checkToken('TAG', 'user-1', 'op-1')).toMatchObject({state: 'FINALIZED'});
 		expect(await ecashSendService.reclaimToken('TAG', 'user-1', 'op-1')).toMatchObject({state: 'RECLAIMED'});
 		expect(cashuWalletSwapService.reclaimToken).toHaveBeenCalledWith('user-1', 'op-1');
 	});

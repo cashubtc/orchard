@@ -116,7 +116,7 @@ describe('CashuWalletWatchService', () => {
 			await jest.advanceTimersByTimeAsync(5_000);
 			expect(operationSettles()).toBe(2);
 
-			service.onOperationUpdated({...operation, state: WalletOperationState.FINALIZED});
+			service.onOperationUpdated({...operation, state: WalletOperationState.FINALIZED, reclaimed: null, claimed: null});
 			await jest.advanceTimersByTimeAsync(10_000);
 			expect(operationSettles()).toBe(2);
 		});

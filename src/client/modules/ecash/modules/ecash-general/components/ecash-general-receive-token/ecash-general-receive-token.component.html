@@ -64,24 +64,11 @@
 			@case ('done') {
 				@if (operation(); as operation) {
 					<div class="orc-panel-step" animate.enter="orc-panel-screen-in" animate.leave="orc-panel-screen-out">
-						<div class="flex flex-column flex-items-center flex-gap-0-5 p-v-1">
-							<span class="relative flex orc-status-active-color">
-								<mat-icon class="icon-lg mat-symbol-fill" animate.enter="orc-motion-pop">check_circle</mat-icon>
-								<span class="orc-motion-ring" aria-hidden="true" animate.enter="orc-motion-burst"></span>
-							</span>
-							<div class="title-l">Received</div>
-							<div class="font-size-l">
-								+ <span [innerHTML]="operation.amount | localAmount: operation.unit : 'mint'"></span>
-							</div>
-						</div>
-						<div class="flex flex-column w-full">
-							<orc-ecash-general-fact label="Mint">{{ received_mint() }}</orc-ecash-general-fact>
-							@if (received_balance(); as balance) {
-								<orc-ecash-general-fact label="Balance at this mint">
-									<span [innerHTML]="balance | localAmount: operation.unit : 'mint'"></span>
-								</orc-ecash-general-fact>
-							}
-						</div>
+						<orc-ecash-general-received
+							[operation]="operation"
+							[mint_name]="received_mint()"
+							[balance]="received_balance()"
+						></orc-ecash-general-received>
 					</div>
 				}
 			}
@@ -117,7 +104,13 @@
 							}
 							<span class="orc-motion-roll">
 								@if (receiving()) {
-									<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Receiving…</span>
+									<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+										{{ own() ? 'Reclaiming…' : 'Receiving…' }}
+									</span>
+								} @else if (own()) {
+									<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+										Reclaim <span [innerHTML]="landing() | localAmount: preview()?.unit ?? 'sat' : 'mint'"></span>
+									</span>
 								} @else if (new_mint()) {
 									<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Add mint & receive</span>
 								} @else {

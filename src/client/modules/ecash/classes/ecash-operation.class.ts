@@ -16,6 +16,8 @@ export class EcashOperation implements OrchardEcashOperation {
 	fee_reserve: number | null;
 	payment_proof: string | null;
 	confirmations: number | null;
+	reclaimed: number | null;
+	claimed: number | null;
 	created_at: number;
 	updated_at: number;
 
@@ -35,6 +37,8 @@ export class EcashOperation implements OrchardEcashOperation {
 		this.fee_reserve = oeo.fee_reserve ?? null;
 		this.payment_proof = oeo.payment_proof ?? null;
 		this.confirmations = oeo.confirmations ?? null;
+		this.reclaimed = oeo.reclaimed ?? null;
+		this.claimed = oeo.claimed ?? null;
 		this.created_at = oeo.created_at;
 		this.updated_at = oeo.updated_at;
 	}

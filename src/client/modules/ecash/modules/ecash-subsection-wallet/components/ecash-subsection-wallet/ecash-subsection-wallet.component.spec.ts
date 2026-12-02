@@ -65,6 +65,7 @@ describe('EcashSubsectionWalletComponent', () => {
 		loadMintStatuses: jasmine.createSpy('loadMintStatuses').and.returnValue(of([])),
 		getOperationsData: jasmine.createSpy('getOperationsData'),
 		watchSettled: jasmine.createSpy('watchSettled'),
+		watchOperation: jasmine.createSpy('watchOperation'),
 		clearBalancesCache: jasmine.createSpy('clearBalancesCache'),
 		clearMintsCache: jasmine.createSpy('clearMintsCache'),
 		loadSeed: jasmine.createSpy('loadSeed'),
@@ -281,6 +282,40 @@ describe('EcashSubsectionWalletComponent', () => {
 		form_panel_service.open.and.returnValue({afterClosed: () => of(true)});
 		component.onReceive();
 		expect(ecash_service.getOperationsData).toHaveBeenCalledTimes(1);
+	});
+
+	it('follows a send the panel was still reclaiming as it closed, reloading balances and activity once it settles', async () => {
+		await create();
+		const watched = new Subject<EcashOperation>();
+		ecash_service.watchOperation.and.returnValue(watched);
+		form_panel_service.open.and.returnValue({afterClosed: () => of('op-9')});
+		component.onSend();
+		expect(ecash_service.watchOperation).toHaveBeenCalledOnceWith('op-9');
+
+		ecash_service.loadBalances.calls.reset();
+		const sent = new EcashOperation({...operation, id: 'op-9', type: WalletOperationType.Send});
+		watched.next(new EcashOperation({...sent, state: WalletOperationState.Pending}));
+		expect(ecash_service.loadBalances).not.toHaveBeenCalled();
+		watched.next(new EcashOperation({...sent, state: WalletOperationState.Reclaimed}));
+		expect(ecash_service.loadBalances).toHaveBeenCalled();
+	});
+
+	it('opens a token send from activity on its token, and nothing yet for other rows', async () => {
+		await create();
+		form_panel_service.open.and.returnValue({afterClosed: () => of(false)});
+		form_panel_service.open.calls.reset();
+		const sent = new EcashOperation({...operation, type: WalletOperationType.Send, state: WalletOperationState.Pending});
+		component.onOpenOperation(sent);
+		const [panel, {data}] = form_panel_service.open.calls.mostRecent().args;
+		expect(panel).toBe(EcashGeneralSendReceiveComponent);
+		expect(data.direction).toBe('send');
+		expect(data.sent).toBe(sent);
+
+		form_panel_service.open.calls.reset();
+		component.onOpenOperation(new EcashOperation({...sent, state: WalletOperationState.Failed}));
+		component.onOpenOperation(new EcashOperation({...sent, method: 'bolt11', state: WalletOperationState.Finalized}));
+		component.onOpenOperation(operation);
+		expect(form_panel_service.open).not.toHaveBeenCalled();
 	});
 
 	it('follows an operation still executing in the activity once, reloading balances and activity but not mints when a send settles', async () => {

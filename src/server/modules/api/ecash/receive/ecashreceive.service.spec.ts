@@ -30,6 +30,7 @@ describe('EcashReceiveService', () => {
 		memo: 'Lunch',
 		fee: 0,
 		claimed: false,
+		send_id: null,
 		mint: {url: 'https://mint.example', info: null, latency_ms: null, time_offset: null, match: WalletMintMatch.URL, mint_id: 'mint-1'},
 	};
 

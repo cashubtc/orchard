@@ -5,6 +5,7 @@ import {CashuWalletSwapService} from '#server/modules/cashu/wallet/saga/swap/cas
 import {CashuWalletMintQuoteService} from '#server/modules/cashu/wallet/mintquote/cashuwalletmintquote.service';
 import {CashuWalletWatchService} from '#server/modules/cashu/wallet/watch/cashuwalletwatch.service';
 import {toWalletError} from '#server/modules/cashu/wallet/helpers/cashuwalleterror.helpers';
+import {toWalletOperationUpdate} from '#server/modules/cashu/wallet/helpers/cashuwalletoperation.helpers';
 import {OrchardErrorCode} from '#server/modules/error/error.types';
 import {OrchardApiError} from '#server/modules/graphql/classes/orchard-error.class';
 import {watchStream} from '#server/modules/graphql/graphql.helpers';
@@ -44,7 +45,8 @@ export class EcashReceiveService {
 		allow_local: boolean,
 	): Promise<OrchardEcashOperation> {
 		try {
-			return new OrchardEcashOperation(await this.cashuWalletSwapService.receiveToken(user_id, token, add_mint, allow_local));
+			const operation = await this.cashuWalletSwapService.receiveToken(user_id, token, add_mint, allow_local);
+			return new OrchardEcashOperation(toWalletOperationUpdate(operation));
 		} catch (error) {
 			throw this.handleError(tag, error);
 		}

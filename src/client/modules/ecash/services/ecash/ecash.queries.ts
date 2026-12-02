@@ -25,6 +25,8 @@ const ECASH_OPERATION_FIELDS = `
     fee_reserve
     payment_proof
     confirmations
+    reclaimed
+    claimed
     created_at
     updated_at`;
 
@@ -212,12 +214,6 @@ mutation ecash_send_token($mint_id: ID!, $unit: String!, $amount: Float!, $memo:
     }
 }`;
 
-export const ECASH_SEND_CHECK_MUTATION = `
-mutation ecash_send_check($id: ID!) {
-    ecash_send_check(id: $id) {${ECASH_OPERATION_FIELDS}
-    }
-}`;
-
 export const ECASH_SEND_RECLAIM_MUTATION = `
 mutation ecash_send_reclaim($id: ID!) {
     ecash_send_reclaim(id: $id) {${ECASH_OPERATION_FIELDS}
@@ -244,6 +240,7 @@ query EcashReceiveTokenPreview($token: String!) {
         unit
         memo
         claimed
+        send_id
         mint {${ECASH_MINT_LOOKUP_FIELDS}
         }
     }

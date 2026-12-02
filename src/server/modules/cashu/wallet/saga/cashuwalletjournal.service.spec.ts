@@ -94,7 +94,13 @@ describe('CashuWalletJournalService', () => {
 		expect(event_emitter.emit).toHaveBeenCalledTimes(1);
 		const [[event, update]] = event_emitter.emit.mock.calls;
 		expect(event).toBe(CASHU_WALLET_OPERATION_UPDATED);
-		expect(update).toMatchObject({id: operation.id, state: WalletOperationState.EXECUTING, revision: 1});
+		expect(update).toMatchObject({
+			id: operation.id,
+			state: WalletOperationState.EXECUTING,
+			revision: 1,
+			reclaimed: null,
+			claimed: null,
+		});
 		for (const field of ['token', 'preview', 'inputs']) expect(update).not.toHaveProperty(field);
 	});
 

@@ -50,6 +50,7 @@ describe('EcashGeneralSendReceiveComponent', () => {
 			mints: signal(mints),
 			balances: signal(balances),
 			unit: 'sat',
+			sent: null,
 			changed,
 			failed: jasmine.createSpy('failed'),
 			receive: jasmine.createSpy('receive'),
@@ -122,6 +123,22 @@ describe('EcashGeneralSendReceiveComponent', () => {
 			component.onSent(operation);
 			fixture.detectChanges();
 			expect(changed).toHaveBeenCalledWith(operation);
+			expect(fixture.nativeElement.querySelector('orc-ecash-general-sent-token')).not.toBeNull();
+		});
+
+		it('opens a send reopened from activity straight on its token', async () => {
+			const sent = new EcashOperation({
+				id: 'op-1',
+				mint_id: 'kelp',
+				type: WalletOperationType.Send,
+				state: WalletOperationState.Pending,
+				unit: 'sat',
+				amount: 2100,
+				created_at: 0,
+				updated_at: 0,
+			});
+			await configure('send', [new EcashBalance({mint_id: 'kelp', unit: 'sat', balance: 3150})], [kelp], {sent});
+			expect(fixture.nativeElement.querySelector('orc-ecash-general-send-token')).toBeNull();
 			expect(fixture.nativeElement.querySelector('orc-ecash-general-sent-token')).not.toBeNull();
 		});
 

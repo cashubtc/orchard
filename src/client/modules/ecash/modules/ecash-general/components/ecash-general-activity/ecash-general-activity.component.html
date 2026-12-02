@@ -59,10 +59,12 @@
 								}
 							</span>
 							<span class="flex flex-column flex-items-end">
-								<span class="ecash-activity-amount font-weight-semi-bold text-nowrap">
-									{{ row.sign }}
-									<span [innerHTML]="row.operation.amount | localAmount: row.operation.unit"></span>
-								</span>
+								@if (row.amount !== null) {
+									<span class="ecash-activity-amount font-weight-semi-bold text-nowrap">
+										{{ row.sign }}
+										<span [innerHTML]="row.amount | localAmount: row.operation.unit"></span>
+									</span>
+								}
 								@if (row.amount_oracle !== null) {
 									<span
 										class="font-size-xs orc-outline-color text-nowrap"

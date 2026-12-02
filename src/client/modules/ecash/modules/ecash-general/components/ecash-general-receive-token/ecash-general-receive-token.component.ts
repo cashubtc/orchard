@@ -31,11 +31,11 @@ import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.clas
 import {EcashReceiveTokenPreview} from '@client/modules/ecash/classes/ecash-receive-token-preview.class';
 import {findEcashToken} from '@client/modules/ecash/helpers/ecash-send.helpers';
 import {EcashGeneralPaymentInputComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-payment-input/ecash-general-payment-input.component';
-import {getEcashMintBalance} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
+import {getEcashMintBalance, isEcashOperationSettled} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
 import {checkEcashPreview} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general-preview.helpers';
 import {EcashPreviewCheck} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
 /* Shared Dependencies */
-import {WalletMintMatch, WalletOperationState} from '@shared/generated.types';
+import {WalletMintMatch, WalletOperationState, WalletOperationType} from '@shared/generated.types';
 
 /** Where receiving a token stands: pasting it, reviewing what it holds, or received */
 type EcashReceiveTokenStep = 'paste' | 'review' | 'done';
@@ -43,6 +43,7 @@ type EcashReceiveTokenStep = 'paste' | 'review' | 'done';
 /** Typing settles this long before the text is checked */
 const CHECK_DELAY_MS = 300;
 const WATCH_LOST = 'Lost the connection; the receive finishes on its own';
+const ALREADY_CLAIMED = 'This token was already claimed.';
 
 @Component({
 	selector: 'orc-ecash-general-receive-token',
@@ -78,6 +79,9 @@ export class EcashGeneralReceiveTokenComponent {
 	public readonly lost = signal<boolean>(false);
 	public readonly operation = signal<EcashOperation | null>(null);
 
+	/** The token is the user's own unclaimed send, so receiving it takes it back */
+	public readonly own = computed(() => !!this.preview()?.send_id);
+
 	/** The token is from a mint the wallet doesn't have */
 	public readonly new_mint = computed(() => this.preview()?.mint.match === null);
 
@@ -95,8 +99,9 @@ export class EcashGeneralReceiveTokenComponent {
 	/** The address the token names its mint by */
 	public readonly mint_address = computed(() => getMintUri(this.preview()?.mint.url ?? '').label);
 
-	/** What receiving adds to the wallet besides the ecash */
+	/** What receiving adds to the wallet besides the ecash, or that it takes the user's own token back */
 	public readonly caption = computed(() => {
+		if (this.own()) return 'Your unclaimed token. Receiving it takes it back.';
 		if (this.new_url()) return `Same mint as ${this.mint_name()}, matched by its key. This URL is added to it.`;
 		if (this.new_mint()) return `${this.mint_name()} is added to your wallet and holds this ecash.`;
 		return null;
@@ -162,7 +167,7 @@ export class EcashGeneralReceiveTokenComponent {
 	private onChecked(check: EcashPreviewCheck<EcashReceiveTokenPreview>): void {
 		this.checking.set(false);
 		if (check.error !== null) return this.setError(check.error);
-		if (check.preview.claimed) return this.setError('This token was already claimed.');
+		if (check.preview.claimed) return this.setError(ALREADY_CLAIMED);
 		this.preview.set(check.preview);
 		this.motion.go('forward', () => this.step.set('review'));
 	}
@@ -215,9 +220,11 @@ export class EcashGeneralReceiveTokenComponent {
 			});
 	}
 
-	/** Shows the receive once it settles; anything but finalized is a failure */
+	/** Shows the receive once it settles, or the reclaim of the user's own token; their send claimed by someone first, or anything else, is a failure */
 	private onSettled(operation: EcashOperation): void {
-		if (operation.state === WalletOperationState.Finalized) return this.onReceived(operation);
+		const claimed_first = operation.type === WalletOperationType.Send && operation.state === WalletOperationState.Finalized;
+		if (claimed_first) return this.onFailed(ALREADY_CLAIMED);
+		if (isEcashOperationSettled(operation.state)) return this.onReceived(operation);
 		this.onFailed(operation.error ?? 'Receive failed');
 	}
 

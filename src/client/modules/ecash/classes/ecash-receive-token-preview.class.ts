@@ -9,6 +9,7 @@ export class EcashReceiveTokenPreview implements OrchardEcashReceiveTokenPreview
 	unit: string;
 	memo: string | null;
 	claimed: boolean;
+	send_id: string | null;
 	mint: EcashMintLookup;
 
 	constructor(oertp: OrchardEcashReceiveTokenPreview) {
@@ -17,6 +18,7 @@ export class EcashReceiveTokenPreview implements OrchardEcashReceiveTokenPreview
 		this.unit = oertp.unit;
 		this.memo = oertp.memo ?? null;
 		this.claimed = oertp.claimed;
+		this.send_id = oertp.send_id ?? null;
 		this.mint = new EcashMintLookup(oertp.mint);
 	}
 }

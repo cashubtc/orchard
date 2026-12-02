@@ -119,6 +119,15 @@ export function getEcashTimeAgo(at: number, now: number): string | null {
 }
 
 /**
+ * Whether an operation has settled: finished, or a sent token taken back
+ * @param {WalletOperationState} state - The operation's state
+ * @returns {boolean} Settled
+ */
+export function isEcashOperationSettled(state: WalletOperationState): boolean {
+	return state === WalletOperationState.Finalized || state === WalletOperationState.Reclaimed;
+}
+
+/**
  * The URL a restoring wallet adds for each wallet mint: its first public one
  * @param {EcashMint[]} mints - The wallet's mints
  * @returns {string[]} One URL per mint, leaving out a mint without a public URL
@@ -266,17 +275,41 @@ function buildActivityRow(operation: EcashOperation, oracle_price: number | null
 	const kind = ACTIVITY_KINDS[operation.type];
 	const progress = getActivityProgress(operation.state);
 	const failed = progress === 'failed';
+	const amount = getActivityAmount(operation);
 	return {
 		operation,
 		time,
-		title: operation.state === WalletOperationState.Reclaimed ? 'Reclaimed' : kind.titles[progress],
+		title: getActivityTitle(kind, operation, progress),
 		subtitle: failed ? operation.error : operation.memo,
 		method: kind.method ?? getCashuMethodDisplay(operation.method),
 		progress,
-		sign: getActivitySign(kind, operation.state),
+		sign: amount === null ? null : getActivitySign(kind, operation.state),
 		pill: getActivityPill(kind, operation.state, progress),
-		amount_oracle: failed ? null : oracleConvertToUSDCents(operation.amount, oracle_price, operation.unit),
+		amount,
+		amount_oracle: failed || amount === null ? null : oracleConvertToUSDCents(amount, oracle_price, operation.unit),
 	};
+}
+
+/**
+ * A row's title by its kind and progress; a sent token taken back says whether someone claimed part of it first
+ * @param {EcashActivityKind} kind - The operation's kind
+ * @param {EcashOperation} operation - The operation
+ * @param {EcashActivityProgress} progress - Where the operation stands
+ * @returns {string} The title
+ */
+function getActivityTitle(kind: EcashActivityKind, operation: EcashOperation, progress: EcashActivityProgress): string {
+	if (operation.state !== WalletOperationState.Reclaimed) return kind.titles[progress];
+	return operation.claimed ? 'Partly reclaimed' : 'Reclaimed';
+}
+
+/**
+ * What left or reached the wallet; for a sent token taken back, only the part someone claimed first
+ * @param {EcashOperation} operation - The operation
+ * @returns {number | null} The amount, none for a token that came back whole
+ */
+function getActivityAmount(operation: EcashOperation): number | null {
+	if (operation.state !== WalletOperationState.Reclaimed) return operation.amount;
+	return operation.claimed || null;
 }
 
 /**
@@ -285,7 +318,7 @@ function buildActivityRow(operation: EcashOperation, oracle_price: number | null
  * @returns {EcashActivityProgress} Done, open or failed
  */
 function getActivityProgress(state: WalletOperationState): EcashActivityProgress {
-	if (state === WalletOperationState.Finalized || state === WalletOperationState.Reclaimed) return 'done';
+	if (isEcashOperationSettled(state)) return 'done';
 	if (state === WalletOperationState.Failed) return 'failed';
 	return 'open';
 }
@@ -294,10 +327,10 @@ function getActivityProgress(state: WalletOperationState): EcashActivityProgress
  * The sign before a row's amount, by the way the ecash moved
  * @param {EcashActivityKind} kind - The operation's kind
  * @param {WalletOperationState} state - The operation's state
- * @returns {EcashActivityRow['sign']} + or −, none when nothing moved: failed, or a token taken back
+ * @returns {EcashActivityRow['sign']} + or −, none for a failed operation, as nothing moved
  */
 function getActivitySign(kind: EcashActivityKind, state: WalletOperationState): EcashActivityRow['sign'] {
-	if (state === WalletOperationState.Failed || state === WalletOperationState.Reclaimed) return null;
+	if (state === WalletOperationState.Failed) return null;
 	return kind.outgoing ? '−' : '+';
 }
 

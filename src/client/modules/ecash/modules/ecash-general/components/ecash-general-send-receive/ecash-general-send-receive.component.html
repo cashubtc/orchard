@@ -14,6 +14,7 @@
 			animate.enter="orc-panel-screen-in"
 			[operation]="operation"
 			[mints]="data.mints()"
+			[balances]="data.balances()"
 			(changed)="data.changed($event)"
 		></orc-ecash-general-sent-token>
 	} @else if (send_start; as start) {

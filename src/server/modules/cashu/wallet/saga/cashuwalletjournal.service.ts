@@ -10,6 +10,7 @@ import {OutputData, type OperationCounters, type OutputDataLike, type Proof, typ
 import {CashuWalletProofService} from '#server/modules/cashu/wallet/proof/cashuwalletproof.service';
 import {WalletOperationState} from '#server/modules/cashu/wallet/cashuwallet.enums';
 import {describeMintError, walletError} from '#server/modules/cashu/wallet/helpers/cashuwalleterror.helpers';
+import {toWalletOperationUpdate} from '#server/modules/cashu/wallet/helpers/cashuwalletoperation.helpers';
 import {CASHU_WALLET_OPERATION_UPDATED} from '#server/modules/cashu/wallet/constants/cashuwallet.constants';
 /* Local Dependencies */
 import {CashuWalletOperation} from './cashuwalletoperation.entity.js';
@@ -53,8 +54,7 @@ export class CashuWalletJournalService {
 		const result = await this.walletOperationRepository.update({id: operation.id, revision: operation.revision}, next);
 		if (!result.affected) return this.walletOperationRepository.findOneByOrFail({id: operation.id});
 		const transitioned = {...operation, ...next};
-		const {token, preview, inputs, ...update} = transitioned;
-		this.eventEmitter.emit(CASHU_WALLET_OPERATION_UPDATED, update);
+		this.eventEmitter.emit(CASHU_WALLET_OPERATION_UPDATED, toWalletOperationUpdate(transitioned));
 		return transitioned;
 	}
 

@@ -7,6 +7,7 @@ import {MatIconModule} from '@angular/material/icon';
 import {MatCardModule} from '@angular/material/card';
 import {MatRippleModule} from '@angular/material/core';
 import {MatButtonModule} from '@angular/material/button';
+import {MatButtonToggleModule} from '@angular/material/button-toggle';
 import {MatFormFieldModule} from '@angular/material/form-field';
 import {MatInputModule} from '@angular/material/input';
 import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
@@ -51,6 +52,7 @@ import {EcashGeneralSendTokenComponent} from './components/ecash-general-send-to
 import {EcashGeneralSentTokenComponent} from './components/ecash-general-sent-token/ecash-general-sent-token.component';
 import {EcashGeneralMemoToggleComponent} from './components/ecash-general-memo-toggle/ecash-general-memo-toggle.component';
 import {EcashGeneralMemoFieldComponent} from './components/ecash-general-memo-field/ecash-general-memo-field.component';
+import {EcashGeneralReceivedComponent} from './components/ecash-general-received/ecash-general-received.component';
 
 @NgModule({
 	declarations: [
@@ -85,6 +87,7 @@ import {EcashGeneralMemoFieldComponent} from './components/ecash-general-memo-fi
 		EcashGeneralSentTokenComponent,
 		EcashGeneralMemoToggleComponent,
 		EcashGeneralMemoFieldComponent,
+		EcashGeneralReceivedComponent,
 	],
 	imports: [
 		CommonModule,
@@ -93,6 +96,7 @@ import {EcashGeneralMemoFieldComponent} from './components/ecash-general-memo-fi
 		MatCardModule,
 		MatRippleModule,
 		MatButtonModule,
+		MatButtonToggleModule,
 		MatFormFieldModule,
 		MatInputModule,
 		MatProgressSpinnerModule,

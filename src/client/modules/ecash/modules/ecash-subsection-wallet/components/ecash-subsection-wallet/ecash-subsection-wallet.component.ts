@@ -4,7 +4,7 @@ import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {Router} from '@angular/router';
 import {BreakpointObserver, Breakpoints} from '@angular/cdk/layout';
 /* Vendor Dependencies */
-import {Subscription} from 'rxjs';
+import {Subscription, filter, take} from 'rxjs';
 /* Application Dependencies */
 import {SettingAppService} from '@client/modules/settings/services/setting-app/setting-app.service';
 import {BitcoinService} from '@client/modules/bitcoin/services/bitcoin/bitcoin.service';
@@ -23,7 +23,7 @@ import {EcashMintStatus} from '@client/modules/ecash/classes/ecash-mint-status.c
 import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
 import {EcashSeed} from '@client/modules/ecash/classes/ecash-seed.class';
 import {EcashGeneralIssueComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-issue/ecash-general-issue.component';
-import {getMintStatusPill} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
+import {getMintStatusPill, isEcashOperationSettled} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
 import {EcashGeneralMintAddComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-mint-add/ecash-general-mint-add.component';
 import {EcashGeneralMintViewComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-mint-view/ecash-general-mint-view.component';
 import {EcashGeneralBackupComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-backup/ecash-general-backup.component';
@@ -36,6 +36,7 @@ import {
 	EcashMintStatusPill,
 	EcashMintViewPanelData,
 	EcashSendReceivePanelData,
+	EcashSendReceivePanelResult,
 } from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
 /* Shared Dependencies */
 import {WalletOperationState, WalletOperationType} from '@shared/generated.types';
@@ -300,13 +301,21 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 		this.openSendReceive('receive');
 	}
 
+	/** Opens a token send from activity on its token, once it's out waiting to be claimed or settled; other rows open nothing yet */
+	public onOpenOperation(operation: EcashOperation): void {
+		const token_send = operation.type === WalletOperationType.Send && operation.method === null;
+		const out = operation.state === WalletOperationState.Pending || isEcashOperationSettled(operation.state);
+		if (token_send && out) this.openSendReceive('send', operation);
+	}
+
 	/** Opens the send or receive panel, which reads the mints and balances live; closed while a send or receive still runs, the activity reloads and follows it */
-	private openSendReceive(direction: EcashDirection): void {
+	private openSendReceive(direction: EcashDirection, sent: EcashOperation | null = null): void {
 		const data: EcashSendReceivePanelData = {
 			direction,
 			mints: this.mints,
 			balances: this.balances,
 			unit: this.selected_unit(),
+			sent,
 			changed: (operation) => this.onEcashMoved(operation),
 			failed: () => this.reloadEcash(),
 			receive: () => this.onReceive(),
@@ -314,11 +323,30 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 			add_url: this.is_admin() ? () => this.onAddMintUrl() : null,
 		};
 		this.formPanelService
-			.open<EcashSendReceivePanelData, boolean>(EcashGeneralSendReceiveComponent, {data})
+			.open<EcashSendReceivePanelData, EcashSendReceivePanelResult>(EcashGeneralSendReceiveComponent, {data})
 			.afterClosed()
 			.pipe(takeUntilDestroyed(this.destroyRef))
 			.subscribe((running) => {
-				if (running) this.loadOperations();
+				if (!running) return;
+				this.loadOperations();
+				if (typeof running === 'string') this.followReclaim(running);
+			});
+	}
+
+	/** Watches a send a closed panel was still reclaiming, which stays pending while the mint is first asked, reloading once it settles */
+	private followReclaim(operation_id: string): void {
+		if (this.following.has(operation_id)) return;
+		this.following.add(operation_id);
+		this.ecashService
+			.watchOperation(operation_id)
+			.pipe(
+				filter((operation) => isEcashOperationSettled(operation.state)),
+				take(1),
+				takeUntilDestroyed(this.destroyRef),
+			)
+			.subscribe({
+				next: (operation) => this.onEcashMoved(operation),
+				error: () => this.following.delete(operation_id),
 			});
 	}
 

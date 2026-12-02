@@ -62,5 +62,6 @@
 		[loading]="loading_operations()"
 		[bitcoin_oracle_enabled]="bitcoin_oracle_enabled"
 		[bitcoin_oracle_price]="bitcoin_oracle_price()"
+		(open)="onOpenOperation($event)"
 	></orc-ecash-general-activity>
 </ng-template>

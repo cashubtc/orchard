@@ -103,14 +103,6 @@ export class CashuWalletSwapService {
 		throw walletError('Not enough here to cover the fees');
 	}
 
-	/** Check whether a sent token was claimed, finishing the send once all of it is spent */
-	public async checkToken(user_id: string, operation_id: string): Promise<CashuWalletOperation> {
-		const operation = await this.findSend(user_id, operation_id);
-		if (operation.state !== WalletOperationState.PENDING) return operation;
-		const [checked] = await this.checkSends([operation]);
-		return checked;
-	}
-
 	/** Check sent tokens with one request per mint and unit; a mint that can't be asked leaves its sends waiting */
 	public async checkClaims(operations: CashuWalletOperation[]): Promise<CashuWalletOperation[]> {
 		const groups = new Map<string, CashuWalletOperation[]>();
@@ -162,10 +154,12 @@ export class CashuWalletSwapService {
 		Receive
 	******************************************************** */
 
-	/** What a token holds, its fee and claimed state, and the mint it's from; a mint outside the wallet is asked directly */
+	/** What a token holds, its fee and claimed state, and the mint it's from; a mint outside the wallet is asked directly; the user's own unclaimed token is previewed as its reclaim */
 	public async previewReceive(user_id: string, token: string, allow_local: boolean): Promise<CashuWalletReceiveTokenPreview> {
 		const encoded = token.trim();
 		const metadata = this.readToken(encoded);
+		const send = await this.findOwnSend(user_id, encoded);
+		if (send) return this.previewReclaim(send, metadata.mint);
 		const mint = await this.cashuWalletMintService.lookupMint(user_id, metadata.mint, allow_local);
 		const wallet = mint.mint_id
 			? await this.cashuWalletMintService.getWallet(mint.mint_id, metadata.unit)
@@ -179,13 +173,31 @@ export class CashuWalletSwapService {
 			memo: metadata.memo ?? null,
 			fee: wallet.getFeesForProofs(proofs).toNumber(),
 			claimed: unspent.length < proofs.length,
+			send_id: null,
 			mint,
 		};
 	}
 
-	/** Receive a token by swapping its proofs for the wallet's own; a mint not in the wallet is added only with add_mint */
+	/** The user's own unclaimed token as receiving it would reclaim it: what's still unspent of it, at the send's mint */
+	private async previewReclaim(send: CashuWalletOperation, mint_url: string): Promise<CashuWalletReceiveTokenPreview> {
+		const wallet = await this.cashuWalletMintService.getWallet(send.mint_id, send.unit);
+		const {unspent} = await wallet.groupProofsByState(await this.cashuWalletProofService.getHeldProofs(send.id));
+		return {
+			amount: sumProofs(unspent).toNumber(),
+			unit: send.unit,
+			memo: send.memo,
+			fee: wallet.getFeesForProofs(unspent).toNumber(),
+			claimed: unspent.length === 0,
+			send_id: send.id,
+			mint: {url: mint_url, info: null, latency_ms: null, time_offset: null, match: WalletMintMatch.URL, mint_id: send.mint_id},
+		};
+	}
+
+	/** Receive a token by swapping its proofs for the wallet's own; a mint not in the wallet is added only with add_mint; the user's own unclaimed token is reclaimed instead */
 	public async receiveToken(user_id: string, token: string, add_mint: boolean, allow_local: boolean): Promise<CashuWalletOperation> {
 		const encoded = token.trim();
+		const send = await this.findOwnSend(user_id, encoded);
+		if (send) return this.reclaimToken(user_id, send.id);
 		const {mint, unit, memo} = this.readToken(encoded);
 		const mint_id = await this.findTokenMint(user_id, mint, add_mint, allow_local);
 		const proofs = await this.decodeProofs(await this.cashuWalletMintService.getWallet(mint_id, unit), encoded);
@@ -207,6 +219,16 @@ export class CashuWalletSwapService {
 			),
 		);
 		return this.attemptSwap(operation, wallet, true);
+	}
+
+	/** The user's unclaimed send that made this exact token, if any */
+	private findOwnSend(user_id: string, token: string): Promise<CashuWalletOperation | null> {
+		return this.walletOperationRepository.findOneBy({
+			user_id,
+			token,
+			type: WalletOperationType.SEND,
+			state: WalletOperationState.PENDING,
+		});
 	}
 
 	/** A token's metadata, refusing anything that isn't a token */
@@ -365,11 +387,12 @@ export class CashuWalletSwapService {
 		return this.cashuWalletJournalService.transition(operation, WalletOperationState.PENDING, {token, error: null});
 	}
 
-	/** Keep what the reclaim swapped back and retire the token's proofs, adding the reclaim's fee to the send's */
+	/** Keep what the reclaim swapped back and retire the token's proofs; the reclaim's fee takes the place of the redeemer's allowance the send's fee counted, since the token carried it and the reclaim spent or returned it */
 	private async settleReclaim(operation: CashuWalletOperation, keep: Proof[]): Promise<CashuWalletOperation> {
 		await this.cashuWalletProofService.storeProofs(operation, keep);
 		await this.cashuWalletProofService.spendHeldProofs(operation.id);
-		const fee = (operation.fee ?? 0) + this.readPreview(operation).fees.toNumber();
+		const allowance = getTokenMetadata(operation.token!).amount.toNumber() - operation.amount;
+		const fee = (operation.fee ?? 0) - allowance + this.readPreview(operation).fees.toNumber();
 		return this.cashuWalletJournalService.transition(operation, WalletOperationState.RECLAIMED, {fee, error: null});
 	}
 

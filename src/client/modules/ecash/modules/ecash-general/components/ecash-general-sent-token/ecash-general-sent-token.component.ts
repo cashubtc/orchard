@@ -19,15 +19,22 @@ import {Clipboard} from '@angular/cdk/clipboard';
 /* Vendor Dependencies */
 import {DateTime} from 'luxon';
 import {EMPTY, Observable, Subject, catchError, filter, interval, map, startWith, switchMap, take, timer} from 'rxjs';
+import {MatButton} from '@angular/material/button';
 /* Application Dependencies */
 import {FormPanelRef} from '@client/modules/form/services/form-panel/form-panel-ref';
 import {FormPanelMotionService} from '@client/modules/form/services/form-panel-motion/form-panel-motion.service';
+import {OrchardErrors} from '@client/modules/error/classes/error.class';
 import {getRequestErrorDescription} from '@client/modules/error/helpers/error.helpers';
 /* Native Dependencies */
 import {EcashService} from '@client/modules/ecash/services/ecash/ecash.service';
 import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
+import {EcashBalance} from '@client/modules/ecash/classes/ecash-balance.class';
 import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
-import {getEcashTimeAgo} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
+import {
+	getEcashMintBalance,
+	getEcashTimeAgo,
+	isEcashOperationSettled,
+} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
 /* Shared Dependencies */
 import {WalletOperationState} from '@shared/generated.types';
 
@@ -62,24 +69,30 @@ export class EcashGeneralSentTokenComponent {
 
 	public readonly operation = input.required<EcashOperation>();
 	public readonly mints = input.required<EcashMint[]>();
+	public readonly balances = input<EcashBalance[]>([]);
 
 	public readonly changed = output<EcashOperation>();
 
 	public readonly token = signal<string | null>(null);
-	public readonly checking = signal<boolean>(false);
 	public readonly copied = signal<boolean>(false);
+	public readonly reclaiming = signal<boolean>(false);
+	/** Why the last reclaim failed */
 	public readonly failure = signal<string | null>(null);
-	/** Why the token couldn't be loaded; a check doesn't clear it */
+	/** Why the token couldn't be loaded */
 	public readonly token_failure = signal<string | null>(null);
 	public readonly qr_mode = signal<EcashSentTokenQrMode>('animated');
 
-	/** The send as last seen, from the watch or a check */
+	/** The send as last seen, from the watch or a reclaim */
 	public readonly current = linkedSignal(() => this.operation());
 
 	/** Someone redeemed the token, or what was left of it came back */
-	public readonly settled = computed(() => this.current().state !== WalletOperationState.Pending);
+	public readonly settled = computed(() => isEcashOperationSettled(this.current().state));
+	public readonly reclaimed = computed(() => this.current().state === WalletOperationState.Reclaimed);
 
 	public readonly mint_name = computed(() => this.mints().find((mint) => mint.id === this.current().mint_id)?.display_name ?? '');
+
+	/** What the wallet now holds at the send's mint in its unit, live from the wallet page */
+	public readonly balance = computed(() => getEcashMintBalance(this.balances(), this.current().mint_id, this.current().unit));
 
 	/** Too long for one code at the usual density, so it starts animated and offers one dense code */
 	public readonly long = computed(() => (this.token()?.length ?? 0) > STATIC_QR_MAX_LENGTH);
@@ -97,6 +110,7 @@ export class EcashGeneralSentTokenComponent {
 	});
 
 	private readonly copy_button = viewChild('copy_button', {read: ElementRef<HTMLButtonElement>});
+	private readonly reclaim_button = viewChild<MatButton>('reclaim_button');
 
 	private readonly token_retry = new Subject<void>();
 
@@ -117,7 +131,7 @@ export class EcashGeneralSentTokenComponent {
 			.pipe(
 				switchMap((operation) =>
 					this.ecashService.watchOperation(operation.id).pipe(
-						filter((watched) => watched.state !== WalletOperationState.Pending),
+						filter((watched) => isEcashOperationSettled(watched.state)),
 						take(1),
 						catchError(() => EMPTY),
 					),
@@ -158,31 +172,51 @@ export class EcashGeneralSentTokenComponent {
 		);
 	}
 
-	/** Asks the mint now whether the token was claimed, rather than waiting for the next check */
-	public onCheck(): void {
-		if (this.checking()) return;
-		this.checking.set(true);
+	/** Shows a send once it's claimed or reclaimed, telling the wallet page once */
+	private onSettled(operation: EcashOperation): void {
+		if (this.settled() || !isEcashOperationSettled(operation.state)) return;
+		this.motion.go('inplace', () => this.current.set(operation));
+		this.changed.emit(operation);
+	}
+
+	/* *******************************************************
+		Reclaim
+	******************************************************** */
+
+	/** Takes back what's left of the token, the panel telling the page which send may still be reclaiming until it settles; one claimed first shows as claimed, and a refusal in the mint's own words */
+	public onReclaim(): void {
+		if (this.reclaiming()) return;
+		this.motion.go('inplace', () => this.reclaiming.set(true));
 		this.failure.set(null);
+		this.panelRef.setResult(this.current().id);
 		this.ecashService
-			.checkSend(this.current().id)
-			.pipe(takeUntilDestroyed(this.destroyRef))
+			.reclaimSend(this.current().id)
+			.pipe(
+				switchMap((operation) => this.ecashService.settle(operation)),
+				takeUntilDestroyed(this.destroyRef),
+			)
 			.subscribe({
-				next: (operation) => {
-					this.checking.set(false);
-					this.onSettled(operation);
-				},
+				next: (operation) => this.onReclaimed(operation),
 				error: (error: unknown) => {
-					this.checking.set(false);
-					this.failure.set(getRequestErrorDescription(error));
+					if (error instanceof OrchardErrors) this.panelRef.setResult(false);
+					this.onReclaimFailed(getRequestErrorDescription(error));
 				},
 			});
 	}
 
-	/** Shows a send once it leaves pending, telling the wallet page once */
-	private onSettled(operation: EcashOperation): void {
-		if (this.settled() || operation.state === WalletOperationState.Pending) return;
-		this.motion.go('inplace', () => this.current.set(operation));
-		this.changed.emit(operation);
+	/** Shows where the reclaim left the send; one put back to waiting says why */
+	private onReclaimed(operation: EcashOperation): void {
+		this.panelRef.setResult(false);
+		if (isEcashOperationSettled(operation.state)) return this.onSettled(operation);
+		this.onReclaimFailed(operation.error ?? 'Reclaim failed');
+	}
+
+	/** Unlocks Reclaim with the reason, focused for another try; a send the watch already settled has no use for it */
+	private onReclaimFailed(message: string): void {
+		this.motion.go('inplace', () => this.reclaiming.set(false));
+		if (this.settled()) return;
+		this.failure.set(message);
+		afterNextRender(() => this.reclaim_button()?.focus(), {injector: this.injector});
 	}
 
 	/** Copies the token, reading Copied for a moment */

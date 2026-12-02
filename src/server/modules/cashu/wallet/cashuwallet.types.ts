@@ -111,8 +111,11 @@ export type CashuWalletMintQuoteWatch = {
 	release: () => void;
 };
 
-/** A wallet operation as announced on change, without the ecash it carries */
-export type CashuWalletOperationUpdate = Omit<CashuWalletOperation, 'token' | 'preview' | 'inputs'>;
+/** A wallet operation as announced on change, without the ecash it carries; a reclaimed send says what came back and what was claimed first */
+export type CashuWalletOperationUpdate = Omit<CashuWalletOperation, 'token' | 'preview' | 'inputs'> & {
+	reclaimed: number | null;
+	claimed: number | null;
+};
 
 export type CashuWalletSendRequest = {
 	user_id: string;
@@ -194,6 +197,7 @@ export type CashuWalletReceiveTokenPreview = {
 	memo: string | null;
 	fee: number;
 	claimed: boolean;
+	send_id: string | null;
 	mint: CashuWalletMintLookup;
 };
 

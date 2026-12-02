@@ -5,6 +5,7 @@ import {CashuWalletOperationService} from '#server/modules/cashu/wallet/saga/cas
 import {CashuWalletIssueService} from '#server/modules/cashu/wallet/saga/issue/cashuwalletissue.service';
 import {CashuWalletWatchService} from '#server/modules/cashu/wallet/watch/cashuwalletwatch.service';
 import {CASHU_WALLET_FINAL_STATES} from '#server/modules/cashu/wallet/constants/cashuwallet.constants';
+import {toWalletOperationUpdate} from '#server/modules/cashu/wallet/helpers/cashuwalletoperation.helpers';
 import {OrchardErrorCode} from '#server/modules/error/error.types';
 import {OrchardApiError} from '#server/modules/graphql/classes/orchard-error.class';
 import {watchStream} from '#server/modules/graphql/graphql.helpers';
@@ -30,7 +31,7 @@ export class EcashOperationService {
 	async getEcashOperations(tag: string, user_id: string, filters: CashuWalletOperationFilters): Promise<OrchardEcashOperation[]> {
 		try {
 			const operations = await this.cashuWalletOperationService.listOperations(user_id, filters);
-			return operations.map((operation) => new OrchardEcashOperation(operation));
+			return operations.map((operation) => new OrchardEcashOperation(toWalletOperationUpdate(operation)));
 		} catch (error) {
 			const orchard_error = this.errorService.resolveError(this.logger, error, tag, {
 				errord: OrchardErrorCode.EcashWalletError,
@@ -42,7 +43,8 @@ export class EcashOperationService {
 	/** One of a user's wallet operations */
 	async getEcashOperation(tag: string, user_id: string, operation_id: string): Promise<OrchardEcashOperation> {
 		try {
-			return new OrchardEcashOperation(await this.cashuWalletOperationService.getOperation(user_id, operation_id));
+			const operation = await this.cashuWalletOperationService.getOperation(user_id, operation_id);
+			return new OrchardEcashOperation(toWalletOperationUpdate(operation));
 		} catch (error) {
 			const orchard_error = this.errorService.resolveError(this.logger, error, tag, {
 				errord: OrchardErrorCode.EcashWalletError,
@@ -72,7 +74,7 @@ export class EcashOperationService {
 	): Promise<AsyncIterableIterator<EcashOperationWatchPayload>> {
 		const start = async () => {
 			const {operation, release} = await this.cashuWalletWatchService.watch(user_id, operation_id);
-			return {current: {ecash_operation_watch: new OrchardEcashOperation(operation)}, release};
+			return {current: {ecash_operation_watch: new OrchardEcashOperation(toWalletOperationUpdate(operation))}, release};
 		};
 		const isFinal = (payload: EcashOperationWatchPayload) => CASHU_WALLET_FINAL_STATES.has(payload.ecash_operation_watch.state);
 		try {
@@ -101,7 +103,7 @@ export class EcashOperationService {
 	async issueEcash(tag: string, user_id: string, unit: string, amount: number, memo: string | null): Promise<OrchardEcashOperation> {
 		try {
 			const operation = await this.cashuWalletIssueService.issueEcash({user_id, unit, amount, memo});
-			return new OrchardEcashOperation(operation);
+			return new OrchardEcashOperation(toWalletOperationUpdate(operation));
 		} catch (error) {
 			const orchard_error = this.errorService.resolveError(this.logger, error, tag, {
 				errord: OrchardErrorCode.EcashWalletError,

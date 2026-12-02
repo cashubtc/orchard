@@ -245,4 +245,41 @@ describe('EcashGeneralReceiveTokenComponent', () => {
 		component.onReceive();
 		expect(component.failure()).toBeNull();
 	}));
+
+	describe("the user's own unclaimed token", () => {
+		/** Their send, as receiving its token left it */
+		function sendIn(state: WalletOperationState): EcashOperation {
+			return new EcashOperation({...operationIn(state), id: 'op-9', type: WalletOperationType.Send, reclaimed: 5000, claimed: 0});
+		}
+
+		beforeEach(fakeAsync(() => {
+			ecash_service.previewReceiveToken.and.returnValue(of(previewOf(undefined, {send_id: 'op-9'})));
+			component.form.controls.token.setValue(TOKEN);
+			tick(300);
+			fixture.detectChanges();
+		}));
+
+		it('says receiving takes it back, then ends on what came back and tells the page', () => {
+			const received = jasmine.createSpy('received');
+			component.received.subscribe(received);
+			const text = (): string => fixture.nativeElement.textContent.replace(/\s+/g, ' ');
+			expect(text()).toContain('Your unclaimed token. Receiving it takes it back.');
+			expect(fixture.nativeElement.querySelector('.ecash-receive-token-submit').textContent).toContain('Reclaim');
+
+			ecash_service.receiveToken.and.returnValue(of(sendIn(WalletOperationState.Reclaimed)));
+			component.onReceive();
+			fixture.detectChanges();
+			expect(component.step()).toBe('done');
+			expect(text()).toContain('Reclaimed');
+			expect(received).toHaveBeenCalledOnceWith(sendIn(WalletOperationState.Reclaimed));
+		});
+
+		it('says it was already claimed when someone took all of it first', () => {
+			ecash_service.receiveToken.and.returnValue(of(sendIn(WalletOperationState.Finalized)));
+			component.onReceive();
+			fixture.detectChanges();
+			expect(component.step()).toBe('review');
+			expect(component.failure()).toBe('This token was already claimed.');
+		});
+	});
 });

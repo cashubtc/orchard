@@ -26,6 +26,7 @@ import {
 	getMintStatusPill,
 	getMintSubtitle,
 	getTimeOffsetLabel,
+	isEcashOperationSettled,
 	pickEcashSendSource,
 } from './ecash-general.helpers';
 
@@ -88,6 +89,16 @@ describe('getEcashTimeAgo', () => {
 
 	it('says how long ago anything older happened', () => {
 		expect(getEcashTimeAgo(1_000, 1_300)).toBe('5 minutes ago');
+	});
+});
+
+describe('isEcashOperationSettled', () => {
+	it('settles a finished operation and a token taken back, nothing still running or failed', () => {
+		expect(isEcashOperationSettled(WalletOperationState.Finalized)).toBeTrue();
+		expect(isEcashOperationSettled(WalletOperationState.Reclaimed)).toBeTrue();
+		expect(isEcashOperationSettled(WalletOperationState.Pending)).toBeFalse();
+		expect(isEcashOperationSettled(WalletOperationState.Executing)).toBeFalse();
+		expect(isEcashOperationSettled(WalletOperationState.Failed)).toBeFalse();
 	});
 });
 
@@ -258,6 +269,22 @@ describe('buildActivityGroups', () => {
 			now,
 		);
 		expect(rows.map((row) => row.amount_oracle)).toEqual([210, null, null]);
+	});
+
+	it('shows only what left the wallet for a sent token taken back: nothing when it came back whole, else the part claimed first', () => {
+		const reclaimed = {type: WalletOperationType.Send, state: WalletOperationState.Reclaimed};
+		const [{rows}] = buildActivityGroups(
+			[
+				operation('2026-10-14T14:02', {...reclaimed, reclaimed: 2100, claimed: 0}),
+				operation('2026-10-14T14:01', {...reclaimed, reclaimed: 1600, claimed: 500}),
+			],
+			100_000,
+			now,
+		);
+		expect(rows.map(({title, sign, amount, amount_oracle}) => ({title, sign, amount, amount_oracle}))).toEqual([
+			{title: 'Reclaimed', sign: null, amount: null, amount_oracle: null},
+			{title: 'Partly reclaimed', sign: '−', amount: 500, amount_oracle: 50},
+		]);
 	});
 });
 

@@ -57,7 +57,7 @@ export class EcashGeneralSendReceiveComponent {
 
 	public readonly method = signal<EcashMethod>(ECASH_PANEL_METHODS[this.data.direction][0]);
 	public readonly picking = signal<boolean>(false);
-	public readonly sent = signal<EcashOperation | null>(null);
+	public readonly sent = signal<EcashOperation | null>(this.data.sent);
 
 	/** What the starting mint holds in its unit */
 	public readonly start_balance = computed(() => {
