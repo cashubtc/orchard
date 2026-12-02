@@ -60,6 +60,8 @@ export class CashuWalletSwapService {
 		await this.cashuWalletMintService.getTokenUrl(user_id, mint_id);
 		const wallet = await this.cashuWalletMintService.getUserWallet(user_id, mint_id, unit);
 		const operation = await this.cashuWalletProofService.withReadyProofs(user_id, mint_id, unit, async (ready) => {
+			const surcharge = wallet.getFeesToInclude(amount).toNumber();
+			if (!estimateFee(wallet, ready, amount, surcharge).sufficient) throw walletError('Not enough at this mint');
 			const counters: OperationCounters[] = [];
 			const preview = await wallet.ops
 				.send(amount, ready)

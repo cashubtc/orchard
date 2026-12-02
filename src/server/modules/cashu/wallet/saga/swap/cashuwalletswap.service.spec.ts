@@ -179,7 +179,7 @@ describe('CashuWalletSwapService', () => {
 
 		it('reports a shortfall without journaling anything', async () => {
 			const mint_id = await funded(20);
-			await expect(send(mint_id, 50)).rejects.toThrow(/Not enough funds/);
+			await expect(send(mint_id, 50)).rejects.toEqual(walletError('Not enough at this mint'));
 			expect(await data_source.getRepository(CashuWalletOperation).countBy({type: WalletOperationType.SEND})).toBe(0);
 			expect(await balance()).toBe(20);
 		});
