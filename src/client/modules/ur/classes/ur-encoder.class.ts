@@ -24,6 +24,16 @@ export class UrEncoder {
 		);
 	}
 
+	/** How many fragments the message is cut into */
+	public get parts(): number {
+		return this.fragments.length;
+	}
+
+	/** Which fragment's turn the last part took, from 0; the fountain mixes after the first run keep cycling */
+	public get part(): number {
+		return Math.max(this.seq_num - 1, 0) % this.fragments.length;
+	}
+
 	/** The next part to show: `ur:bytes/<message>` when it fits one, else `ur:bytes/<seq_num>-<seq_len>/<part>` */
 	public nextPart(): string {
 		this.seq_num += 1;

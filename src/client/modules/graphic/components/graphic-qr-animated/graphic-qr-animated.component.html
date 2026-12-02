@@ -1,4 +1,12 @@
 <!-- Frames carry little and a scanner skips a missed one, so the sparsest error correction keeps the modules large -->
-@if (frame()) {
-	<orc-graphic-qr [data]="frame()" [size]="size()" ecc="low"></orc-graphic-qr>
+@if (frame(); as frame) {
+	<orc-graphic-qr [data]="frame.data" [size]="size()" ecc="low">
+		@if (frame.parts > 1) {
+			<div qr-footer class="graphic-qr-animated-parts" aria-hidden="true">
+				@for (segment of segments(); track segment) {
+					<span class="graphic-qr-animated-part" [class.current]="segment === frame.part"></span>
+				}
+			</div>
+		}
+	</orc-graphic-qr>
 }

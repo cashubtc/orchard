@@ -11,6 +11,13 @@ describe('UrEncoder', () => {
 		return Uint8Array.from({length}, () => random.nextInt(0, 255));
 	}
 
+	it('counts its parts, and whose turn the last one took', () => {
+		const encoder = new UrEncoder(makeMessage(256), 30);
+		expect(encoder.parts).toBe(9);
+		expect(Array.from({length: 11}, () => (encoder.nextPart(), encoder.part))).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 1]);
+		expect(new UrEncoder(makeMessage(50), 100).parts).toBe(1);
+	});
+
 	it('encodes a message that fits one fragment as a single-part UR', () => {
 		const encoder = new UrEncoder(makeMessage(50), 100);
 		expect(encoder.nextPart()).toBe(
