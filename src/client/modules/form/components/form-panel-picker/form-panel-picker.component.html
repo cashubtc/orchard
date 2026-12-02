@@ -1,0 +1,43 @@
+@if (!sheet && open()) {
+	<orc-form-panel-layout
+		animate.enter="orc-panel-screen-in"
+		animate.leave="orc-panel-screen-out"
+		[title]="title()"
+		[can_back]="true"
+		[footer]="false"
+		(back)="close.emit()"
+	>
+		<div class="flex flex-column flex-gap-1 w-full" [cdkTrapFocus]="false" cdkTrapFocusAutoCapture>
+			@if (caption(); as caption) {
+				<p class="m-0 font-size-s orc-outline-color">{{ caption }}</p>
+			}
+			<div class="flex flex-column flex-gap-0-5" role="radiogroup" [attr.aria-label]="title()">
+				<ng-container *ngTemplateOutlet="rows() ?? null"></ng-container>
+			</div>
+		</div>
+	</orc-form-panel-layout>
+}
+
+<ng-template #sheet_panel>
+	<div
+		class="form-panel-picker-sheet orc-motion-sheet"
+		role="dialog"
+		aria-modal="true"
+		cdkTrapFocus
+		cdkTrapFocusAutoCapture
+		[attr.aria-label]="title()"
+		[class.orc-motion-sheet-closing]="closing()"
+		(animationend)="onSheetAnimationEnd($event)"
+	>
+		<div class="form-panel-picker-head" [class.edged]="overflowing()">
+			<span class="form-panel-picker-handle" aria-hidden="true"></span>
+			<div class="title-m">{{ title() }}</div>
+			@if (caption(); as caption) {
+				<span class="font-size-s orc-outline-color">{{ caption }}</span>
+			}
+		</div>
+		<div class="form-panel-picker-list" [class.faded]="overflowing()" role="radiogroup" [attr.aria-label]="title()">
+			<ng-container *ngTemplateOutlet="rows() ?? null"></ng-container>
+		</div>
+	</div>
+</ng-template>

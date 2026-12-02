@@ -3,9 +3,9 @@
 		<div class="orc-form-panel-header">
 			<div class="flex flex-items-center w-min-0">
 				<ng-container *ngTemplateOutlet="back_button"></ng-container>
-				<div class="p-l-0-5 text-nowrap text-ellipsis">{{ title() }}</div>
+				<div class="orc-form-panel-title p-l-0-5 text-nowrap text-ellipsis">{{ title() }}</div>
 			</div>
-			<ng-container *ngTemplateOutlet="close_button"></ng-container>
+			<ng-container *ngTemplateOutlet="header_end"></ng-container>
 		</div>
 		<div class="category-rule"></div>
 		<div class="orc-form-panel-content">
@@ -23,12 +23,12 @@
 	</div>
 } @else {
 	<div class="orc-form-panel-sheet">
-		<div class="flex flex-items-center flex-justify-between">
+		<div class="orc-form-panel-sheet-header flex flex-items-center flex-justify-between">
 			<div class="flex flex-items-center w-min-0">
 				<ng-container *ngTemplateOutlet="back_button"></ng-container>
-				<div class="title-l text-nowrap text-ellipsis">{{ title() }}</div>
+				<div class="orc-form-panel-title title-l text-nowrap text-ellipsis">{{ title() }}</div>
 			</div>
-			<ng-container *ngTemplateOutlet="close_button"></ng-container>
+			<ng-container *ngTemplateOutlet="header_end"></ng-container>
 		</div>
 		<ng-container *ngTemplateOutlet="body"></ng-container>
 	</div>
@@ -44,14 +44,19 @@
 
 <ng-template #back_button>
 	@if (can_back()) {
-		<button mat-icon-button type="button" class="orc-icon-button flex-shrink-0" aria-label="Back" (click)="back.emit()">
-			<mat-icon>arrow_back</mat-icon>
-		</button>
+		<span class="orc-form-panel-back flex flex-shrink-0" animate.enter="orc-form-panel-back-in" animate.leave="orc-form-panel-back-out">
+			<button mat-icon-button type="button" class="orc-icon-button" aria-label="Back" (click)="back.emit()">
+				<mat-icon>arrow_back</mat-icon>
+			</button>
+		</span>
 	}
 </ng-template>
 
-<ng-template #close_button>
-	<button mat-icon-button type="button" class="orc-icon-button flex-shrink-0" aria-label="Close" (click)="onClose()">
-		<mat-icon>close</mat-icon>
-	</button>
+<ng-template #header_end>
+	<div class="flex flex-items-center flex-shrink-0">
+		<ng-content select="[panel-action]"></ng-content>
+		<button mat-icon-button type="button" class="orc-icon-button flex-shrink-0" aria-label="Close" (click)="onClose()">
+			<mat-icon>close</mat-icon>
+		</button>
+	</div>
 </ng-template>

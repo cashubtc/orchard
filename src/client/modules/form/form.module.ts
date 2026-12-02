@@ -5,6 +5,7 @@ import {ReactiveFormsModule} from '@angular/forms';
 /* Vendor Dependencies */
 import {ScrollingModule} from '@angular/cdk/scrolling';
 import {OverlayModule} from '@angular/cdk/overlay';
+import {A11yModule} from '@angular/cdk/a11y';
 import {PortalModule} from '@angular/cdk/portal';
 import {MatFormFieldModule} from '@angular/material/form-field';
 import {MatButtonModule} from '@angular/material/button';
@@ -34,6 +35,10 @@ import {FormMarkdownEditorComponent} from './components/form-markdown-editor/for
 import {FormCronBuilderComponent} from './components/form-cron-builder/form-cron-builder.component';
 import {FormKeypadComponent} from './components/form-keypad/form-keypad.component';
 import {FormPanelLayoutComponent} from './components/form-panel-layout/form-panel-layout.component';
+import {FormPanelPickerComponent} from './components/form-panel-picker/form-panel-picker.component';
+import {FormPanelPickerOptionComponent} from './components/form-panel-picker-option/form-panel-picker-option.component';
+import {FormPanelEmptyComponent} from './components/form-panel-empty/form-panel-empty.component';
+import {FormPanelShellComponent} from './components/form-panel-shell/form-panel-shell.component';
 
 @NgModule({
 	declarations: [
@@ -52,12 +57,17 @@ import {FormPanelLayoutComponent} from './components/form-panel-layout/form-pane
 		FormCronBuilderComponent,
 		FormKeypadComponent,
 		FormPanelLayoutComponent,
+		FormPanelPickerComponent,
+		FormPanelPickerOptionComponent,
+		FormPanelEmptyComponent,
+		FormPanelShellComponent,
 	],
 	imports: [
 		CommonModule,
 		ReactiveFormsModule,
 		ScrollingModule,
 		OverlayModule,
+		A11yModule,
 		PortalModule,
 		MatFormFieldModule,
 		MatButtonModule,
@@ -88,6 +98,9 @@ import {FormPanelLayoutComponent} from './components/form-panel-layout/form-pane
 		FormCronBuilderComponent,
 		FormKeypadComponent,
 		FormPanelLayoutComponent,
+		FormPanelPickerComponent,
+		FormPanelPickerOptionComponent,
+		FormPanelEmptyComponent,
 	],
 })
 export class OrcFormModule {}

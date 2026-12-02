@@ -1,0 +1,6 @@
+<span class="form-panel-empty-icon" aria-hidden="true">
+	<mat-icon class="icon-md">{{ icon() }}</mat-icon>
+</span>
+<h2 class="m-0 font-size-l font-weight-regular">{{ heading() }}</h2>
+<p class="form-panel-empty-text m-0 orc-outline-color"><ng-content></ng-content></p>
+<ng-content select="[empty-action]"></ng-content>

@@ -19,7 +19,7 @@
 	@extend %font-size-xl;
 	@extend %font-weight-regular;
 	@extend %font-family-inherit;
-	height: clamp(2.75rem, 6.5dvh, 3rem);
+	height: clamp(2.25rem, 6.25dvh, 3rem);
 	color: inherit;
 
 	&:disabled {

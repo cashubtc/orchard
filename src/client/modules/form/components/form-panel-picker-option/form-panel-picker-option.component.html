@@ -1,0 +1,26 @@
+<button
+	type="button"
+	role="radio"
+	class="form-panel-picker-option"
+	matRipple
+	[matRippleDisabled]="disabled()"
+	[class.selected]="selected()"
+	[class.disabled]="disabled()"
+	[attr.aria-checked]="selected()"
+	[attr.aria-disabled]="disabled()"
+	[attr.cdkFocusInitial]="selected() ? '' : null"
+	(click)="onPick()"
+>
+	<span class="form-panel-picker-option-dim flex flex-shrink-0">
+		<ng-content select="[option-icon]"></ng-content>
+	</span>
+	<span class="flex flex-column flex-grow w-min-0">
+		<span class="form-panel-picker-option-dim flex flex-items-center flex-gap-0-5 w-min-0 font-weight-semi-bold">
+			<ng-content select="[option-title]"></ng-content>
+		</span>
+		<span class="font-size-xs orc-outline-color text-ellipsis">
+			<ng-content select="[option-detail]"></ng-content>
+		</span>
+	</span>
+	<span class="form-panel-picker-option-radio" aria-hidden="true"></span>
+</button>
