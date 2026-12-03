@@ -31,9 +31,7 @@
 						<div class="font-size-xl font-weight-semi-bold">
 							<span [innerHTML]="amount | localAmount: current().unit : 'mint'"></span>
 						</div>
-					} @else if (amountless()) {
-						<orc-graphic-address class="w-full font-size-m" [address]="current().request"></orc-graphic-address>
-					} @else {
+					} @else if (!amountless()) {
 						<div class="font-size-xl font-weight-semi-bold">Any amount</div>
 					}
 					@if (has_status()) {
@@ -52,6 +50,9 @@
 				</div>
 				<div class="flex flex-column w-full">
 					@if (amountless()) {
+						<orc-ecash-general-fact label="Address" [wrap]="true" [stacked]="sheet">
+							<orc-graphic-address [class.text-right]="!sheet" [address]="current().request"></orc-graphic-address>
+						</orc-ecash-general-fact>
 						<orc-ecash-general-fact label="Status">
 							<span class="orc-motion-roll">
 								@if (paying()) {
@@ -59,7 +60,12 @@
 								} @else if (confirming(); as confirming) {
 									<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
 										<span [innerHTML]="confirming.amount | localAmount: current().unit : 'mint'"></span>
-										· {{ confirming.confirmations }}
+										·
+										@if (confirming.under) {
+											under the <span [innerHTML]="minimum() | localAmount: current().unit : 'mint'"></span> minimum
+										} @else {
+											{{ confirming.progress }}
+										}
 									</span>
 								} @else if (current().received > 0) {
 									<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">

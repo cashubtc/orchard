@@ -35,4 +35,16 @@ describe('EcashGeneralFactComponent', () => {
 		expect(tag.textContent).toContain('New mint');
 		expect(tag.classList).toContain('label-warning');
 	});
+
+	it('cuts a long value short unless asked to wrap it, and stacks the label above it when asked', () => {
+		const value = (): HTMLElement => fixture.nativeElement.querySelector('.ecash-fact-value > span');
+		expect(value().classList).toContain('text-ellipsis');
+
+		fixture.componentRef.setInput('wrap', true);
+		fixture.componentRef.setInput('stacked', true);
+		fixture.detectChanges();
+		expect(value().classList).not.toContain('text-ellipsis');
+		expect(fixture.nativeElement.classList).toContain('ecash-fact-wrap');
+		expect(fixture.nativeElement.classList).toContain('ecash-fact-stacked');
+	});
 });

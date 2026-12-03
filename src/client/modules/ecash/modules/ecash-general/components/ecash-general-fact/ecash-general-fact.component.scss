@@ -25,3 +25,24 @@
 	@extend %w-min-0;
 	@extend %text-right;
 }
+
+// A long value wraps, its first line level with the label
+:host(.ecash-fact-wrap) {
+	@extend %flex-items-start;
+	padding-block: 0.75rem;
+	line-height: 1.75;
+}
+
+:host(.ecash-fact-wrap) .ecash-fact-value {
+	@extend %flex-grow;
+}
+
+:host(.ecash-fact-stacked) {
+	@extend %flex-column;
+	@extend %flex-gap-0-5;
+	align-items: stretch;
+}
+
+:host(.ecash-fact-stacked) .ecash-fact-value {
+	@extend %text-left;
+}

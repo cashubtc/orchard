@@ -277,8 +277,13 @@ describe('EcashGeneralMintQuoteComponent', () => {
 			fixture.detectChanges();
 		});
 
-		it('shows the whole address under the QR with the mint’s minimum, waiting for a deposit, and offers no new one', () => {
-			expect(fixture.nativeElement.querySelector('orc-graphic-address')).not.toBeNull();
+		it('shows the whole address as the first fact, wrapping, with the mint’s minimum, waiting for a deposit, and offers no new one', () => {
+			const first: HTMLElement = fixture.nativeElement.querySelector('orc-ecash-general-fact');
+			expect(first.textContent).toContain('Address');
+			expect(first.classList).toContain('ecash-fact-wrap');
+			expect(first.classList).not.toContain('ecash-fact-stacked');
+			expect(first.querySelector('orc-graphic-address')!.textContent).toBe('bcrt1qxy2kgdygjrsqtzq');
+			expect(fixture.nativeElement.querySelectorAll('orc-graphic-address').length).toBe(1);
 			expect(text()).not.toContain('Any amount');
 			expect(text()).not.toContain('Total received');
 			expect(fact('Status')).toContain('Waiting for deposit');
@@ -302,6 +307,31 @@ describe('EcashGeneralMintQuoteComponent', () => {
 			expect(fact('Status')).toContain('50,000');
 			expect(text()).not.toContain('Balance at this mint');
 			expect(submit().textContent).toContain('Copy address');
+		});
+
+		it('says once the count is reached that it waits on the mint', () => {
+			watched.next(address({deposits: [{amount: 50000, confirmations: 6, txid: 'tx-1'}]}));
+			fixture.detectChanges();
+			expect(fact('Status')).toContain('50,000 · confirmed, waiting for the mint');
+		});
+
+		it('names a deposit under the minimum, which the mint never credits, counting only those it will', () => {
+			watched.next(address({deposits: [{amount: 500, confirmations: 2, txid: 'tx-1'}]}));
+			fixture.detectChanges();
+			expect(fact('Status')).toContain('500 · under the');
+			expect(fact('Status')).toContain('1,000 minimum');
+			expect(fact('Status')).not.toContain('confirmations');
+
+			watched.next(
+				address({
+					deposits: [
+						{amount: 500, confirmations: 3, txid: 'tx-1'},
+						{amount: 20000, confirmations: 1, txid: 'tx-2'},
+					],
+				}),
+			);
+			fixture.detectChanges();
+			expect(fact('Status')).toContain('20,000 · 1 of 6 confirmations');
 		});
 	});
 });

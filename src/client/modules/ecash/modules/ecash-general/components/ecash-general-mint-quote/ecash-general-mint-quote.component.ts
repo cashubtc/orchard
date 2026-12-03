@@ -5,6 +5,7 @@ import {Clipboard} from '@angular/cdk/clipboard';
 /* Vendor Dependencies */
 import {DateTime} from 'luxon';
 import {EMPTY, catchError, map, switchMap, takeWhile, timer} from 'rxjs';
+import {MatBottomSheetRef} from '@angular/material/bottom-sheet';
 /* Application Dependencies */
 import {FormPanelRef} from '@client/modules/form/services/form-panel/form-panel-ref';
 import {FormPanelMotionService} from '@client/modules/form/services/form-panel-motion/form-panel-motion.service';
@@ -38,6 +39,8 @@ export class EcashGeneralMintQuoteComponent {
 	private readonly destroyRef = inject(DestroyRef);
 
 	public readonly can_share: boolean = typeof navigator.share === 'function';
+	/** In a bottom sheet the address sits under its label, full width */
+	public readonly sheet: boolean = inject(MatBottomSheetRef, {optional: true}) !== null;
 
 	public readonly quote = input.required<EcashMintQuote>();
 	public readonly mints = input.required<EcashMint[]>();
@@ -108,15 +111,16 @@ export class EcashGeneralMintQuoteComponent {
 	/** The least the mint takes per payment by the method, where it sets one */
 	public readonly minimum = computed(() => this.mint_method()?.min_amount ?? null);
 
-	/** Deposits Orchard's Bitcoin node sees confirming before the mint credits them: their total and how far along they are */
+	/** Deposits Orchard's Bitcoin node sees before the mint credits them: those the mint will credit, else ones under its minimum that it never will */
 	public readonly confirming = computed(() => {
 		const deposits = this.current().deposits;
 		if (deposits.length === 0) return null;
-		const seen = Math.min(...deposits.map((deposit) => deposit.confirmations));
-		const required = this.mint_method()?.options?.confirmations ?? null;
+		const creditable = deposits.filter((deposit) => deposit.amount >= (this.minimum() ?? 0));
+		const shown = creditable.length > 0 ? creditable : deposits;
 		return {
-			amount: deposits.reduce((total, deposit) => total + deposit.amount, 0),
-			confirmations: required === null ? `${seen} confirmations` : `${seen} of ${required} confirmations`,
+			amount: shown.reduce((total, deposit) => total + deposit.amount, 0),
+			under: creditable.length === 0,
+			progress: this.depositProgress(Math.min(...shown.map((deposit) => deposit.confirmations))),
 		};
 	});
 
@@ -194,6 +198,13 @@ export class EcashGeneralMintQuoteComponent {
 					this.failure.set(getRequestErrorDescription(error));
 				},
 			});
+	}
+
+	/** How far a deposit is toward the mint's confirmation count, and that it waits on the mint once there */
+	private depositProgress(seen: number): string {
+		const required = this.mint_method()?.options?.confirmations ?? null;
+		if (required === null) return `${seen} confirmations`;
+		return seen >= required ? 'confirmed, waiting for the mint' : `${seen} of ${required} confirmations`;
 	}
 
 	/** Copies what payers pay to, reading Copied for a moment */

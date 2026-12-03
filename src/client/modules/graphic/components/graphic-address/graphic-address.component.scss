@@ -1,13 +1,20 @@
 @use 'molecule/molecule';
 @use 'nucleus/nucleus';
 
+// Lines break only between groups, at the <wbr> after each
 :host {
 	@extend %block;
-	@extend %text-center;
-	@extend %text-break-all;
 	@extend %font-family-mono;
+	@extend %font-weight-medium;
+	@extend %font-size-m;
+	line-height: 1.75;
+	font-variant-ligatures: none;
+}
+
+.graphic-address-group {
+	@extend %text-nowrap;
 }
 
 .graphic-address-alt {
-	@extend %orc-primary-color;
+	@extend %orc-address-alt-color;
 }
