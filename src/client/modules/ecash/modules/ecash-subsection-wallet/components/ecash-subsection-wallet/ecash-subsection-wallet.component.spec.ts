@@ -19,6 +19,7 @@ import {EcashBalance} from '@client/modules/ecash/classes/ecash-balance.class';
 import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
 import {EcashMintStatus} from '@client/modules/ecash/classes/ecash-mint-status.class';
 import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
+import {EcashMintQuote} from '@client/modules/ecash/classes/ecash-mint-quote.class';
 import {EcashSeed} from '@client/modules/ecash/classes/ecash-seed.class';
 import {EcashGeneralBackupComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-backup/ecash-general-backup.component';
 import {EcashGeneralIssueComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-issue/ecash-general-issue.component';
@@ -66,6 +67,7 @@ describe('EcashSubsectionWalletComponent', () => {
 		getOperationsData: jasmine.createSpy('getOperationsData'),
 		watchSettled: jasmine.createSpy('watchSettled'),
 		watchOperation: jasmine.createSpy('watchOperation'),
+		watchMintQuote: jasmine.createSpy('watchMintQuote'),
 		clearBalancesCache: jasmine.createSpy('clearBalancesCache'),
 		clearMintsCache: jasmine.createSpy('clearMintsCache'),
 		loadSeed: jasmine.createSpy('loadSeed'),
@@ -291,7 +293,7 @@ describe('EcashSubsectionWalletComponent', () => {
 		await create();
 		const watched = new Subject<EcashOperation>();
 		ecash_service.watchOperation.and.returnValue(watched);
-		form_panel_service.open.and.returnValue({afterClosed: () => of('op-9')});
+		form_panel_service.open.and.returnValue({afterClosed: () => of({send_id: 'op-9'})});
 		component.onSend();
 		expect(ecash_service.watchOperation).toHaveBeenCalledOnceWith('op-9');
 
@@ -301,6 +303,48 @@ describe('EcashSubsectionWalletComponent', () => {
 		expect(ecash_service.loadBalances).not.toHaveBeenCalled();
 		watched.next(new EcashOperation({...sent, state: WalletOperationState.Reclaimed}));
 		expect(ecash_service.loadBalances).toHaveBeenCalled();
+	});
+
+	describe('receiving by Lightning', () => {
+		const quote = new EcashMintQuote({
+			id: 'quote-1',
+			mint_id: 'mint-1',
+			method: 'bolt11',
+			unit: 'usd',
+			request: 'lnbc1fake',
+			amount: 500,
+			amount_paid: 0,
+			received: 0,
+			payments: 0,
+			final: false,
+			latest: false,
+			deposits: [],
+			created_at: 0,
+			updated_at: 0,
+		});
+
+		it("follows each quote the panel makes, open or closed, showing a paid one's unit and reloading balances and activity, not mints", async () => {
+			await create();
+			const watched = new Subject<EcashMintQuote>();
+			ecash_service.watchMintQuote.and.returnValue(watched);
+			form_panel_service.open.and.returnValue({afterClosed: () => of(undefined)});
+			component.onReceive();
+			const [, {data}] = form_panel_service.open.calls.mostRecent().args;
+			data.quoted(quote);
+			data.quoted(quote);
+			expect(ecash_service.watchMintQuote).toHaveBeenCalledOnceWith('quote-1');
+
+			ecash_service.loadMints.calls.reset();
+			ecash_service.loadBalances.calls.reset();
+			ecash_service.getOperationsData.calls.reset();
+			watched.next(new EcashMintQuote({...quote, amount_paid: 500}));
+			expect(ecash_service.getOperationsData).not.toHaveBeenCalled();
+			watched.next(new EcashMintQuote({...quote, amount_paid: 500, received: 500}));
+			expect(component.selected_unit()).toBe('usd');
+			expect(ecash_service.loadBalances).toHaveBeenCalled();
+			expect(ecash_service.getOperationsData).toHaveBeenCalledTimes(1);
+			expect(ecash_service.loadMints).not.toHaveBeenCalled();
+		});
 	});
 
 	it('opens a token send from activity on its token, and nothing yet for other rows', async () => {

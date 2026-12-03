@@ -18,9 +18,11 @@ import {
 	buildMintFeatures,
 	buildUnitChips,
 	getBalanceCellsWidth,
+	getEcashCountdown,
 	getEcashMintBalance,
 	getEcashMintUnitChips,
 	getEcashPageUnit,
+	getEcashReceived,
 	getEcashTimeAgo,
 	getMintOnlineText,
 	getMintRestoreUrls,
@@ -28,6 +30,7 @@ import {
 	getMintSubtitle,
 	getTimeOffsetLabel,
 	isEcashOperationSettled,
+	pickEcashReceiveTarget,
 	pickEcashSendSource,
 } from './ecash-general.helpers';
 
@@ -68,6 +71,70 @@ describe('send sources', () => {
 	it('reads what a mint holds in a unit, or null when it holds none', () => {
 		expect(getEcashMintBalance(balances, 'kelp', 'USD')).toBe(900000);
 		expect(getEcashMintBalance(balances, 'cedar', 'eur')).toBeNull();
+	});
+});
+
+describe('pickEcashReceiveTarget', () => {
+	const mint = (id: string, units: string[]): EcashMint =>
+		new EcashMint({
+			id,
+			urls: [],
+			is_orchard: false,
+			created_at: 0,
+			info: {
+				nuts: {
+					nut4: {disabled: false, methods: units.map((unit) => ({method: 'bolt11', unit}))},
+					nut5: {disabled: false, methods: []},
+				},
+			},
+		});
+	const fern = mint('fern', ['sat']);
+	const kelp = mint('kelp', ['usd', 'sat']);
+	const cedar = mint('cedar', ['eur']);
+	const balances = [
+		new EcashBalance({mint_id: 'kelp', unit: 'sat', balance: 3150}),
+		new EcashBalance({mint_id: 'cedar', unit: 'sat', balance: 99999}),
+	];
+
+	it('lands at the mint holding the most in the page unit among mints taking the method in it, the first on a tie', () => {
+		expect(pickEcashReceiveTarget([fern, kelp, cedar], balances, 'SAT', 'bolt11')).toEqual({mint: kelp, unit: 'sat'});
+		expect(pickEcashReceiveTarget([fern, kelp], [], 'sat', 'bolt11')).toEqual({mint: fern, unit: 'sat'});
+	});
+
+	it('falls back to the first mint taking the method, in its first unit, and to nothing when none takes it', () => {
+		expect(pickEcashReceiveTarget([cedar, kelp], balances, 'gbp', 'bolt11')).toEqual({mint: cedar, unit: 'eur'});
+		expect(pickEcashReceiveTarget([kelp], balances, null, 'bolt11')).toEqual({mint: kelp, unit: 'sat'});
+		expect(pickEcashReceiveTarget([kelp], balances, 'sat', 'bolt12')).toBeNull();
+	});
+});
+
+describe('getEcashReceived', () => {
+	const send = new EcashOperation({
+		id: 'op-1',
+		mint_id: 'kelp',
+		type: WalletOperationType.Send,
+		state: WalletOperationState.Reclaimed,
+		unit: 'sat',
+		amount: 2100,
+		reclaimed: 1597,
+		claimed: 500,
+		created_at: 0,
+		updated_at: 0,
+	});
+
+	it('lands what a receive brought in, and for a reclaim what came back with the split', () => {
+		const received = new EcashOperation({...send, type: WalletOperationType.Receive, state: WalletOperationState.Finalized});
+		expect(getEcashReceived(received)).toEqual({amount: 2100, unit: 'sat', reclaim: null});
+		expect(getEcashReceived(send)).toEqual({amount: 1597, unit: 'sat', reclaim: {token: 2100, claimed: 500}});
+	});
+});
+
+describe('getEcashCountdown', () => {
+	it('counts minutes and seconds, then hours and minutes from an hour up, never below zero', () => {
+		expect(getEcashCountdown(582)).toBe('9m 42s');
+		expect(getEcashCountdown(59.9)).toBe('59s');
+		expect(getEcashCountdown(3900)).toBe('1h 5m');
+		expect(getEcashCountdown(-4)).toBe('0s');
 	});
 });
 

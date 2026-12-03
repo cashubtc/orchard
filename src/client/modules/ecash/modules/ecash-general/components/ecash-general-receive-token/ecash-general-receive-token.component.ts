@@ -31,7 +31,11 @@ import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.clas
 import {EcashReceiveTokenPreview} from '@client/modules/ecash/classes/ecash-receive-token-preview.class';
 import {findEcashToken} from '@client/modules/ecash/helpers/ecash-send.helpers';
 import {EcashGeneralPaymentInputComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-payment-input/ecash-general-payment-input.component';
-import {getEcashMintBalance, isEcashOperationSettled} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
+import {
+	getEcashMintBalance,
+	getEcashReceived,
+	isEcashOperationSettled,
+} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
 import {checkEcashPreview} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general-preview.helpers';
 import {EcashPreviewCheck} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
 /* Shared Dependencies */
@@ -116,6 +120,12 @@ export class EcashGeneralReceiveTokenComponent {
 	public readonly landing_text = computed(() => {
 		const preview = this.preview();
 		return preview ? String(toDisplayAmount(preview.unit, this.landing())) : '';
+	});
+
+	/** What landed, once received */
+	public readonly received_ecash = computed(() => {
+		const operation = this.operation();
+		return operation ? getEcashReceived(operation) : null;
 	});
 
 	/** The mint the ecash landed at, by its name once the wallet has it */

@@ -9,6 +9,7 @@ import type {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
 import type {EcashBalance} from '@client/modules/ecash/classes/ecash-balance.class';
 import type {EcashMintStatus} from '@client/modules/ecash/classes/ecash-mint-status.class';
 import type {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
+import type {EcashMintQuote} from '@client/modules/ecash/classes/ecash-mint-quote.class';
 import type {EcashSeed} from '@client/modules/ecash/classes/ecash-seed.class';
 
 /** One character of a typed amount; ghosts are the zeros still to be typed */
@@ -51,14 +52,15 @@ export type EcashDirection = 'send' | 'receive';
 /** A way to send or receive: auto detects it from a paste, ecash is a token, the rest are payment methods */
 export type EcashMethod = 'auto' | 'ecash' | 'bolt11' | 'bolt12' | 'onchain';
 
-/** How a method shows: its chip label and icon, a short title, and what it does each way; null where it doesn't go that way */
+/** How a method shows: its chip label and icon, a short title, what it does each way, and the title of the screen showing what payers pay to; null where it doesn't apply */
 export type EcashMethodDisplay = CashuMethodDisplay & {
 	title: string;
 	receive: string | null;
 	send: string;
+	request_title: string | null;
 };
 
-/** What the send and receive panel reads from the wallet page, live, the unit the page shows, and the call that tells the page ecash moved */
+/** What the send and receive panel reads from the wallet page, live, the unit the page shows, and the calls that tell the page ecash moved */
 export type EcashSendReceivePanelData = {
 	direction: EcashDirection;
 	mints: Signal<EcashMint[]>;
@@ -67,6 +69,8 @@ export type EcashSendReceivePanelData = {
 	/** A send reopened from activity, shown on its token */
 	sent: EcashOperation | null;
 	changed: (operation: EcashOperation) => void;
+	/** A new mint quote for payers to pay, which the page follows until its ecash lands */
+	quoted: (quote: EcashMintQuote) => void;
 	failed: () => void;
 	receive: () => void;
 	issue: (() => void) | null;
@@ -74,12 +78,25 @@ export type EcashSendReceivePanelData = {
 };
 
 /** What the send or receive panel leaves running as it closes: whether a send or receive may be, or the send it was reclaiming */
-export type EcashSendReceivePanelResult = boolean | string;
+export type EcashSendReceivePanelResult = boolean | {send_id: string};
 
 /** The mint and unit a send takes ecash from */
 export type EcashSendSource = {
 	mint: EcashMint;
 	unit: string;
+};
+
+/** The mint and unit a receive by a payment method lands in */
+export type EcashReceiveTarget = {
+	mint: EcashMint;
+	unit: string;
+};
+
+/** What landed in the wallet, for the Received screen; a reclaim also says what the token held and what someone claimed first */
+export type EcashReceived = {
+	amount: number | null;
+	unit: string;
+	reclaim: {token: number; claimed: number} | null;
 };
 
 /** What a preview request found: the preview, or the server's reason there's none */

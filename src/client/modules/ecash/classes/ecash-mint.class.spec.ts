@@ -37,6 +37,24 @@ describe('EcashMint', () => {
 		expect(mint.issue_blocked).toBeNull();
 	});
 
+	it('receives by each NUT-04 method in its units, bitcoin first, and by none while minting is disabled', () => {
+		const methods = [
+			{method: 'bolt11', unit: 'usd', options: {description: true}},
+			{method: 'bolt11', unit: 'sat', min_amount: 1, max_amount: 500000, options: {description: true}},
+			{method: 'bolt12', unit: 'sat', description: true},
+			{method: 'onchain', unit: 'sat', options: {confirmations: 1}},
+		];
+		const mint = withNut4({disabled: false, methods});
+		expect(mint.getMintUnits('bolt11')).toEqual(['sat', 'usd']);
+		expect(mint.getMintUnits('paypal')).toEqual([]);
+		expect(mint.getMintMethod('bolt11', 'sat')).toEqual(jasmine.objectContaining({min_amount: 1, max_amount: 500000}));
+		expect(mint.getMintMethod('bolt11', 'eur')).toBeNull();
+		expect(mint.describesMintQuote('bolt11', 'sat')).toBeTrue();
+		expect(mint.describesMintQuote('bolt12', 'sat')).toBeTrue();
+		expect(mint.describesMintQuote('onchain', 'sat')).toBeFalse();
+		expect(withNut4({disabled: true, methods}).getMintUnits('bolt11')).toEqual([]);
+	});
+
 	it("explains why it can't issue, per its NUT-04 settings", () => {
 		expect(withNut4(null).issue_blocked).toBe("Waiting for your mint's info");
 		expect(withNut4({disabled: true, methods: [{method: 'bolt11', unit: 'sat'}]}).issue_blocked).toBe(

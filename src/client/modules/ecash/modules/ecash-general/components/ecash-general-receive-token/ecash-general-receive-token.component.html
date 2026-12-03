@@ -62,10 +62,10 @@
 				}
 			}
 			@case ('done') {
-				@if (operation(); as operation) {
+				@if (received_ecash(); as received_ecash) {
 					<div class="orc-panel-step" animate.enter="orc-panel-screen-in" animate.leave="orc-panel-screen-out">
 						<orc-ecash-general-received
-							[operation]="operation"
+							[received]="received_ecash"
 							[mint_name]="received_mint()"
 							[balance]="received_balance()"
 						></orc-ecash-general-received>

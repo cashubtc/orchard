@@ -85,6 +85,7 @@ export type CashuNut4Method = {
 
 export type CashuNut4MethodOptions = {
 	confirmations?: number;
+	description?: boolean;
 };
 
 export type CashuNut5Method = {

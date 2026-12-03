@@ -1,11 +1,36 @@
 @if (data.direction === 'receive' && method() === 'ecash') {
 	<orc-ecash-general-receive-token
+		animate.enter="orc-panel-screen-in"
 		[inert]="methods_picker.covering()"
 		[mints]="data.mints()"
 		[balances]="data.balances()"
 		(methods)="onMethods()"
 		(received)="data.changed($event)"
 	></orc-ecash-general-receive-token>
+}
+
+@if (receive_target(); as target) {
+	<orc-ecash-general-mint-quote-new
+		animate.enter="orc-panel-screen-in"
+		[inert]="methods_picker.covering() || quote() !== null"
+		[method]="method()"
+		[target]="target"
+		[mints]="data.mints()"
+		[balances]="data.balances()"
+		(methods)="onMethods()"
+		(quoted)="onQuoted($event)"
+	></orc-ecash-general-mint-quote-new>
+	@if (quote(); as quote) {
+		<orc-ecash-general-mint-quote
+			animate.enter="orc-panel-screen-in"
+			animate.leave="orc-panel-screen-out"
+			[quote]="quote"
+			[mints]="data.mints()"
+			[balances]="data.balances()"
+			(back)="onQuoteBack()"
+			(renewed)="data.quoted($event)"
+		></orc-ecash-general-mint-quote>
+	}
 }
 
 @if (data.direction === 'send' && method() === 'ecash') {
@@ -74,9 +99,9 @@
 	}
 }
 
-<orc-form-panel-picker #methods_picker [title]="methods_title" [caption]="methods_caption" [open]="picking()" (close)="onCloseMethods()">
+<orc-form-panel-picker #methods_picker [title]="methods_title" [open]="picking()" (close)="onCloseMethods()">
 	<ng-template>
-		@for (option of options; track option.method) {
+		@for (option of options(); track option.method) {
 			<orc-form-panel-picker-option [selected]="option.method === method()" (pick)="onPick(option.method)">
 				<span option-icon class="ecash-send-receive-method-icon">
 					<orc-cashu-method-icon [display]="option.display"></orc-cashu-method-icon>

@@ -8,7 +8,7 @@
 		@if (reclaimed()) {
 			<div class="orc-panel-step" animate.enter="orc-panel-screen-in" animate.leave="orc-panel-screen-out">
 				<orc-ecash-general-received
-					[operation]="current()"
+					[received]="received()"
 					[mint_name]="mint_name()"
 					[balance]="balance()"
 				></orc-ecash-general-received>

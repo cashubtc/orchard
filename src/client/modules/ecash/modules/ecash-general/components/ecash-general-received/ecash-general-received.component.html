@@ -4,26 +4,26 @@
 		<span class="orc-motion-ring" aria-hidden="true" animate.enter="orc-motion-burst"></span>
 	</span>
 	<div class="title-l">{{ title() }}</div>
-	@if (landed(); as landed) {
-		<div class="font-size-l">+ <span [innerHTML]="landed | localAmount: operation().unit : 'mint'"></span></div>
+	@if (received().amount; as amount) {
+		<div class="font-size-l">+ <span [innerHTML]="amount | localAmount: received().unit : 'mint'"></span></div>
 	}
 </div>
 <div class="flex flex-column w-full">
-	@if (partial()) {
+	@if (partial() && received().reclaim; as reclaim) {
 		<orc-ecash-general-fact label="Token">
-			<span [innerHTML]="operation().amount | localAmount: operation().unit : 'mint'"></span>
+			<span [innerHTML]="reclaim.token | localAmount: received().unit : 'mint'"></span>
 		</orc-ecash-general-fact>
 		<orc-ecash-general-fact label="Already claimed">
-			<span [innerHTML]="operation().claimed | localAmount: operation().unit : 'mint'"></span>
+			<span [innerHTML]="reclaim.claimed | localAmount: received().unit : 'mint'"></span>
 		</orc-ecash-general-fact>
 		<orc-ecash-general-fact label="Back in your wallet">
-			<span class="font-weight-semi-bold" [innerHTML]="landed() | localAmount: operation().unit : 'mint'"></span>
+			<span class="font-weight-semi-bold" [innerHTML]="received().amount | localAmount: received().unit : 'mint'"></span>
 		</orc-ecash-general-fact>
 	}
 	<orc-ecash-general-fact label="Mint">{{ mint_name() }}</orc-ecash-general-fact>
 	@if (!partial() && balance() !== null) {
 		<orc-ecash-general-fact label="Balance at this mint">
-			<span [innerHTML]="balance() | localAmount: operation().unit : 'mint'"></span>
+			<span [innerHTML]="balance() | localAmount: received().unit : 'mint'"></span>
 		</orc-ecash-general-fact>
 	}
 </div>

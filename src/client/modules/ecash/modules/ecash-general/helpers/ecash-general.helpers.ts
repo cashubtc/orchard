@@ -25,6 +25,8 @@ import {
 	EcashBalanceCell,
 	EcashMintFeature,
 	EcashMintStatusPill,
+	EcashReceived,
+	EcashReceiveTarget,
 	EcashSendSource,
 } from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
 /* Shared Dependencies */
@@ -119,6 +121,29 @@ export function getEcashTimeAgo(at: number, now: number): string | null {
 }
 
 /**
+ * Time left as "9m 42s", or "1h 5m" from an hour up
+ * @param {number} seconds - Seconds left
+ * @returns {string} The time left, never below "0s"
+ */
+export function getEcashCountdown(seconds: number): string {
+	const left = Math.max(0, Math.floor(seconds));
+	const hours = Math.floor(left / 3600);
+	const minutes = Math.floor((left % 3600) / 60);
+	if (hours > 0) return `${hours}h ${minutes}m`;
+	return minutes > 0 ? `${minutes}m ${left % 60}s` : `${left % 60}s`;
+}
+
+/**
+ * What an operation landed in the wallet; a sent token taken back says what it held and what someone claimed first
+ * @param {EcashOperation} operation - A settled receive, or a reclaimed send
+ * @returns {EcashReceived} The amount and unit, with the reclaim's split
+ */
+export function getEcashReceived(operation: EcashOperation): EcashReceived {
+	if (operation.state !== WalletOperationState.Reclaimed) return {amount: operation.amount, unit: operation.unit, reclaim: null};
+	return {amount: operation.reclaimed, unit: operation.unit, reclaim: {token: operation.amount, claimed: operation.claimed ?? 0}};
+}
+
+/**
  * Whether an operation has settled: finished, or a sent token taken back
  * @param {WalletOperationState} state - The operation's state
  * @returns {boolean} Settled
@@ -175,6 +200,28 @@ export function pickEcashSendSource(mints: EcashMint[], balances: EcashBalance[]
 	const [best] = (in_unit.length > 0 ? in_unit : pool).sort((a, b) => b.balance - a.balance);
 	const mint = mints.find((item) => item.id === best?.mint_id);
 	return best && mint ? {mint, unit: best.unit.toLowerCase()} : null;
+}
+
+/**
+ * Where a receive by a payment method lands: the mint holding the most in the page unit among mints taking the method in it, else the first mint taking the method, in its first unit
+ * @param {EcashMint[]} mints - The wallet's mints
+ * @param {EcashBalance[]} balances - Wallet balances per mint and unit
+ * @param {string | null} unit - The unit the wallet page shows
+ * @param {string} method - The payment method
+ * @returns {EcashReceiveTarget | null} The mint and unit, or null when no mint takes the method
+ */
+export function pickEcashReceiveTarget(
+	mints: EcashMint[],
+	balances: EcashBalance[],
+	unit: string | null,
+	method: string,
+): EcashReceiveTarget | null {
+	const page_unit = unit?.toLowerCase() ?? '';
+	const held = (mint: EcashMint): number => getEcashMintBalance(balances, mint.id, page_unit) ?? 0;
+	const [best] = mints.filter((mint) => mint.getMintMethod(method, page_unit)).sort((a, b) => held(b) - held(a));
+	if (best) return {mint: best, unit: page_unit};
+	const mint = mints.find((item) => item.getMintUnits(method).length > 0);
+	return mint ? {mint, unit: mint.getMintUnits(method)[0]} : null;
 }
 
 /**

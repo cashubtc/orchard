@@ -1,5 +1,6 @@
 /* Application Dependencies */
 import {MintInfo} from '@client/modules/mint/classes/mint-info.class';
+import {compareUnits} from '@client/modules/local/helpers/unit.helpers';
 /* Shared Dependencies */
 import {OrchardEcashMint, OrchardNut4Method, OrchardNut5Method} from '@shared/generated.types';
 
@@ -39,11 +40,16 @@ export class EcashMint implements OrchardEcashMint {
 		return [...new Set((this.info?.nuts.nut4.methods ?? []).map((method) => method.unit))];
 	}
 
-	/** The minting methods issuing can use; none until info is fetched or while the mint has minting disabled */
-	public get issue_methods(): OrchardNut4Method[] {
+	/** The minting methods the wallet receives by; none until info is fetched or while the mint has minting disabled */
+	public get mint_methods(): OrchardNut4Method[] {
 		const nut4 = this.info?.nuts.nut4;
 		if (!nut4 || nut4.disabled) return [];
-		return nut4.methods.filter((method) => method.method === ISSUE_METHOD);
+		return nut4.methods;
+	}
+
+	/** The minting methods issuing can use */
+	public get issue_methods(): OrchardNut4Method[] {
+		return this.mint_methods.filter((method) => method.method === ISSUE_METHOD);
 	}
 
 	/** The melting methods the mint pays with; none until info is fetched or while the mint has melting disabled */
@@ -60,9 +66,9 @@ export class EcashMint implements OrchardEcashMint {
 		return null;
 	}
 
-	/** Units ecash can be issued in */
+	/** Units ecash can be issued in, bitcoin first */
 	public get issue_units(): string[] {
-		return [...new Set(this.issue_methods.map((method) => method.unit))];
+		return this.getMintUnits(ISSUE_METHOD);
 	}
 
 	/** Why ecash can't be issued from this mint right now, per its NUT-04 settings; null when it can */
@@ -75,7 +81,24 @@ export class EcashMint implements OrchardEcashMint {
 
 	/** The issuing method for a unit, carrying the mint's limits */
 	public getIssueMethod(unit: string): OrchardNut4Method | null {
-		return this.issue_methods.find((method) => method.unit === unit) ?? null;
+		return this.getMintMethod(ISSUE_METHOD, unit);
+	}
+
+	/** The minting method for a payment method and unit, carrying the mint's limits */
+	public getMintMethod(method: string, unit: string): OrchardNut4Method | null {
+		return this.mint_methods.find((candidate) => candidate.method === method && candidate.unit === unit) ?? null;
+	}
+
+	/** Units the wallet can receive in by a payment method, bitcoin first */
+	public getMintUnits(method: string): string[] {
+		const units = this.mint_methods.filter((candidate) => candidate.method === method).map((candidate) => candidate.unit);
+		return [...new Set(units)].sort(compareUnits);
+	}
+
+	/** Whether the mint puts a description on its quotes for a payment method and unit, where NUT-23 or an older mint says so */
+	public describesMintQuote(method: string, unit: string): boolean {
+		const found = this.getMintMethod(method, unit);
+		return !!(found?.options?.description || found?.description);
 	}
 
 	/** The melting method for a payment method and unit, carrying the mint's limits */

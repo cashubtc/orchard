@@ -1,0 +1,181 @@
+/* Core Dependencies */
+import {ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, linkedSignal, output, signal} from '@angular/core';
+import {takeUntilDestroyed, toObservable, toSignal} from '@angular/core/rxjs-interop';
+import {Clipboard} from '@angular/cdk/clipboard';
+/* Vendor Dependencies */
+import {DateTime} from 'luxon';
+import {EMPTY, catchError, map, switchMap, takeWhile, timer} from 'rxjs';
+/* Application Dependencies */
+import {FormPanelRef} from '@client/modules/form/services/form-panel/form-panel-ref';
+import {FormPanelMotionService} from '@client/modules/form/services/form-panel-motion/form-panel-motion.service';
+import {getRequestErrorDescription} from '@client/modules/error/helpers/error.helpers';
+/* Native Dependencies */
+import {EcashService} from '@client/modules/ecash/services/ecash/ecash.service';
+import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
+import {EcashBalance} from '@client/modules/ecash/classes/ecash-balance.class';
+import {EcashMintQuote} from '@client/modules/ecash/classes/ecash-mint-quote.class';
+import {ECASH_METHOD_DISPLAY} from '@client/modules/ecash/modules/ecash-general/constants/ecash-general.constants';
+import {getEcashCountdown, getEcashMintBalance} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
+import {EcashMethod, EcashReceived} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
+
+/** How long Copy reads Copied */
+const COPIED_MS = 2000;
+/** How often the countdown moves along */
+const COUNTDOWN_TICK_MS = 1000;
+
+@Component({
+	selector: 'orc-ecash-general-mint-quote',
+	standalone: false,
+	templateUrl: './ecash-general-mint-quote.component.html',
+	styleUrl: './ecash-general-mint-quote.component.scss',
+	changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class EcashGeneralMintQuoteComponent {
+	private readonly ecashService = inject(EcashService);
+	private readonly panelRef = inject(FormPanelRef);
+	private readonly clipboard = inject(Clipboard);
+	private readonly motion = inject(FormPanelMotionService);
+	private readonly destroyRef = inject(DestroyRef);
+
+	public readonly can_share: boolean = typeof navigator.share === 'function';
+
+	public readonly quote = input.required<EcashMintQuote>();
+	public readonly mints = input.required<EcashMint[]>();
+	public readonly balances = input<EcashBalance[]>([]);
+
+	public readonly back = output<void>();
+	/** A new quote replaced the expired one */
+	public readonly renewed = output<EcashMintQuote>();
+
+	public readonly copied = signal<boolean>(false);
+	public readonly renewing = signal<boolean>(false);
+	/** Why the last new invoice was refused */
+	public readonly failure = signal<string | null>(null);
+
+	/** The quote as last seen, from the watch or a new invoice */
+	public readonly current = linkedSignal(() => this.quote());
+
+	/** How the quote's method shows; the server only hands out quotes by methods the wallet knows */
+	public readonly display = computed(() => ECASH_METHOD_DISPLAY[this.current().method as EcashMethod]);
+
+	/** What payers pay to, in a sentence: invoice, offer or address */
+	public readonly noun = computed(() => this.display().title.toLowerCase());
+
+	/** Its ecash landed in the wallet */
+	public readonly received = computed(() => this.current().received > 0);
+
+	/** Paid, with the ecash still being minted */
+	public readonly paying = computed(() => this.current().amount_paid > 0 && !this.received());
+
+	/** What payers pay to, until the ecash lands */
+	public readonly title = computed(() => (this.received() ? 'Receive' : (this.display().request_title ?? this.display().title)));
+
+	/** Seconds until payers should stop paying it; null when it never expires */
+	public readonly seconds_left = computed(() => {
+		const expiry = this.current().expiry;
+		return expiry === null ? null : expiry - this.now();
+	});
+
+	/** Nobody paid it in time */
+	public readonly expired = computed(() => {
+		const left = this.seconds_left();
+		return this.current().amount_paid === 0 && left !== null && left <= 0;
+	});
+
+	public readonly countdown = computed(() => {
+		const left = this.seconds_left();
+		return left === null ? null : getEcashCountdown(left);
+	});
+
+	public readonly mint_name = computed(() => this.mints().find((mint) => mint.id === this.current().mint_id)?.display_name ?? '');
+
+	/** What the wallet now holds at the quote's mint in its unit, live from the wallet page */
+	public readonly balance = computed(() => getEcashMintBalance(this.balances(), this.current().mint_id, this.current().unit));
+
+	public readonly landed = computed((): EcashReceived => ({amount: this.current().received, unit: this.current().unit, reclaim: null}));
+
+	/** The expiry to count down to while nothing is paid; null once paid or when it never expires */
+	private readonly counting_to = computed(() => (this.current().amount_paid === 0 ? this.current().expiry : null));
+
+	/** Unix seconds now, ticking only while counting down, through the tick that reaches the expiry */
+	private readonly now = toSignal(
+		toObservable(this.counting_to).pipe(
+			switchMap((expiry) =>
+				expiry === null
+					? EMPTY
+					: timer(0, COUNTDOWN_TICK_MS).pipe(
+							map(() => DateTime.now().toUnixInteger()),
+							takeWhile((now) => now < expiry, true),
+						),
+			),
+		),
+		{initialValue: DateTime.now().toUnixInteger()},
+	);
+
+	/** Changes only when a new invoice replaces the quote, so the watch isn't restarted by every update */
+	private readonly quote_id = computed(() => this.current().id);
+
+	/** Watches the quote shown until it takes no more payments */
+	constructor() {
+		toObservable(this.quote_id)
+			.pipe(
+				switchMap((quote_id) => this.ecashService.watchMintQuote(quote_id).pipe(catchError(() => EMPTY))),
+				takeUntilDestroyed(),
+			)
+			.subscribe((quote) => this.onQuote(quote));
+	}
+
+	/* *******************************************************
+		Quote
+	******************************************************** */
+
+	/** Takes each change to the quote; once its ecash lands, shows Received */
+	private onQuote(quote: EcashMintQuote): void {
+		if (quote.id !== this.current().id || this.received()) return;
+		if (quote.received === 0) return this.current.set(quote);
+		this.motion.go('inplace', () => this.current.set(quote));
+	}
+
+	/** Makes a new invoice on the same terms in place of the expired one; a refusal says why in the server's or the mint's own words */
+	public onRenew(): void {
+		if (this.renewing()) return;
+		const {mint_id, method, unit, amount, description} = this.current();
+		this.motion.go('inplace', () => this.renewing.set(true));
+		this.failure.set(null);
+		this.ecashService
+			.newMintQuote({mint_id, method, unit, amount, description})
+			.pipe(takeUntilDestroyed(this.destroyRef))
+			.subscribe({
+				next: (quote) => {
+					this.motion.go('inplace', () => {
+						this.current.set(quote);
+						this.renewing.set(false);
+					});
+					this.renewed.emit(quote);
+				},
+				error: (error: unknown) => {
+					this.motion.go('inplace', () => this.renewing.set(false));
+					this.failure.set(getRequestErrorDescription(error));
+				},
+			});
+	}
+
+	/** Copies what payers pay to, reading Copied for a moment */
+	public onCopy(): void {
+		if (!this.clipboard.copy(this.current().request)) return;
+		this.motion.go('inplace', () => this.copied.set(true));
+		timer(COPIED_MS)
+			.pipe(takeUntilDestroyed(this.destroyRef))
+			.subscribe(() => this.motion.go('inplace', () => this.copied.set(false)));
+	}
+
+	/** Hands what payers pay to the device's share sheet; closing the sheet without sharing is fine */
+	public onShare(): void {
+		navigator.share({text: this.current().request}).catch(() => undefined);
+	}
+
+	/** Closes the panel */
+	public onDone(): void {
+		this.panelRef.close();
+	}
+}

@@ -59,6 +59,24 @@ describe('EcashGeneralMintPickerComponent', () => {
 		expect(text()[2]).toContain('CedarMintNobalance');
 	});
 
+	it('lists the mints taking a method in the unit when receiving, whatever they hold, then the rest, saying why', () => {
+		const bolt11 = (id: string, name: string, units: string[]): EcashMint =>
+			new EcashMint({
+				id,
+				urls: [],
+				is_orchard: false,
+				created_at: 0,
+				info: {name, nuts: {nut4: {disabled: false, methods: units.map((unit) => ({method: 'bolt11', unit}))}, nut5: NUTS.nut5}},
+			});
+		fixture.componentRef.setInput('mints', [bolt11('fern', 'Fern Mint', ['usd']), bolt11('cedar', 'Cedar Mint', ['sat'])]);
+		fixture.componentRef.setInput('method', 'bolt11');
+		fixture.detectChanges();
+		const text = rows().map((row) => row.textContent?.replace(/\s+/g, ''));
+		expect(text[0]).toContain('CedarMint₿12,400');
+		expect(text[1]).toContain('FernMintNoBOLT11');
+		expect(rows().map((row) => row.getAttribute('aria-disabled'))).toEqual(['false', 'true']);
+	});
+
 	it('picks a mint it can send from', () => {
 		const picked = jasmine.createSpy('picked');
 		component.pick.subscribe(picked);

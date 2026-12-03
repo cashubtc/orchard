@@ -13,6 +13,7 @@ import {EcashService} from '@client/modules/ecash/services/ecash/ecash.service';
 import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
 import {EcashBalance} from '@client/modules/ecash/classes/ecash-balance.class';
 import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
+import {EcashMintQuote} from '@client/modules/ecash/classes/ecash-mint-quote.class';
 import {EcashDirection, EcashSendReceivePanelData} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
 /* Shared Dependencies */
 import {WalletOperationState, WalletOperationType} from '@shared/generated.types';
@@ -23,6 +24,7 @@ describe('EcashGeneralSendReceiveComponent', () => {
 	let component: EcashGeneralSendReceiveComponent;
 	let fixture: ComponentFixture<EcashGeneralSendReceiveComponent>;
 	let changed: jasmine.Spy;
+	let quoted: jasmine.Spy;
 	let motion: {go: jasmine.Spy};
 
 	const NUTS = {nut4: {disabled: false, methods: []}, nut5: {disabled: false, methods: []}};
@@ -33,6 +35,14 @@ describe('EcashGeneralSendReceiveComponent', () => {
 		created_at: 0,
 		info: {name: 'Kelp Mint', nuts: NUTS},
 	});
+	const bolt11 = (id: string, name: string): EcashMint =>
+		new EcashMint({
+			id,
+			urls: [],
+			is_orchard: false,
+			created_at: 0,
+			info: {name, nuts: {nut4: {disabled: false, methods: [{method: 'bolt11', unit: 'sat'}]}, nut5: NUTS.nut5}},
+		});
 	const options = (): HTMLButtonElement[] => Array.from(fixture.nativeElement.querySelectorAll('[role="radio"]'));
 	const button = (text: string): HTMLButtonElement =>
 		Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button')).find((item) => item.textContent?.includes(text))!;
@@ -44,6 +54,7 @@ describe('EcashGeneralSendReceiveComponent', () => {
 		callbacks: Partial<EcashSendReceivePanelData> = {},
 	) => {
 		changed = jasmine.createSpy('changed');
+		quoted = jasmine.createSpy('quoted');
 		motion = {go: jasmine.createSpy('go').and.callFake((_nav: string, change: () => void) => change())};
 		const data: EcashSendReceivePanelData = {
 			direction,
@@ -52,6 +63,7 @@ describe('EcashGeneralSendReceiveComponent', () => {
 			unit: 'sat',
 			sent: null,
 			changed,
+			quoted,
 			failed: jasmine.createSpy('failed'),
 			receive: jasmine.createSpy('receive'),
 			issue: null,
@@ -63,7 +75,10 @@ describe('EcashGeneralSendReceiveComponent', () => {
 			providers: [
 				{provide: FORM_PANEL_DATA, useValue: data},
 				{provide: FormPanelRef, useValue: {close: jasmine.createSpy('close'), setResult: jasmine.createSpy('setResult')}},
-				{provide: EcashService, useValue: {loadOperationToken: () => NEVER, watchOperation: () => NEVER}},
+				{
+					provide: EcashService,
+					useValue: {loadOperationToken: () => NEVER, watchOperation: () => NEVER, watchMintQuote: () => NEVER},
+				},
 				{provide: FormPanelMotionService, useValue: motion},
 			],
 		}).compileComponents();
@@ -83,7 +98,7 @@ describe('EcashGeneralSendReceiveComponent', () => {
 		it('opens on receiving a token, listing what receiving offers', () => {
 			expect(component.method()).toBe('ecash');
 			expect(component.methods_title).toBe('Receive with');
-			expect(component.options.map((option) => option.description)).toEqual(['Paste or scan a token']);
+			expect(component.options().map((option) => option.description)).toEqual(['Paste or scan a token']);
 		});
 
 		it('picks a method from the list one level deeper, with the screen under it stepped away, and returns to its screens', () => {
@@ -91,7 +106,6 @@ describe('EcashGeneralSendReceiveComponent', () => {
 			fixture.detectChanges();
 			expect(motion.go).toHaveBeenCalledWith('forward', jasmine.any(Function));
 			expect(fixture.nativeElement.querySelector('orc-ecash-general-receive-token').inert).toBeTrue();
-			expect(fixture.nativeElement.textContent).toContain('How the other side pays you.');
 			expect(options()[0].getAttribute('aria-checked')).toBe('true');
 
 			options()[0].click();
@@ -100,6 +114,55 @@ describe('EcashGeneralSendReceiveComponent', () => {
 			expect(options().length).toBe(0);
 			expect(motion.go).toHaveBeenCalledWith('back', jasmine.any(Function));
 			expect(fixture.nativeElement.querySelector('orc-ecash-general-receive-token').inert).toBeFalse();
+		});
+	});
+
+	describe('receiving by Lightning', () => {
+		const fern = bolt11('fern', 'Fern Mint');
+		const cedar = bolt11('cedar', 'Cedar Mint');
+		const quote = new EcashMintQuote({
+			id: 'quote-1',
+			mint_id: 'cedar',
+			method: 'bolt11',
+			unit: 'sat',
+			request: 'lnbc50u1fake',
+			amount: 5000,
+			expiry: 4_000_000_000,
+			amount_paid: 0,
+			received: 0,
+			payments: 0,
+			final: false,
+			latest: false,
+			deposits: [],
+			created_at: 0,
+			updated_at: 0,
+		});
+		const screen = (selector: string): HTMLElement | null => fixture.nativeElement.querySelector(selector);
+
+		beforeEach(() => configure('receive', [new EcashBalance({mint_id: 'cedar', unit: 'sat', balance: 900})], [kelp, fern, cedar]));
+
+		it('lists BOLT 11 once a wallet mint takes it, opening its form on the mint holding the most in the page unit', () => {
+			expect(component.options().map((option) => option.method)).toEqual(['ecash', 'bolt11']);
+			component.onPick('bolt11');
+			fixture.detectChanges();
+			expect(component.receive_target()).toEqual({mint: cedar, unit: 'sat'});
+			expect(screen('orc-ecash-general-receive-token')).toBeNull();
+			expect(screen('orc-ecash-general-mint-quote-new')).not.toBeNull();
+		});
+
+		it('shows the invoice made one level deeper over the form, which keeps what was entered for the way back', () => {
+			component.onPick('bolt11');
+			component.onQuoted(quote);
+			fixture.detectChanges();
+			expect(motion.go).toHaveBeenCalledWith('forward', jasmine.any(Function));
+			expect(quoted).toHaveBeenCalledOnceWith(quote);
+			expect(screen('orc-ecash-general-mint-quote')).not.toBeNull();
+			expect(screen('orc-ecash-general-mint-quote-new')!.inert).toBeTrue();
+
+			component.onQuoteBack();
+			fixture.detectChanges();
+			expect(screen('orc-ecash-general-mint-quote')).toBeNull();
+			expect(screen('orc-ecash-general-mint-quote-new')!.inert).toBeFalse();
 		});
 	});
 

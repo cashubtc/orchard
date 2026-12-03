@@ -284,8 +284,12 @@ export class OrchardNut4MethodOptions {
 	@Field(() => Int, {nullable: true, description: 'Required block confirmations for onchain mint payments'})
 	confirmations?: number;
 
+	@Field({nullable: true, description: 'Whether bolt11 invoice descriptions are supported'})
+	description?: boolean;
+
 	constructor(options: CashuNut4Method['options']) {
 		this.confirmations = options?.confirmations;
+		this.description = options?.description;
 	}
 }
 

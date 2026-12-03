@@ -25,6 +25,7 @@ export const MINT_INFO_FIELDS = `
 					max_amount
 					options {
 						confirmations
+						description
 					}
 				}
 			}

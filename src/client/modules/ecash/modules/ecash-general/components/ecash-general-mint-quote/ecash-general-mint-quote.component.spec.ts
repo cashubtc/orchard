@@ -1,0 +1,170 @@
+/* Core Dependencies */
+import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {Clipboard} from '@angular/cdk/clipboard';
+/* Vendor Dependencies */
+import {DateTime} from 'luxon';
+import {Subject, of, throwError} from 'rxjs';
+/* Application Dependencies */
+import {FormPanelRef} from '@client/modules/form/services/form-panel/form-panel-ref';
+import {FormPanelMotionService} from '@client/modules/form/services/form-panel-motion/form-panel-motion.service';
+import {OrchardErrors} from '@client/modules/error/classes/error.class';
+/* Native Dependencies */
+import {OrcEcashGeneralModule} from '@client/modules/ecash/modules/ecash-general/ecash-general.module';
+import {EcashService} from '@client/modules/ecash/services/ecash/ecash.service';
+import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
+import {EcashBalance} from '@client/modules/ecash/classes/ecash-balance.class';
+import {EcashMintQuote} from '@client/modules/ecash/classes/ecash-mint-quote.class';
+/* Shared Dependencies */
+import {OrchardEcashMintQuote} from '@shared/generated.types';
+/* Local Dependencies */
+import {EcashGeneralMintQuoteComponent} from './ecash-general-mint-quote.component';
+
+describe('EcashGeneralMintQuoteComponent', () => {
+	let component: EcashGeneralMintQuoteComponent;
+	let fixture: ComponentFixture<EcashGeneralMintQuoteComponent>;
+	let ecash_service: {watchMintQuote: jasmine.Spy; newMintQuote: jasmine.Spy};
+	let clipboard: {copy: jasmine.Spy};
+	let panel_ref: {close: jasmine.Spy; setResult: jasmine.Spy};
+	let watched: Subject<EcashMintQuote>;
+
+	const cedar = new EcashMint({
+		id: 'cedar',
+		urls: [],
+		is_orchard: false,
+		created_at: 0,
+		info: {name: 'Cedar Mint', nuts: {nut4: {disabled: false, methods: []}, nut5: {disabled: false, methods: []}}},
+	});
+	const invoice = (changes: Partial<OrchardEcashMintQuote> = {}): EcashMintQuote =>
+		new EcashMintQuote({
+			id: 'quote-1',
+			mint_id: 'cedar',
+			method: 'bolt11',
+			unit: 'sat',
+			request: 'lnbc50u1fake',
+			amount: 5000,
+			description: 'Coffee',
+			expiry: DateTime.now().toUnixInteger() + 582,
+			amount_paid: 0,
+			received: 0,
+			payments: 0,
+			final: false,
+			latest: false,
+			deposits: [],
+			created_at: 0,
+			updated_at: 0,
+			...changes,
+		});
+	const text = (): string => fixture.nativeElement.textContent.replace(/\s+/g, ' ');
+	const submit = (): HTMLButtonElement => fixture.nativeElement.querySelector('.ecash-mint-quote-submit');
+
+	beforeEach(async () => {
+		watched = new Subject<EcashMintQuote>();
+		ecash_service = {
+			watchMintQuote: jasmine.createSpy('watchMintQuote').and.returnValue(watched),
+			newMintQuote: jasmine.createSpy('newMintQuote'),
+		};
+		clipboard = {copy: jasmine.createSpy('copy').and.returnValue(true)};
+		panel_ref = {close: jasmine.createSpy('close'), setResult: jasmine.createSpy('setResult')};
+		await TestBed.configureTestingModule({
+			imports: [OrcEcashGeneralModule],
+			providers: [
+				{provide: EcashService, useValue: ecash_service},
+				{provide: Clipboard, useValue: clipboard},
+				{provide: FormPanelRef, useValue: panel_ref},
+				{provide: FormPanelMotionService, useValue: {go: (_nav: string, change: () => void) => change()}},
+			],
+		}).compileComponents();
+
+		fixture = TestBed.createComponent(EcashGeneralMintQuoteComponent);
+		component = fixture.componentInstance;
+		fixture.componentRef.setInput('quote', invoice());
+		fixture.componentRef.setInput('mints', [cedar]);
+		fixture.componentRef.setInput('balances', [new EcashBalance({mint_id: 'cedar', unit: 'sat', balance: 5900})]);
+		fixture.detectChanges();
+	});
+
+	it('should create', () => {
+		expect(component).toBeTruthy();
+	});
+
+	it('shows the invoice as a QR with its amount, time left, mint and description, watching it', () => {
+		expect(fixture.nativeElement.querySelector('orc-graphic-qr')).not.toBeNull();
+		expect(text()).toContain('Lightning invoice');
+		expect(text()).toContain('5,000');
+		expect(text()).toContain('Expires in 9m');
+		expect(text()).toContain('Cedar Mint');
+		expect(text()).toContain('Coffee');
+		expect(ecash_service.watchMintQuote).toHaveBeenCalledOnceWith('quote-1');
+	});
+
+	it('copies the invoice', () => {
+		submit().click();
+		fixture.detectChanges();
+		expect(clipboard.copy).toHaveBeenCalledWith('lnbc50u1fake');
+		expect(text()).toContain('Copied');
+	});
+
+	it('turns to Received once its ecash lands', () => {
+		watched.next(invoice({amount_paid: 5000}));
+		fixture.detectChanges();
+		expect(text()).toContain('Receiving…');
+		expect(text()).not.toContain('Balance at this mint');
+
+		watched.next(invoice({amount_paid: 5000, received: 5000}));
+		watched.next(invoice({amount_paid: 5000, received: 5000, final: true}));
+		fixture.detectChanges();
+		expect(fixture.nativeElement.querySelector('.orc-form-panel-title').textContent.trim()).toBe('Receive');
+		expect(text()).toContain('Received');
+		expect(text()).toContain('Balance at this mint');
+		expect(fixture.nativeElement.querySelector('button[aria-label="Back"]')).toBeNull();
+
+		submit().click();
+		expect(panel_ref.close).toHaveBeenCalled();
+	});
+
+	it('fades an invoice nobody paid in time, offering a new one on the same terms in its place', () => {
+		const renewed = jasmine.createSpy('renewed');
+		component.renewed.subscribe(renewed);
+		fixture.componentRef.setInput('quote', invoice({id: 'quote-0', expiry: DateTime.now().toUnixInteger() - 10}));
+		fixture.detectChanges();
+		expect(text()).toContain('Expired');
+		expect(fixture.nativeElement.querySelector('.ecash-mint-quote-qr-expired')).not.toBeNull();
+		expect(submit().textContent).toContain('New invoice for');
+		expect(submit().querySelector('mat-icon')?.textContent).toBe('refresh');
+
+		ecash_service.newMintQuote.and.returnValue(of(invoice({id: 'quote-2'})));
+		submit().click();
+		fixture.detectChanges();
+		expect(ecash_service.newMintQuote).toHaveBeenCalledOnceWith({
+			mint_id: 'cedar',
+			method: 'bolt11',
+			unit: 'sat',
+			amount: 5000,
+			description: 'Coffee',
+		});
+		expect(text()).toContain('Expires in 9m');
+		expect(fixture.nativeElement.querySelector('.ecash-mint-quote-qr-expired')).toBeNull();
+		expect(renewed).toHaveBeenCalledOnceWith(jasmine.objectContaining({id: 'quote-2'}));
+		expect(ecash_service.watchMintQuote).toHaveBeenCalledWith('quote-2');
+	});
+
+	it('says why a new invoice was refused, in the mint’s own words', () => {
+		fixture.componentRef.setInput('quote', invoice({expiry: DateTime.now().toUnixInteger() - 10}));
+		fixture.detectChanges();
+		const details = 'Minting is disabled';
+		ecash_service.newMintQuote.and.returnValue(
+			throwError(() => new OrchardErrors([{message: 'EcashWalletError', extensions: {code: 70001, details}}])),
+		);
+		submit().click();
+		fixture.detectChanges();
+		expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain(details);
+		expect(submit().disabled).toBeFalse();
+	});
+
+	it('goes back to the form', () => {
+		const back = jasmine.createSpy('back');
+		component.back.subscribe(back);
+		fixture.nativeElement.querySelector('button[aria-label="Back"]').click();
+		expect(back).toHaveBeenCalled();
+	});
+});

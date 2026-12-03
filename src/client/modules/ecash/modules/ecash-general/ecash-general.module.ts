@@ -53,6 +53,8 @@ import {EcashGeneralSentTokenComponent} from './components/ecash-general-sent-to
 import {EcashGeneralMemoToggleComponent} from './components/ecash-general-memo-toggle/ecash-general-memo-toggle.component';
 import {EcashGeneralMemoFieldComponent} from './components/ecash-general-memo-field/ecash-general-memo-field.component';
 import {EcashGeneralReceivedComponent} from './components/ecash-general-received/ecash-general-received.component';
+import {EcashGeneralMintQuoteNewComponent} from './components/ecash-general-mint-quote-new/ecash-general-mint-quote-new.component';
+import {EcashGeneralMintQuoteComponent} from './components/ecash-general-mint-quote/ecash-general-mint-quote.component';
 
 @NgModule({
 	declarations: [
@@ -88,6 +90,8 @@ import {EcashGeneralReceivedComponent} from './components/ecash-general-received
 		EcashGeneralMemoToggleComponent,
 		EcashGeneralMemoFieldComponent,
 		EcashGeneralReceivedComponent,
+		EcashGeneralMintQuoteNewComponent,
+		EcashGeneralMintQuoteComponent,
 	],
 	imports: [
 		CommonModule,

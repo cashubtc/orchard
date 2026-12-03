@@ -1,0 +1,25 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+// Held at the QR's size, fading once nobody can pay it in time
+.ecash-mint-quote-qr {
+	@extend %flex;
+	@extend %flex-items-center;
+	@extend %flex-justify-center;
+	@extend %trans-opacity-fast;
+	min-height: 15rem;
+}
+
+.ecash-mint-quote-qr-expired {
+	opacity: 0.3;
+}
+
+// Held at a line so the countdown rolling to Expired doesn't move the facts
+.ecash-mint-quote-status {
+	@extend %h-1-5;
+}
+
+.ecash-mint-quote-submit {
+	@extend %w-full;
+	@extend %h-3;
+}

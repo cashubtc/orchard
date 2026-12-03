@@ -4,7 +4,7 @@ import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {Router} from '@angular/router';
 import {BreakpointObserver, Breakpoints} from '@angular/cdk/layout';
 /* Vendor Dependencies */
-import {Subscription, filter, take} from 'rxjs';
+import {Observable, Subscription, filter, take} from 'rxjs';
 /* Application Dependencies */
 import {SettingAppService} from '@client/modules/settings/services/setting-app/setting-app.service';
 import {BitcoinService} from '@client/modules/bitcoin/services/bitcoin/bitcoin.service';
@@ -21,6 +21,7 @@ import {EcashBalance} from '@client/modules/ecash/classes/ecash-balance.class';
 import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
 import {EcashMintStatus} from '@client/modules/ecash/classes/ecash-mint-status.class';
 import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
+import {EcashMintQuote} from '@client/modules/ecash/classes/ecash-mint-quote.class';
 import {EcashSeed} from '@client/modules/ecash/classes/ecash-seed.class';
 import {EcashGeneralIssueComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-issue/ecash-general-issue.component';
 import {
@@ -98,7 +99,7 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 		() => !this.loading_seed() && !this.seed()?.backed_up_at && this.balances().some((balance) => balance.balance > 0),
 	);
 
-	/** Ids of executing operations already followed, so each is watched once */
+	/** Ids of operations and quotes already followed, so each is watched once */
 	private readonly following = new Set<string>();
 
 	private subscriptions: Subscription = new Subscription();
@@ -212,19 +213,28 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 			});
 	}
 
-	/** Watches each executing operation once, even one a closed panel started; one that settles reloads what it changed, and a lost watch is retried on the next reload */
+	/** Watches each executing operation, even one a closed panel started; one that settles reloads what it changed */
 	private followExecuting(operations: EcashOperation[]): void {
 		for (const operation of operations) {
-			if (operation.state !== WalletOperationState.Executing || this.following.has(operation.id)) continue;
-			this.following.add(operation.id);
-			this.ecashService
-				.watchSettled(operation.id)
-				.pipe(takeUntilDestroyed(this.destroyRef))
-				.subscribe({
-					next: (settled) => this.onEcashMoved(settled),
-					error: () => this.following.delete(operation.id),
-				});
+			if (operation.state !== WalletOperationState.Executing) continue;
+			this.follow(
+				operation.id,
+				() => this.ecashService.watchSettled(operation.id),
+				(settled) => this.onEcashMoved(settled),
+			);
 		}
+	}
+
+	/** Watches something left running once per id, acting when it's done; a lost watch is retried on the next reload */
+	private follow<T>(id: string, done: () => Observable<T>, then: (item: T) => void): void {
+		if (this.following.has(id)) return;
+		this.following.add(id);
+		done()
+			.pipe(take(1), takeUntilDestroyed(this.destroyRef))
+			.subscribe({
+				next: then,
+				error: () => this.following.delete(id),
+			});
 	}
 
 	/** Whether the wallet's recovery words were backed up; without it the reminder still shows once the wallet holds ecash */
@@ -324,6 +334,7 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 			unit: this.page_unit(),
 			sent,
 			changed: (operation) => this.onEcashMoved(operation),
+			quoted: (quote) => this.followMintQuote(quote.id),
 			failed: () => this.reloadEcash(),
 			receive: () => this.onReceive(),
 			issue: this.can_issue() && this.issue_blocked() === null ? () => this.onIssue() : null,
@@ -336,25 +347,32 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 			.subscribe((running) => {
 				if (!running) return;
 				this.loadOperations();
-				if (typeof running === 'string') this.followReclaim(running);
+				if (typeof running === 'object') this.followReclaim(running.send_id);
 			});
+	}
+
+	/** Watches each quote the panel makes, open or closed, reloading once its ecash lands; the watch ends once it takes no more payments */
+	private followMintQuote(quote_id: string): void {
+		this.follow(
+			quote_id,
+			() => this.ecashService.watchMintQuote(quote_id).pipe(filter((quote) => quote.received > 0)),
+			(quote) => this.onQuotePaid(quote),
+		);
+	}
+
+	/** Shows the paid quote's unit and reloads the balances and activity its ecash changed */
+	private onQuotePaid(quote: EcashMintQuote): void {
+		this.selected_unit.set(quote.unit.toLowerCase());
+		this.reloadEcash();
 	}
 
 	/** Watches a send a closed panel was still reclaiming, which stays pending while the mint is first asked, reloading once it settles */
 	private followReclaim(operation_id: string): void {
-		if (this.following.has(operation_id)) return;
-		this.following.add(operation_id);
-		this.ecashService
-			.watchOperation(operation_id)
-			.pipe(
-				filter((operation) => isEcashOperationSettled(operation.state)),
-				take(1),
-				takeUntilDestroyed(this.destroyRef),
-			)
-			.subscribe({
-				next: (operation) => this.onEcashMoved(operation),
-				error: () => this.following.delete(operation_id),
-			});
+		this.follow(
+			operation_id,
+			() => this.ecashService.watchOperation(operation_id).pipe(filter((operation) => isEcashOperationSettled(operation.state))),
+			(operation) => this.onEcashMoved(operation),
+		);
 	}
 
 	/** Shows the moved ecash's unit and reloads what it changed: balances and activity, and for a receive the mints with that mint's status, as it may add a mint or a URL */

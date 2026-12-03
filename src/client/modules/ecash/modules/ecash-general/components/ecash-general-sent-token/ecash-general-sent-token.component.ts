@@ -32,6 +32,7 @@ import {EcashBalance} from '@client/modules/ecash/classes/ecash-balance.class';
 import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
 import {
 	getEcashMintBalance,
+	getEcashReceived,
 	getEcashTimeAgo,
 	isEcashOperationSettled,
 } from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
@@ -88,6 +89,7 @@ export class EcashGeneralSentTokenComponent {
 	/** Someone redeemed the token, or what was left of it came back */
 	public readonly settled = computed(() => isEcashOperationSettled(this.current().state));
 	public readonly reclaimed = computed(() => this.current().state === WalletOperationState.Reclaimed);
+	public readonly received = computed(() => getEcashReceived(this.current()));
 
 	public readonly mint_name = computed(() => this.mints().find((mint) => mint.id === this.current().mint_id)?.display_name ?? '');
 
@@ -188,7 +190,7 @@ export class EcashGeneralSentTokenComponent {
 		if (this.reclaiming()) return;
 		this.motion.go('inplace', () => this.reclaiming.set(true));
 		this.failure.set(null);
-		this.panelRef.setResult(this.current().id);
+		this.panelRef.setResult({send_id: this.current().id});
 		this.ecashService
 			.reclaimSend(this.current().id)
 			.pipe(
