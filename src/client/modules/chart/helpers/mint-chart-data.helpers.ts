@@ -1,8 +1,9 @@
 /* Application Dependencies */
 import {eligibleForOracleConversion, oracleConvertToUSDCents, findNearestOraclePrice} from '@client/modules/bitcoin/helpers/oracle.helpers';
-import {fromDisplayAmountFor, getUnitMeta} from '@client/modules/local/helpers/unit.helpers';
+import {getUnitMeta} from '@client/modules/local/helpers/unit.helpers';
 /* Native Dependencies */
 import {OracleChartDataPoint} from '@client/modules/chart/types/chart.types';
+import {getChartUnit} from '@client/modules/chart/helpers/analytics-chart-data.helpers';
 
 /* Re-export generic analytics helpers for backward compatibility */
 export {
@@ -14,6 +15,8 @@ export {
 	getAllPossibleTimestamps,
 	getNextTimestamp,
 	getAmountData,
+	toChartAmountFor,
+	getChartUnit,
 	getCountData,
 	getTimeInterval,
 	correctLastPointWithLiveBalance,
@@ -31,28 +34,28 @@ export function getYAxisId(unit: string): string {
 	}
 }
 
-/** Converts chart data, already in display units, with oracle prices, storing both original and converted values */
+/** Converts chart data, already in chart units (sats for bitcoin units), with oracle prices, storing both original and converted values */
 export function convertChartDataWithOracle(
 	data: {x: number; y: number}[],
 	unit: string,
 	oracle_map: Map<number, number> | null,
 	use_oracle: boolean,
 ): OracleChartDataPoint[] {
-	const is_eligible = eligibleForOracleConversion(unit);
-	const meta = getUnitMeta(unit);
+	const chart_unit = getChartUnit(unit);
+	const is_eligible = eligibleForOracleConversion(chart_unit);
 
 	return data.map((point) => {
 		const timestamp_seconds = point.x / 1000;
 		const oracle_price = oracle_map ? findNearestOraclePrice(oracle_map, timestamp_seconds) : null;
 		const price = oracle_price?.price || null;
-		const converted = is_eligible ? oracleConvertToUSDCents(fromDisplayAmountFor(meta, point.y), price, unit) : null;
+		const converted = is_eligible ? oracleConvertToUSDCents(point.y, price, chart_unit) : null;
 
 		return {
 			x: point.x,
 			y: use_oracle && converted !== null ? converted : point.y,
 			y_original: point.y,
 			y_converted: converted,
-			unit: unit.toLowerCase(),
+			unit: chart_unit.toLowerCase(),
 		};
 	});
 }

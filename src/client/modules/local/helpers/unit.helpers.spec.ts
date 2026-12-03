@@ -13,9 +13,10 @@ describe('UnitHelpers', () => {
 			expect(getUnitSign('usd', glyphs)).toEqual({text: '$', before: true});
 		});
 
-		it('puts the code after the amount for code users, BTC and custom units', () => {
+		it('puts the code after the amount for code users and units without a glyph', () => {
 			expect(getUnitSign('sat', codes)).toEqual({text: 'sat', before: false});
 			expect(getUnitSign('eur', codes)).toEqual({text: 'EUR', before: false});
+			expect(getUnitSign('msat', glyphs)).toEqual({text: 'msat', before: false});
 			expect(getUnitSign('btc', glyphs)).toEqual({text: 'BTC', before: false});
 			expect(getUnitSign('ora', glyphs)).toEqual({text: 'ora', before: false});
 		});
@@ -27,10 +28,23 @@ describe('UnitHelpers', () => {
 				code: 'sat',
 				decimals: 0,
 				divisor: 1,
+				sat_divisor: 1,
 				family: 'btc',
 				asset: 'btc',
 				icon: 'currency_bitcoin',
 				glyph: '₿',
+			});
+		});
+
+		it('should describe msat as its own whole-number bitcoin unit, without a glyph', () => {
+			expect(getUnitMeta('msat')).toEqual({
+				code: 'msat',
+				decimals: 0,
+				divisor: 1,
+				sat_divisor: 1000,
+				family: 'btc',
+				asset: 'btc',
+				icon: 'currency_bitcoin',
 			});
 		});
 
@@ -71,14 +85,8 @@ describe('UnitHelpers', () => {
 			expect(toDisplayAmount('sat', 123456)).toBe(123456);
 		});
 
-		it('should round msat up to whole sat', () => {
-			expect(toDisplayAmount('msat', 1000)).toBe(1);
-			expect(toDisplayAmount('msat', 1500)).toBe(2);
-		});
-
-		it('should round msat down when asked, so a limit is never overshot', () => {
-			expect(toDisplayAmount('msat', 3140500, 'down')).toBe(3140);
-			expect(toDisplayAmount('usd', 215, 'down')).toBe(2.15);
+		it('should pass msat through unchanged', () => {
+			expect(toDisplayAmount('msat', 21333)).toBe(21333);
 		});
 
 		it('should convert fiat minor units to major units', () => {
@@ -95,7 +103,7 @@ describe('UnitHelpers', () => {
 	describe('fromDisplayAmountFor', () => {
 		it('should convert display amounts back to whole base units', () => {
 			expect(fromDisplayAmountFor(getUnitMeta('sat'), 2100)).toBe(2100);
-			expect(fromDisplayAmountFor(getUnitMeta('msat'), 2)).toBe(2000);
+			expect(fromDisplayAmountFor(getUnitMeta('msat'), 21333)).toBe(21333);
 			expect(fromDisplayAmountFor(getUnitMeta('btc'), 0.00012345)).toBe(12345);
 			expect(fromDisplayAmountFor(getUnitMeta('usd'), 2.15)).toBe(215);
 		});
@@ -123,8 +131,16 @@ describe('UnitHelpers', () => {
 	});
 
 	describe('compareUnits', () => {
-		it('should sort bitcoin units before fiat, and fiat before custom', () => {
-			expect(['ora', 'usd', 'sat', 'eur', 'msat'].sort(compareUnits)).toEqual(['msat', 'sat', 'eur', 'usd', 'ora']);
+		it('should sort bitcoin before fiat before custom, known units in registry order and custom units alphabetically', () => {
+			expect(['ora', 'usd', 'btc', 'sat', 'eur', 'msat', 'abc'].sort(compareUnits)).toEqual([
+				'sat',
+				'msat',
+				'btc',
+				'usd',
+				'eur',
+				'abc',
+				'ora',
+			]);
 		});
 	});
 });

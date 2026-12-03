@@ -7,10 +7,8 @@ import {Plugin} from 'chart.js';
 import {DataType} from '@client/modules/orchard/enums/data.enum';
 import {ThemeService} from '@client/modules/settings/services/theme/theme.service';
 import {SettingDeviceService} from '@client/modules/settings/services/setting-device/setting-device.service';
-import {CurrencyType} from '@client/modules/cache/services/local-storage/local-storage.types';
 import {eligibleForOracleConversion} from '@client/modules/bitcoin/helpers/oracle.helpers';
-import {getUnitMeta, getUnitSymbol} from '@client/modules/local/helpers/unit.helpers';
-import type {UnitMeta} from '@client/modules/local/types/unit.types';
+import {getUnitMeta, getUnitSignFor} from '@client/modules/local/helpers/unit.helpers';
 import {OracleChartDataPoint} from '@client/modules/chart/types/chart.types';
 /* Shared Dependencies */
 import {MintQuoteState, MeltQuoteState} from '@shared/generated.types';
@@ -340,19 +338,21 @@ export class ChartService {
 	}
 
 	/**
-	 * Formats a chart amount, already in display units, for tooltips, respecting user locale and currency preferences
+	 * Formats a chart amount, already in chart units, for tooltips, respecting user locale and currency preferences
 	 */
 	public formatTooltipAmount(amount: number, unit: string): string {
-		const locale = this.settingDeviceService.getLocale();
-		const currency = this.settingDeviceService.getCurrency();
 		const meta = getUnitMeta(unit);
+		const sign = getUnitSignFor(meta, this.settingDeviceService.getCurrency());
+		const digits = meta.decimals > 0 ? {minimumFractionDigits: meta.decimals, maximumFractionDigits: meta.decimals} : undefined;
+		const formatted = amount.toLocaleString(this.settingDeviceService.getLocale(), digits);
+		return sign.before ? `${sign.text}${formatted}` : `${formatted} ${sign.text}`;
+	}
 
-		if (meta.family === 'btc') {
-			if (meta.decimals > 0) return this.formatBtcFull(amount, locale, meta);
-			return this.formatBtcAmount(amount, locale, currency.type_btc);
-		}
-		if (meta.family === 'fiat') return this.formatFiatAmount(amount, meta, locale, currency.type_fiat);
-		return `${amount.toLocaleString(locale)} ${meta.code}`;
+	/**
+	 * Formats a tooltip label for a dataset of chart amounts, signed with the dataset's chart unit
+	 */
+	public formatChartTooltipLabel(context: any): string {
+		return `${context.dataset.label}: ${this.formatTooltipAmount(context.parsed.y, context.dataset.unit)}`;
 	}
 
 	/**
@@ -370,34 +370,12 @@ export class ChartService {
 			const formatted_original = this.formatTooltipAmount(original, unit);
 
 			if (oracle_used && converted !== null && eligibleForOracleConversion(unit)) {
-				const formatted_converted = this.formatFiatAmount(
-					converted / 100,
-					getUnitMeta('usd'),
-					this.settingDeviceService.getLocale(),
-					this.settingDeviceService.getCurrency().type_fiat,
-				);
-				return `${label}: ${formatted_original} (${formatted_converted})`;
+				return `${label}: ${formatted_original} (${this.formatTooltipAmount(converted / 100, 'usd')})`;
 			}
 
 			return `${label}: ${formatted_original}`;
 		}
 
 		return `${label}: ${context.parsed.y.toLocaleString(this.settingDeviceService.getLocale())}`;
-	}
-
-	private formatBtcAmount(amount: number, locale: string, currency_type: CurrencyType): string {
-		const formatted = amount.toLocaleString(locale);
-		return currency_type === CurrencyType.GLYPH ? `₿${formatted}` : `${formatted} sat`;
-	}
-
-	private formatBtcFull(amount: number, locale: string, meta: UnitMeta): string {
-		const formatted = amount.toLocaleString(locale, {minimumFractionDigits: meta.decimals, maximumFractionDigits: meta.decimals});
-		return `${formatted} ${meta.code}`;
-	}
-
-	private formatFiatAmount(amount: number, meta: UnitMeta, locale: string, currency_type: CurrencyType): string {
-		const formatted = amount.toLocaleString(locale, {minimumFractionDigits: meta.decimals, maximumFractionDigits: meta.decimals});
-		if (currency_type === CurrencyType.GLYPH) return `${getUnitSymbol(meta)}${formatted}`;
-		return `${formatted} ${meta.code}`;
 	}
 }

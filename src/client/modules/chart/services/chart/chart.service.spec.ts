@@ -76,9 +76,8 @@ describe('ChartService', () => {
 			expect(service.formatTooltipAmount(1234567, 'sat')).toBe('₿1,234,567');
 		});
 
-		it('formats msat, already converted to sat, as sat', () => {
-			expect(service.formatTooltipAmount(2, 'msat')).toBe('₿2');
-			expect(service.formatTooltipAmount(1234567, 'msat')).toBe('₿1,234,567');
+		it('formats msat with its code, as it has no glyph', () => {
+			expect(service.formatTooltipAmount(21333, 'msat')).toBe('21,333 msat');
 		});
 
 		it('formats btc as 8-decimal full string', () => {
@@ -108,8 +107,7 @@ describe('ChartService', () => {
 
 		it('formats sat as code suffix when type_btc is CODE instead of GLYPH', () => {
 			// When the operator switches device-currency to "code" the formatter
-			// must drop the glyph and append the unit code. This branch is
-			// what `formatBtcAmount` does at chart.service.ts:287.
+			// must drop the glyph and append the unit code.
 			(setting_device_stub as {getCurrency: () => unknown}).getCurrency = () => ({
 				type_btc: CurrencyType.CODE,
 				type_fiat: CurrencyType.GLYPH,
@@ -127,12 +125,31 @@ describe('ChartService', () => {
 		});
 	});
 
+	describe('formatChartTooltipLabel', () => {
+		const context = (label: string, unit: string, y: number) => ({dataset: {label, unit}, parsed: {y}});
+
+		it('signs each point with its dataset chart unit', () => {
+			expect(service.formatChartTooltipLabel(context('MSAT Gen 0', 'sat', 22))).toBe('MSAT Gen 0: ₿22');
+			expect(service.formatChartTooltipLabel(context('USD', 'usd', 2.15))).toBe('USD: $2.15');
+			expect(service.formatChartTooltipLabel(context('ORA', 'ora', 3776))).toBe('ORA: 3,776 ora');
+		});
+
+		it('follows the code setting', () => {
+			(setting_device_stub as {getCurrency: () => unknown}).getCurrency = () => ({
+				type_btc: CurrencyType.CODE,
+				type_fiat: CurrencyType.CODE,
+			});
+			expect(service.formatChartTooltipLabel(context('BTC Gen 0', 'sat', 20000))).toBe('BTC Gen 0: 20,000 sat');
+			expect(service.formatChartTooltipLabel(context('USD', 'usd', 2.15))).toBe('USD: 2.15 USD');
+		});
+	});
+
 	describe('formatOracleTooltipLabel', () => {
 		// `formatOracleTooltipLabel` is the Chart.js tooltip-label callback the
 		// dashboard charts wire in. It receives `context.raw.y_original` and
 		// `context.raw.y_converted` (the latter populated only when the unit is
-		// oracle-eligible — sat/msat/btc — see mint-chart-data.helpers.ts:41).
-		// y_original is in DISPLAY UNITS (already converted upstream).
+		// oracle-eligible — bitcoin units, relabelled sat by convertChartDataWithOracle).
+		// y_original is in CHART UNITS (already converted upstream; sats for bitcoin units).
 		// y_converted, when present, is in USD CENTS (oracleConvertToUSDCents
 		// returns cents — see oracle.helpers.ts:16). The /100 in the converted
 		// branch is therefore correct: it turns cents into dollars.
@@ -159,7 +176,7 @@ describe('ChartService', () => {
 
 		it('appends oracle USD conversion when oracle is on for an eligible unit', () => {
 			// y_converted = 14000 cents = $140.00 — the /100 in the converted
-			// branch (chart.service.ts:271) is correct because
+			// branch is correct because
 			// `oracleConvertToUSDCents` returns cents.
 			const ctx = {
 				dataset: {label: 'SAT'},

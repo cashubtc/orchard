@@ -16,16 +16,15 @@ import {ChartConfiguration, ChartType as ChartJsType} from 'chart.js';
 import {DateTime} from 'luxon';
 import {Subscription} from 'rxjs';
 /* Application Dependencies */
-import {getUnitMeta, toDisplayAmountFor} from '@client/modules/local/helpers/unit.helpers';
+import {getUnitMeta} from '@client/modules/local/helpers/unit.helpers';
 import {DataType} from '@client/modules/orchard/enums/data.enum';
 import {NonNullableMintDatabaseSettings} from '@client/modules/settings/types/setting.types';
-import {getYAxisId} from '@client/modules/chart/helpers/mint-chart-data.helpers';
+import {getChartUnit, getYAxisId, toChartAmountFor} from '@client/modules/chart/helpers/mint-chart-data.helpers';
 import {
 	getYAxis,
 	getBtcYAxisConfig,
 	getUnitYAxisConfig,
 	getTooltipTitleExact,
-	getTooltipLabel,
 	formatAxisValue,
 } from '@client/modules/chart/helpers/mint-chart-options.helpers';
 import {ChartService} from '@client/modules/chart/services/chart/chart.service';
@@ -181,7 +180,7 @@ export class MintSubsectionDatabaseChartComponent implements OnChanges, OnDestro
 			const meta = getUnitMeta(unit);
 			const data_prepped = data.map((entity) => ({
 				x: (entity.created_time ?? 0) * 1000,
-				y: toDisplayAmountFor(meta, this.getEffectiveAmount(entity)),
+				y: toChartAmountFor(meta, this.getEffectiveAmount(entity)),
 				state: 'state' in entity ? entity.state : undefined,
 				entity_id: entity.id,
 			}));
@@ -189,6 +188,7 @@ export class MintSubsectionDatabaseChartComponent implements OnChanges, OnDestro
 			return {
 				data: data_prepped,
 				label: unit.toUpperCase(),
+				unit: getChartUnit(unit),
 				backgroundColor: (context: any) => this.getPointColor(context, active_color, dimmed_color),
 				borderColor: (context: any) => this.getPointColor(context, active_color, dimmed_color),
 				pointBackgroundColor: (context: any) => this.getPointColor(context, active_color, dimmed_color),
@@ -364,7 +364,7 @@ export class MintSubsectionDatabaseChartComponent implements OnChanges, OnDestro
 					intersect: false,
 					callbacks: {
 						title: getTooltipTitleExact,
-						label: (context: any) => getTooltipLabel(context, this.locale),
+						label: (context: any) => this.chartService.formatChartTooltipLabel(context),
 					},
 				},
 				legend: {

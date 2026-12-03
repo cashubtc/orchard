@@ -10,13 +10,10 @@ describe('LocalUnitPipe', () => {
 
 	it('should uppercase every unit, custom ones included', () => {
 		expect(pipe.transform('sat')).toBe('SAT');
+		expect(pipe.transform('msat')).toBe('MSAT');
 		expect(pipe.transform('usd')).toBe('USD');
 		expect(pipe.transform('btc')).toBe('BTC');
 		expect(pipe.transform('ora')).toBe('ORA');
-	});
-
-	it('should render msat as sat', () => {
-		expect(pipe.transform('msat')).toBe('SAT');
 	});
 
 	it('should return an empty string for a missing unit', () => {

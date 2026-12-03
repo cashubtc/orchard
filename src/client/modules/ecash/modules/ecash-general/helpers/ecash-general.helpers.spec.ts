@@ -190,8 +190,8 @@ describe('buildUnitChips', () => {
 		];
 		expect(buildUnitChips(['usd', 'eur', 'sat'], balances)).toEqual([
 			{unit: 'sat', amount: 150},
-			{unit: 'eur', amount: 0},
 			{unit: 'usd', amount: 0},
+			{unit: 'eur', amount: 0},
 		]);
 	});
 
@@ -212,8 +212,8 @@ describe('getEcashPageUnit', () => {
 	});
 
 	it('falls back to the first unit held, bitcoin first, when none is picked or the picked one is spent', () => {
-		expect(getEcashPageUnit(balances, null)).toBe('eur');
-		expect(getEcashPageUnit(balances, 'sat')).toBe('eur');
+		expect(getEcashPageUnit(balances, null)).toBe('usd');
+		expect(getEcashPageUnit(balances, 'sat')).toBe('usd');
 		expect(getEcashPageUnit([...balances, new EcashBalance({mint_id: 'b', unit: 'sat', balance: 1})], null)).toBe('sat');
 	});
 

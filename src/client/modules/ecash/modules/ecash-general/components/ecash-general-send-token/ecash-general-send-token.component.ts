@@ -192,7 +192,7 @@ export class EcashGeneralSendTokenComponent {
 					this.maxing.set(false);
 					if (this.mint().id !== mint_id || this.unit() !== unit) return;
 					this.form.controls.amount.markAsDirty();
-					this.form.controls.amount.setValue(toDisplayAmount(unit, preview.amount, 'down'));
+					this.form.controls.amount.setValue(toDisplayAmount(unit, preview.amount));
 				},
 				error: (error: unknown) => {
 					this.maxing.set(false);
