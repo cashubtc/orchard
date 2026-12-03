@@ -52,6 +52,11 @@ $label: '.orc-form-panel-footer > .orc-form-panel-body, .orc-form-panel-sheet-ac
     }
 }
 
+// A sheet scrolls as a whole, so its screens grow with their content instead of spilling past the sheet's height
+.orc-form-sheet .orc-panel-stack {
+    @extend %auto-height;
+}
+
 // A step inside one screen spaces its parts like the panel body around it
 .orc-panel-step {
     @extend %flex;
