@@ -7,8 +7,9 @@
  * Coverage by tag (project grep wires each describe to the right stacks):
  *   - `@mint`: structure that holds on every stack — title, one card per
  *     provisioned mint unit (driven by `mintUnitsFor(config)`), the row's
- *     "Unspent ecash" liabilities sublabel, the click-to-expand toggle, and
- *     the always-present Mint unit high-card inside the expanded panel.
+ *     "Unspent ecash" liabilities sublabel, the click-to-expand toggle, the
+ *     always-present Mint unit high-card inside the expanded panel, and the
+ *     msat row's own code (never ₿) when the stack provisions msat.
  *   - `@lightning`: the bitcoin-row branch — Lightning local capacity
  *     sublabel, the desktop-only visual stacks, the inline keyset chip
  *     in `.toggle-cell`, three high-cards in the expanded panel, and the
@@ -151,7 +152,7 @@ test.describe('mint-general-balance-sheet — card', {tag: '@mint'}, () => {
 		// Differential oracle: read the source-of-truth liability per unit from the
 		// mint daemon's database (cdk: keyset_amounts; nutshell: balance view),
 		// and assert the rendered figure in each row matches exactly. Both `mintUnitsFor`
-		// and the component's `getRows` order rows sat → usd → eur, so unit and
+		// and the component's `getRows` order rows sat → msat → usd → eur, so unit and
 		// row index align. The localAmount pipe scales fiat to its display unit
 		// (cents → dollars), but stripping all non-digits from the rendered text
 		// recovers the underlying integer the DB holds.
@@ -167,6 +168,18 @@ test.describe('mint-general-balance-sheet — card', {tag: '@mint'}, () => {
 			const ui_text = await cards.nth(i).locator('.liabilities-cell .orc-amount').first().textContent();
 			expect(amountFromText(ui_text), `row ${i} (${unit}) liabilities should match mint DB`).toBe(expected);
 		}
+	});
+
+	test('msat row liabilities carry the msat code after the amount, never ₿', async ({page}, testInfo) => {
+		// msat has no glyph, so it renders the same under both currency settings.
+		const config = getConfig(testInfo.project.name);
+		const units = mintUnitsFor(config);
+		test.skip(!units.includes('msat'), 'this stack does not provision an msat keyset');
+		const sheet = await openSheet(page);
+		await waitForRows(sheet);
+		const liabilities = sheet.locator('.balance-sheet-card').nth(units.indexOf('msat')).locator('.liabilities-cell');
+		await expect(liabilities.locator('.orc-amount-standard .orc-unit').first()).toHaveText(/^\s*msat\s*$/);
+		await expect(liabilities.locator('.orc-amount-preceding')).toHaveCount(0);
 	});
 
 	test('every row keyset chip matches the highest-index keyset for that unit', async ({page}, testInfo) => {

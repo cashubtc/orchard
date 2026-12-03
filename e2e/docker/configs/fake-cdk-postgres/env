@@ -5,7 +5,7 @@
 # All values are regtest-only — DO NOT reuse in any real deployment.
 #
 # This stack has no Lightning node AND no Bitcoin node. cdk-mintd runs with
-# fake_wallet serving both sat and usd units; Orchard boots without a
+# fake_wallet serving sat, msat and usd units; Orchard boots without a
 # LIGHTNING_TYPE and without a BITCOIN_TYPE. Its job is to exercise multi-
 # unit mint flows (keysets, balances, mgmt RPC) and to prove that Orchard
 # UI surfaces tolerate both optional services being absent.

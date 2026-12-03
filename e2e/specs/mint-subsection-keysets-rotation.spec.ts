@@ -173,7 +173,7 @@ test.describe('mint subsection keysets — real rotation', {tag: '@mint'}, () =>
 		await rotateUnitAndAssert(page, config, unit);
 	});
 
-	test('rotating a second unit (usd/eur) rotates that unit independently on multi-unit stacks', async ({page}, testInfo) => {
+	test('rotating a second unit rotates that unit independently on multi-unit stacks', async ({page}, testInfo) => {
 		const config = getConfig(testInfo.project.name.replace(/ \(reader\)$/, '').replace(/:\d+$/, ''));
 		const default_unit: MintUnit = mintUnitsFor(config).includes('sat') ? 'sat' : mintUnitsFor(config)[0];
 		const second_unit = mintUnitsFor(config).find((u) => u !== default_unit);

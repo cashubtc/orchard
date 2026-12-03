@@ -3,7 +3,7 @@
 # Topology:
 #   no bitcoind                            — Orchard BITCOIN_TYPE absent
 #   no LN nodes                            — cdk-mintd runs with fake_wallet
-#   cdk-mintd backend: fake_wallet         — serves sat + usd units
+#   cdk-mintd backend: fake_wallet         — serves sat + msat + usd units
 #   cdk-mintd database: postgres           — shared instance
 #   orchard mintdb target: postgres
 #   orchard LIGHTNING_TYPE: (absent)       — UI must tolerate no LN
@@ -102,7 +102,7 @@ services:
       timeout: 5s
       retries: 30
 
-  # Cashu client (cdk-cli); `--unit sat|usd` drives both units.
+  # Cashu client (cdk-cli); `--unit sat|msat|usd` drives each unit.
   wallet:
     build:
       context: ../..
@@ -140,10 +140,13 @@ services:
       - MINT_SERVICE=cdk-mintd
       - MINT_PORT=3341
       - ACTIVITY_MINTS_SAT=${ACTIVITY_MINTS_SAT:-5}
+      - ACTIVITY_MINTS_MSAT=${ACTIVITY_MINTS_MSAT:-3}
       - ACTIVITY_MINTS_USD=${ACTIVITY_MINTS_USD:-3}
       - ACTIVITY_SWAPS_SAT=${ACTIVITY_SWAPS_SAT:-3}
+      - ACTIVITY_SWAPS_MSAT=${ACTIVITY_SWAPS_MSAT:-2}
       - ACTIVITY_SWAPS_USD=${ACTIVITY_SWAPS_USD:-2}
       - ACTIVITY_MELTS_SAT=${ACTIVITY_MELTS_SAT:-3}
+      - ACTIVITY_MELTS_MSAT=${ACTIVITY_MELTS_MSAT:-2}
       - ACTIVITY_MELTS_USD=${ACTIVITY_MELTS_USD:-2}
       - ACTIVITY_BOLT12_MINTS=${ACTIVITY_BOLT12_MINTS:-3}
       - ACTIVITY_BOLT12_MELTS=${ACTIVITY_BOLT12_MELTS:-2}
