@@ -31,6 +31,8 @@
 						<div class="font-size-xl font-weight-semi-bold">
 							<span [innerHTML]="amount | localAmount: current().unit : 'mint'"></span>
 						</div>
+					} @else if (amountless()) {
+						<orc-graphic-address class="w-full font-size-m" [address]="current().request"></orc-graphic-address>
 					} @else {
 						<div class="font-size-xl font-weight-semi-bold">Any amount</div>
 					}
@@ -49,7 +51,37 @@
 					}
 				</div>
 				<div class="flex flex-column w-full">
-					@if (reusable()) {
+					@if (amountless()) {
+						<orc-ecash-general-fact label="Status">
+							<span class="orc-motion-roll">
+								@if (paying()) {
+									<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Receiving…</span>
+								} @else if (confirming(); as confirming) {
+									<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+										<span [innerHTML]="confirming.amount | localAmount: current().unit : 'mint'"></span>
+										· {{ confirming.confirmations }}
+									</span>
+								} @else if (current().received > 0) {
+									<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+										Received
+										<span
+											class="ecash-mint-quote-total"
+											[innerHTML]="current().received | localAmount: current().unit : 'mint'"
+										></span>
+									</span>
+								} @else {
+									<span class="orc-outline-color" animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+										Waiting for deposit
+									</span>
+								}
+							</span>
+						</orc-ecash-general-fact>
+						@if (minimum(); as minimum) {
+							<orc-ecash-general-fact label="Minimum">
+								<span [innerHTML]="minimum | localAmount: current().unit : 'mint'"></span>
+							</orc-ecash-general-fact>
+						}
+					} @else if (reusable()) {
 						<orc-ecash-general-fact label="Total received">
 							<span class="orc-motion-roll">
 								@if (paying()) {
@@ -76,7 +108,7 @@
 						<orc-ecash-general-fact label="Description">{{ description }}</orc-ecash-general-fact>
 					}
 				</div>
-				@if (reusable()) {
+				@if (replaceable()) {
 					<div class="flex flex-justify-center">
 						<button matButton type="button" [disabled]="renewing()" (click)="replace.emit()">
 							<mat-icon>add</mat-icon>

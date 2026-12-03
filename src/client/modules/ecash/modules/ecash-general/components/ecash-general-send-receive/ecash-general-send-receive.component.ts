@@ -29,7 +29,7 @@ type EcashMethodOption = {
 
 /** The methods each way, in the order the list shows them; the first is where the panel opens */
 const ECASH_PANEL_METHODS: Record<EcashDirection, EcashMethod[]> = {
-	receive: ['ecash', 'bolt11', 'bolt12'],
+	receive: ['ecash', 'bolt11', 'bolt12', 'onchain'],
 	send: ['ecash'],
 };
 

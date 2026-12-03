@@ -56,6 +56,10 @@ describe('EcashGeneralMintQuoteComponent', () => {
 		});
 	const text = (): string => fixture.nativeElement.textContent.replace(/\s+/g, ' ');
 	const submit = (): HTMLButtonElement => fixture.nativeElement.querySelector('.ecash-mint-quote-submit');
+	const fact = (label: string): string =>
+		Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('orc-ecash-general-fact'))
+			.find((element) => element.textContent?.includes(label))!
+			.textContent!.replace(/\s+/g, ' ');
 
 	beforeEach(async () => {
 		watched = new Subject<EcashMintQuote>();
@@ -180,10 +184,6 @@ describe('EcashGeneralMintQuoteComponent', () => {
 				latest: true,
 				...changes,
 			});
-		const fact = (label: string): string =>
-			Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('orc-ecash-general-fact'))
-				.find((element) => element.textContent?.includes(label))!
-				.textContent!.replace(/\s+/g, ' ');
 		const link = (): HTMLButtonElement =>
 			Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button')).find(
 				(button) => !button.classList.contains('ecash-mint-quote-submit') && button.textContent?.includes('New offer'),
@@ -242,6 +242,66 @@ describe('EcashGeneralMintQuoteComponent', () => {
 			expect(text()).toContain('Expired');
 			expect(submit().textContent).toContain('New offer');
 			expect(submit().textContent).not.toContain('for');
+		});
+	});
+
+	describe('amountless method', () => {
+		const onchain_cedar = new EcashMint({
+			id: 'cedar',
+			urls: [],
+			is_orchard: false,
+			created_at: 0,
+			info: {
+				name: 'Cedar Mint',
+				nuts: {
+					nut4: {disabled: false, methods: [{method: 'onchain', unit: 'sat', min_amount: 1000, options: {confirmations: 6}}]},
+					nut5: {disabled: false, methods: []},
+				},
+			},
+		});
+		const address = (changes: Partial<OrchardEcashMintQuote> = {}): EcashMintQuote =>
+			invoice({
+				id: 'address-1',
+				method: 'onchain',
+				request: 'bcrt1qxy2kgdygjrsqtzq',
+				amount: null,
+				description: null,
+				expiry: null,
+				latest: true,
+				...changes,
+			});
+
+		beforeEach(() => {
+			fixture.componentRef.setInput('mints', [onchain_cedar]);
+			fixture.componentRef.setInput('quote', address());
+			fixture.detectChanges();
+		});
+
+		it('shows the whole address under the QR with the mint’s minimum, waiting for a deposit, and offers no new one', () => {
+			expect(fixture.nativeElement.querySelector('orc-graphic-address')).not.toBeNull();
+			expect(text()).not.toContain('Any amount');
+			expect(text()).not.toContain('Total received');
+			expect(fact('Status')).toContain('Waiting for deposit');
+			expect(fact('Minimum')).toContain('1,000');
+			expect(text()).not.toContain('New address');
+			expect(submit().textContent).toContain('Copy address');
+		});
+
+		it('rolls its status in place as a deposit confirms, is minted and lands, staying on the address', () => {
+			watched.next(address({deposits: [{amount: 50000, confirmations: 1, txid: 'tx-1'}]}));
+			fixture.detectChanges();
+			expect(fact('Status')).toContain('50,000 · 1 of 6 confirmations');
+
+			watched.next(address({amount_paid: 50000}));
+			fixture.detectChanges();
+			expect(fact('Status')).toContain('Receiving…');
+
+			watched.next(address({amount_paid: 50000, received: 50000, payments: 1}));
+			fixture.detectChanges();
+			expect(fact('Status')).toContain('Received');
+			expect(fact('Status')).toContain('50,000');
+			expect(text()).not.toContain('Balance at this mint');
+			expect(submit().textContent).toContain('Copy address');
 		});
 	});
 });

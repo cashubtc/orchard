@@ -59,6 +59,7 @@ export type EcashMethodDisplay = CashuMethodDisplay & {
 	send: string;
 	request_title: string | null;
 	reusable: boolean;
+	amount: 'required' | 'optional' | 'none' | null;
 };
 
 /** What the send and receive panel reads from the wallet page, live, the unit the page shows, and the calls that tell the page ecash moved */

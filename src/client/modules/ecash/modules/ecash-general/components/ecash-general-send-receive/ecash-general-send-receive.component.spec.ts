@@ -171,24 +171,38 @@ describe('EcashGeneralSendReceiveComponent', () => {
 		});
 	});
 
-	describe('receiving by Lightning offer', () => {
+	describe('receiving by offer or address', () => {
 		const birch = new EcashMint({
 			id: 'birch',
 			urls: [],
 			is_orchard: false,
 			created_at: 0,
-			info: {name: 'Birch Mint', nuts: {nut4: {disabled: false, methods: [{method: 'bolt12', unit: 'sat'}]}, nut5: NUTS.nut5}},
+			info: {
+				name: 'Birch Mint',
+				nuts: {
+					nut4: {
+						disabled: false,
+						methods: [
+							{method: 'bolt12', unit: 'sat'},
+							{method: 'onchain', unit: 'sat'},
+						],
+					},
+					nut5: NUTS.nut5,
+				},
+			},
 		});
 
 		beforeEach(() => configure('receive', [], [kelp, birch]));
 
-		it('lists BOLT 12 once a wallet mint takes it, opening straight on that mint’s latest offer', () => {
-			expect(component.options().map((option) => option.method)).toEqual(['ecash', 'bolt12']);
-			component.onPick('bolt12');
-			fixture.detectChanges();
-			expect(component.receive_target()).toEqual({mint: birch, unit: 'sat'});
-			expect(fixture.nativeElement.querySelector('orc-ecash-general-mint-quote-latest')).not.toBeNull();
-			expect(fixture.nativeElement.querySelector('orc-ecash-general-mint-quote-new')).toBeNull();
+		it('lists BOLT 12 and ONCHAIN once a wallet mint takes them, each opening straight on that mint’s latest', () => {
+			expect(component.options().map((option) => option.method)).toEqual(['ecash', 'bolt12', 'onchain']);
+			for (const method of ['bolt12', 'onchain'] as const) {
+				component.onPick(method);
+				fixture.detectChanges();
+				expect(component.receive_target()).toEqual({mint: birch, unit: 'sat'});
+				expect(fixture.nativeElement.querySelector('orc-ecash-general-mint-quote-latest')).not.toBeNull();
+				expect(fixture.nativeElement.querySelector('orc-ecash-general-mint-quote-new')).toBeNull();
+			}
 		});
 	});
 

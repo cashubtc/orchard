@@ -63,6 +63,12 @@ export class EcashGeneralMintQuoteComponent {
 	/** Takes payment after payment, so it stays on show as its total grows */
 	public readonly reusable = computed(() => this.display().reusable);
 
+	/** Payers send what they like, as to an address, so there's no amount to show */
+	public readonly amountless = computed(() => this.display().amount === 'none');
+
+	/** Can be made again on other terms, from a New form */
+	public readonly replaceable = computed(() => this.display().amount === 'optional');
+
 	/** What payers pay to, in a sentence: invoice, offer or address */
 	public readonly noun = computed(() => this.display().title.toLowerCase());
 
@@ -97,12 +103,32 @@ export class EcashGeneralMintQuoteComponent {
 		return left === null ? null : getEcashCountdown(left);
 	});
 
-	public readonly mint_name = computed(() => this.mints().find((mint) => mint.id === this.current().mint_id)?.display_name ?? '');
+	public readonly mint_name = computed(() => this.mint()?.display_name ?? '');
+
+	/** The least the mint takes per payment by the method, where it sets one */
+	public readonly minimum = computed(() => this.mint_method()?.min_amount ?? null);
+
+	/** Deposits Orchard's Bitcoin node sees confirming before the mint credits them: their total and how far along they are */
+	public readonly confirming = computed(() => {
+		const deposits = this.current().deposits;
+		if (deposits.length === 0) return null;
+		const seen = Math.min(...deposits.map((deposit) => deposit.confirmations));
+		const required = this.mint_method()?.options?.confirmations ?? null;
+		return {
+			amount: deposits.reduce((total, deposit) => total + deposit.amount, 0),
+			confirmations: required === null ? `${seen} confirmations` : `${seen} of ${required} confirmations`,
+		};
+	});
 
 	/** What the wallet now holds at the quote's mint in its unit, live from the wallet page */
 	public readonly balance = computed(() => getEcashMintBalance(this.balances(), this.current().mint_id, this.current().unit));
 
 	public readonly landed = computed((): EcashReceived => ({amount: this.current().received, unit: this.current().unit, reclaim: null}));
+
+	private readonly mint = computed(() => this.mints().find((mint) => mint.id === this.current().mint_id) ?? null);
+
+	/** The mint's rules for the quote's method in its unit */
+	private readonly mint_method = computed(() => this.mint()?.getMintMethod(this.current().method, this.current().unit) ?? null);
 
 	/** The expiry to count down to, paused while a payment is minted and gone once a one-time quote's ecash lands; null when it never expires */
 	private readonly counting_to = computed(() => (this.paying() || this.received() ? null : this.current().expiry));

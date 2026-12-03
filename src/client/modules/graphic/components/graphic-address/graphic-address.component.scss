@@ -1,0 +1,13 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+:host {
+	@extend %block;
+	@extend %text-center;
+	@extend %text-break-all;
+	@extend %font-family-mono;
+}
+
+.graphic-address-alt {
+	@extend %orc-primary-color;
+}
