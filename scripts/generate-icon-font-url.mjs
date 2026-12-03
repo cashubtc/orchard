@@ -125,7 +125,7 @@ const ICONS = [
   'content_paste',
   'auto_awesome',
   'qr_code_scanner',
-  'share',
+  'ios_share',
   'undo',
   'no_photography',
   'videocam_off',
