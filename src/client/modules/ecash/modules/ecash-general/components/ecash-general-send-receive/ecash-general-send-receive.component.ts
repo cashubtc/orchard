@@ -29,7 +29,7 @@ type EcashMethodOption = {
 
 /** The methods each way, in the order the list shows them; the first is where the panel opens */
 const ECASH_PANEL_METHODS: Record<EcashDirection, EcashMethod[]> = {
-	receive: ['ecash', 'bolt11'],
+	receive: ['ecash', 'bolt11', 'bolt12'],
 	send: ['ecash'],
 };
 
@@ -76,6 +76,9 @@ export class EcashGeneralSendReceiveComponent {
 		const start = this.send_start;
 		return start ? getEcashMintBalance(this.data.balances(), start.mint.id, start.unit) : null;
 	});
+
+	/** The method takes payment after payment, so receiving opens on its latest quote rather than a form */
+	public readonly reusable = computed(() => ECASH_METHOD_DISPLAY[this.method()].reusable);
 
 	/** Where a receive by a payment method lands, picked as the method is chosen so a balance changing mid-receive doesn't move it */
 	public readonly receive_target = computed(() => {

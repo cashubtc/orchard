@@ -13,6 +13,7 @@ export const ECASH_METHOD_DISPLAY: Record<EcashMethod, EcashMethodDisplay> = {
 		receive: null,
 		send: 'Detect from what you paste',
 		request_title: null,
+		reusable: false,
 	},
 	ecash: {
 		label: 'ECASH',
@@ -22,6 +23,7 @@ export const ECASH_METHOD_DISPLAY: Record<EcashMethod, EcashMethodDisplay> = {
 		receive: 'Paste or scan a token',
 		send: 'Create a token',
 		request_title: 'Ecash token',
+		reusable: false,
 	},
 	bolt11: {
 		...CASHU_METHOD_DISPLAY['bolt11'],
@@ -29,6 +31,7 @@ export const ECASH_METHOD_DISPLAY: Record<EcashMethod, EcashMethodDisplay> = {
 		receive: 'One-time Lightning invoice',
 		send: 'Pay a Lightning invoice',
 		request_title: 'Lightning invoice',
+		reusable: false,
 	},
 	bolt12: {
 		...CASHU_METHOD_DISPLAY['bolt12'],
@@ -36,6 +39,7 @@ export const ECASH_METHOD_DISPLAY: Record<EcashMethod, EcashMethodDisplay> = {
 		receive: 'Reusable Lightning offer',
 		send: 'Pay a Lightning offer',
 		request_title: 'Lightning offer',
+		reusable: true,
 	},
 	onchain: {
 		...CASHU_METHOD_DISPLAY['onchain'],
@@ -43,5 +47,6 @@ export const ECASH_METHOD_DISPLAY: Record<EcashMethod, EcashMethodDisplay> = {
 		receive: 'Bitcoin address',
 		send: 'Send to a Bitcoin address',
 		request_title: 'Bitcoin address',
+		reusable: true,
 	},
 };

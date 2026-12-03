@@ -1,4 +1,4 @@
-<orc-form-panel-layout [title]="title()" [can_back]="!received() && !renewing()" (back)="back.emit()">
+<orc-form-panel-layout [title]="title()" [can_back]="!reusable() && !received() && !renewing()" (back)="back.emit()">
 	@if (can_share && !received() && !expired()) {
 		<button
 			panel-action
@@ -11,6 +11,7 @@
 			<mat-icon>ios_share</mat-icon>
 		</button>
 	}
+	<ng-content select="[quote-head]"></ng-content>
 	<div class="orc-panel-stack w-full">
 		@if (received()) {
 			<div class="orc-panel-step" animate.enter="orc-panel-screen-in" animate.leave="orc-panel-screen-out">
@@ -30,23 +31,59 @@
 						<div class="font-size-xl font-weight-semi-bold">
 							<span [innerHTML]="amount | localAmount: current().unit : 'mint'"></span>
 						</div>
+					} @else {
+						<div class="font-size-xl font-weight-semi-bold">Any amount</div>
 					}
-					<span class="ecash-mint-quote-status orc-motion-roll font-size-s orc-outline-color">
-						@if (expired()) {
-							<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Expired</span>
-						} @else if (paying()) {
-							<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Receiving…</span>
-						} @else if (countdown(); as countdown) {
-							<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Expires in {{ countdown }}</span>
-						}
-					</span>
+					@if (has_status()) {
+						<span class="ecash-mint-quote-status orc-motion-roll font-size-s orc-outline-color">
+							@if (expired()) {
+								<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Expired</span>
+							} @else if (paying() && !reusable()) {
+								<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Receiving…</span>
+							} @else if (countdown(); as countdown) {
+								<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out"
+									>Expires in {{ countdown }}</span
+								>
+							}
+						</span>
+					}
 				</div>
 				<div class="flex flex-column w-full">
-					<orc-ecash-general-fact label="Mint">{{ mint_name() }}</orc-ecash-general-fact>
+					@if (reusable()) {
+						<orc-ecash-general-fact label="Total received">
+							<span class="orc-motion-roll">
+								@if (paying()) {
+									<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Receiving…</span>
+								} @else if (current().received > 0) {
+									<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+										<span
+											class="ecash-mint-quote-total"
+											[innerHTML]="current().received | localAmount: current().unit : 'mint'"
+										></span>
+										· {{ current().payments }} {{ current().payments === 1 ? 'payment' : 'payments' }}
+									</span>
+								} @else {
+									<span class="orc-outline-color" animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+										Nothing yet
+									</span>
+								}
+							</span>
+						</orc-ecash-general-fact>
+					} @else {
+						<orc-ecash-general-fact label="Mint">{{ mint_name() }}</orc-ecash-general-fact>
+					}
 					@if (current().description; as description) {
 						<orc-ecash-general-fact label="Description">{{ description }}</orc-ecash-general-fact>
 					}
 				</div>
+				@if (reusable()) {
+					<div class="flex flex-justify-center">
+						<button matButton type="button" [disabled]="renewing()" (click)="replace.emit()">
+							<mat-icon>add</mat-icon>
+							New {{ noun() }}
+						</button>
+					</div>
+				}
 			</div>
 		}
 	</div>
@@ -73,8 +110,10 @@
 								<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Creating {{ noun() }}…</span>
 							} @else {
 								<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
-									New {{ noun() }} for
-									<span [innerHTML]="current().amount | localAmount: current().unit : 'mint'"></span>
+									New {{ noun() }}
+									@if (current().amount; as amount) {
+										for <span [innerHTML]="amount | localAmount: current().unit : 'mint'"></span>
+									}
 								</span>
 							}
 						</span>

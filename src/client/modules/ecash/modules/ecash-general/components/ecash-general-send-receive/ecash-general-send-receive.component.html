@@ -10,26 +10,39 @@
 }
 
 @if (receive_target(); as target) {
-	<orc-ecash-general-mint-quote-new
-		animate.enter="orc-panel-screen-in"
-		[inert]="methods_picker.covering() || quote() !== null"
-		[method]="method()"
-		[target]="target"
-		[mints]="data.mints()"
-		[balances]="data.balances()"
-		(methods)="onMethods()"
-		(quoted)="onQuoted($event)"
-	></orc-ecash-general-mint-quote-new>
-	@if (quote(); as quote) {
-		<orc-ecash-general-mint-quote
+	@if (reusable()) {
+		<orc-ecash-general-mint-quote-latest
 			animate.enter="orc-panel-screen-in"
-			animate.leave="orc-panel-screen-out"
-			[quote]="quote"
+			[inert]="methods_picker.covering()"
+			[method]="method()"
+			[target]="target"
 			[mints]="data.mints()"
 			[balances]="data.balances()"
-			(back)="onQuoteBack()"
-			(renewed)="data.quoted($event)"
-		></orc-ecash-general-mint-quote>
+			(methods)="onMethods()"
+			(quoted)="data.quoted($event)"
+		></orc-ecash-general-mint-quote-latest>
+	} @else {
+		<orc-ecash-general-mint-quote-new
+			animate.enter="orc-panel-screen-in"
+			[inert]="methods_picker.covering() || quote() !== null"
+			[method]="method()"
+			[target]="target"
+			[mints]="data.mints()"
+			[balances]="data.balances()"
+			(methods)="onMethods()"
+			(quoted)="onQuoted($event)"
+		></orc-ecash-general-mint-quote-new>
+		@if (quote(); as quote) {
+			<orc-ecash-general-mint-quote
+				animate.enter="orc-panel-screen-in"
+				animate.leave="orc-panel-screen-out"
+				[quote]="quote"
+				[mints]="data.mints()"
+				[balances]="data.balances()"
+				(back)="onQuoteBack()"
+				(renewed)="data.quoted($event)"
+			></orc-ecash-general-mint-quote>
+		}
 	}
 }
 

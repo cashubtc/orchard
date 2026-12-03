@@ -4,7 +4,7 @@ import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {Router} from '@angular/router';
 import {BreakpointObserver, Breakpoints} from '@angular/cdk/layout';
 /* Vendor Dependencies */
-import {Observable, Subscription, filter, take} from 'rxjs';
+import {Observable, Subscription, distinctUntilKeyChanged, filter, skip, startWith, take} from 'rxjs';
 /* Application Dependencies */
 import {SettingAppService} from '@client/modules/settings/services/setting-app/setting-app.service';
 import {BitcoinService} from '@client/modules/bitcoin/services/bitcoin/bitcoin.service';
@@ -225,12 +225,12 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 		}
 	}
 
-	/** Watches something left running once per id, acting when it's done; a lost watch is retried on the next reload */
+	/** Watches something left running once per id, acting on each emission until it ends; a lost watch is retried on the next reload */
 	private follow<T>(id: string, done: () => Observable<T>, then: (item: T) => void): void {
 		if (this.following.has(id)) return;
 		this.following.add(id);
 		done()
-			.pipe(take(1), takeUntilDestroyed(this.destroyRef))
+			.pipe(takeUntilDestroyed(this.destroyRef))
 			.subscribe({
 				next: then,
 				error: () => this.following.delete(id),
@@ -334,7 +334,7 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 			unit: this.page_unit(),
 			sent,
 			changed: (operation) => this.onEcashMoved(operation),
-			quoted: (quote) => this.followMintQuote(quote.id),
+			quoted: (quote) => this.followMintQuote(quote),
 			failed: () => this.reloadEcash(),
 			receive: () => this.onReceive(),
 			issue: this.can_issue() && this.issue_blocked() === null ? () => this.onIssue() : null,
@@ -351,26 +351,33 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 			});
 	}
 
-	/** Watches each quote the panel makes, open or closed, reloading once its ecash lands; the watch ends once it takes no more payments */
-	private followMintQuote(quote_id: string): void {
+	/** Watches each quote the panel shows, open or closed, reloading each time more of its ecash lands; the watch ends once it takes no more payments */
+	private followMintQuote(quote: EcashMintQuote): void {
 		this.follow(
-			quote_id,
-			() => this.ecashService.watchMintQuote(quote_id).pipe(filter((quote) => quote.received > 0)),
-			(quote) => this.onQuotePaid(quote),
+			quote.id,
+			() => this.ecashService.watchMintQuote(quote.id).pipe(startWith(quote), distinctUntilKeyChanged('received'), skip(1)),
+			(landed) => this.onQuotePaid(landed),
 		);
 	}
 
-	/** Shows the paid quote's unit and reloads the balances and activity its ecash changed */
+	/** Shows the paid quote's unit and reloads the balances and activity its ecash changed, and the Orchard mint's reserves when it was minted there */
 	private onQuotePaid(quote: EcashMintQuote): void {
 		this.selected_unit.set(quote.unit.toLowerCase());
 		this.reloadEcash();
+		if (quote.mint_id !== this.orchard_mint()?.id) return;
+		this.mintService.clearSolvencyCache();
+		this.loadMintReserves();
 	}
 
 	/** Watches a send a closed panel was still reclaiming, which stays pending while the mint is first asked, reloading once it settles */
 	private followReclaim(operation_id: string): void {
 		this.follow(
 			operation_id,
-			() => this.ecashService.watchOperation(operation_id).pipe(filter((operation) => isEcashOperationSettled(operation.state))),
+			() =>
+				this.ecashService.watchOperation(operation_id).pipe(
+					filter((operation) => isEcashOperationSettled(operation.state)),
+					take(1),
+				),
 			(operation) => this.onEcashMoved(operation),
 		);
 	}

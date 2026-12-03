@@ -129,7 +129,7 @@ describe('EcashGeneralMintQuoteComponent', () => {
 		fixture.detectChanges();
 		expect(text()).toContain('Expired');
 		expect(fixture.nativeElement.querySelector('.ecash-mint-quote-qr-expired')).not.toBeNull();
-		expect(submit().textContent).toContain('New invoice for');
+		expect(submit().textContent?.replace(/\s+/g, ' ')).toContain('New invoice for');
 		expect(submit().querySelector('mat-icon')?.textContent).toBe('refresh');
 
 		ecash_service.newMintQuote.and.returnValue(of(invoice({id: 'quote-2'})));
@@ -166,5 +166,82 @@ describe('EcashGeneralMintQuoteComponent', () => {
 		component.back.subscribe(back);
 		fixture.nativeElement.querySelector('button[aria-label="Back"]').click();
 		expect(back).toHaveBeenCalled();
+	});
+
+	describe('reusable method', () => {
+		const offer = (changes: Partial<OrchardEcashMintQuote> = {}): EcashMintQuote =>
+			invoice({
+				id: 'offer-1',
+				method: 'bolt12',
+				request: 'lno1fake',
+				amount: null,
+				description: 'Tips',
+				expiry: null,
+				latest: true,
+				...changes,
+			});
+		const fact = (label: string): string =>
+			Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('orc-ecash-general-fact'))
+				.find((element) => element.textContent?.includes(label))!
+				.textContent!.replace(/\s+/g, ' ');
+		const link = (): HTMLButtonElement =>
+			Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button')).find(
+				(button) => !button.classList.contains('ecash-mint-quote-submit') && button.textContent?.includes('New offer'),
+			)!;
+
+		beforeEach(() => {
+			fixture.componentRef.setInput('quote', offer());
+			fixture.detectChanges();
+		});
+
+		it('is the screen receiving opens on, for any amount, with its total in place of the mint', () => {
+			expect(fixture.nativeElement.querySelector('.orc-form-panel-title').textContent.trim()).toBe('Receive');
+			expect(fixture.nativeElement.querySelector('button[aria-label="Back"]')).toBeNull();
+			expect(text()).toContain('Any amount');
+			expect(text()).toContain('Nothing yet');
+			expect(fixture.nativeElement.querySelector('.ecash-mint-quote-status')).toBeNull();
+			expect(text()).toContain('Tips');
+			expect(text()).not.toContain('Cedar Mint');
+			expect(submit().textContent).toContain('Copy offer');
+		});
+
+		it('stays on the offer as payments land, rolling its total', () => {
+			watched.next(offer({amount_paid: 1000}));
+			fixture.detectChanges();
+			expect(fact('Total received')).toContain('Receiving…');
+
+			watched.next(offer({amount_paid: 1000, received: 1000, payments: 1}));
+			fixture.detectChanges();
+			expect(text()).toContain('1,000 · 1 payment');
+			expect(text()).not.toContain('Receiving…');
+			expect(text()).not.toContain('Balance at this mint');
+			expect(submit().textContent).toContain('Copy offer');
+
+			watched.next(offer({amount_paid: 3500, received: 3500, payments: 2}));
+			fixture.detectChanges();
+			expect(text()).toContain('3,500 · 2 payments');
+		});
+
+		it('asks for a new one on other terms', () => {
+			const replace = jasmine.createSpy('replace');
+			component.replace.subscribe(replace);
+			link().click();
+			expect(replace).toHaveBeenCalled();
+		});
+
+		it('counts down after payments, and once it expires offers a new one with no amount to name', () => {
+			fixture.componentRef.setInput(
+				'quote',
+				offer({expiry: DateTime.now().toUnixInteger() + 582, amount_paid: 1000, received: 1000}),
+			);
+			fixture.detectChanges();
+			expect(text()).toContain('Expires in 9m');
+
+			fixture.componentRef.setInput('quote', offer({expiry: DateTime.now().toUnixInteger() - 10, amount_paid: 1000, received: 1000}));
+			fixture.detectChanges();
+			expect(text()).toContain('Expired');
+			expect(submit().textContent).toContain('New offer');
+			expect(submit().textContent).not.toContain('for');
+		});
 	});
 });

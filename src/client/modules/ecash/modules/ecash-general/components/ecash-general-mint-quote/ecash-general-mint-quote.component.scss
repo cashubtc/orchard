@@ -14,6 +14,10 @@
 	opacity: 0.3;
 }
 
+.ecash-mint-quote-total {
+	@extend %orc-status-active-color;
+}
+
 // Held at a line so the countdown rolling to Expired doesn't move the facts
 .ecash-mint-quote-status {
 	@extend %h-1-5;

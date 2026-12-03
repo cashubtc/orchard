@@ -1,0 +1,61 @@
+<orc-form-panel-layout [title]="'New ' + noun()" [can_back]="!creating()" (back)="back.emit()">
+	<div class="flex flex-column flex-gap-0-25 w-full">
+		<span id="ecash-offer-new-amount" class="font-size-s orc-outline-color">Amount</span>
+		<div role="radiogroup" aria-labelledby="ecash-offer-new-amount" class="flex flex-column">
+			<orc-form-panel-picker-option [selected]="!fixed()" [disabled]="creating()" (pick)="onFixed(false)">
+				<span option-title>Any amount</span>
+				<span option-detail>Payers choose how much to send</span>
+			</orc-form-panel-picker-option>
+			<orc-form-panel-picker-option [selected]="fixed()" [disabled]="creating()" (pick)="onFixed(true)">
+				<span option-title>Fixed amount</span>
+				<span option-detail>Every payment is the same amount</span>
+			</orc-form-panel-picker-option>
+		</div>
+	</div>
+	@if (fixed()) {
+		<orc-ecash-general-amount
+			#amount_entry
+			[control]="form.controls.amount"
+			[unit]="unit()"
+			[limits]="limits()"
+			[disabled]="creating()"
+		></orc-ecash-general-amount>
+		@if (sheet && !memo_open()) {
+			<orc-form-keypad
+				class="w-full"
+				[decimal]="amount_entry.decimals() > 0"
+				[disabled]="creating()"
+				(key)="amount_entry.onKey($event)"
+			></orc-form-keypad>
+		}
+	}
+	@if (describes() && (!sheet || memo_open())) {
+		<orc-ecash-general-memo-field [control]="form.controls.description" label="Description (optional)"></orc-ecash-general-memo-field>
+	}
+	@if (failure(); as failure) {
+		<p class="m-0 font-size-xs orc-error-color text-center" role="alert">{{ failure }}</p>
+	}
+	<div panel-footer class="flex flex-gap-0-5 w-full">
+		@if (sheet && describes()) {
+			<orc-ecash-general-memo-toggle
+				[open]="memo_open()"
+				[written]="!!form.controls.description.value"
+				(toggle)="onToggleMemo()"
+			></orc-ecash-general-memo-toggle>
+		}
+		<button matButton="filled" type="button" class="ecash-offer-new-submit" [disabled]="!can_create()" (click)="onCreate()">
+			<span class="flex flex-items-center flex-gap-0-5">
+				@if (creating()) {
+					<mat-spinner diameter="18"></mat-spinner>
+				}
+				<span class="orc-motion-roll">
+					@if (creating()) {
+						<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Creating {{ noun() }}…</span>
+					} @else {
+						<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Create {{ noun() }}</span>
+					}
+				</span>
+			</span>
+		</button>
+	</div>
+</orc-form-panel-layout>

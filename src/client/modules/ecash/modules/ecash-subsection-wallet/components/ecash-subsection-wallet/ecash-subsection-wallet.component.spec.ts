@@ -109,6 +109,7 @@ describe('EcashSubsectionWalletComponent', () => {
 		oracle_enabled = false;
 		role = UserRole.Reader;
 		bitcoin_service.loadBitcoinOraclePrice.calls.reset();
+		ecash_service.watchMintQuote.calls.reset();
 		ecash_service.loadBalances.and.returnValue(of(balances));
 		ecash_service.loadMintStatuses.and.returnValue(of([]));
 		ecash_service.loadSeed.and.returnValue(of(new EcashSeed({created_at: 1, backed_up_at: null})));
@@ -344,6 +345,45 @@ describe('EcashSubsectionWalletComponent', () => {
 			expect(ecash_service.loadBalances).toHaveBeenCalled();
 			expect(ecash_service.getOperationsData).toHaveBeenCalledTimes(1);
 			expect(ecash_service.loadMints).not.toHaveBeenCalled();
+		});
+
+		it('follows an offer from what it had already received, reloading for each payment after', async () => {
+			await create();
+			const watched = new Subject<EcashMintQuote>();
+			ecash_service.watchMintQuote.and.returnValue(watched);
+			form_panel_service.open.and.returnValue({afterClosed: () => of(undefined)});
+			component.onReceive();
+			const [, {data}] = form_panel_service.open.calls.mostRecent().args;
+			const offer = new EcashMintQuote({...quote, id: 'offer-1', method: 'bolt12', amount: null, amount_paid: 1000, received: 1000});
+			data.quoted(offer);
+
+			ecash_service.getOperationsData.calls.reset();
+			watched.next(offer);
+			expect(ecash_service.getOperationsData).not.toHaveBeenCalled();
+			watched.next(new EcashMintQuote({...offer, amount_paid: 3000, received: 3000}));
+			expect(ecash_service.getOperationsData).toHaveBeenCalledTimes(1);
+			watched.next(new EcashMintQuote({...offer, amount_paid: 5000, received: 5000}));
+			expect(ecash_service.getOperationsData).toHaveBeenCalledTimes(2);
+		});
+
+		it("refreshes the Orchard mint's reserves when ecash is minted there, not for other mints", async () => {
+			await create();
+			const orchard = new Subject<EcashMintQuote>();
+			const other = new Subject<EcashMintQuote>();
+			ecash_service.watchMintQuote.and.callFake((id: string) => (id === 'quote-2' ? other : orchard));
+			form_panel_service.open.and.returnValue({afterClosed: () => of(undefined)});
+			component.onReceive();
+			const [, {data}] = form_panel_service.open.calls.mostRecent().args;
+			data.quoted(quote);
+			data.quoted(new EcashMintQuote({...quote, id: 'quote-2', mint_id: 'mint-2'}));
+
+			mint_service.clearSolvencyCache.calls.reset();
+			mint_service.loadMintReserves.calls.reset();
+			other.next(new EcashMintQuote({...quote, id: 'quote-2', mint_id: 'mint-2', amount_paid: 500, received: 500}));
+			expect(mint_service.loadMintReserves).not.toHaveBeenCalled();
+			orchard.next(new EcashMintQuote({...quote, amount_paid: 500, received: 500}));
+			expect(mint_service.clearSolvencyCache).toHaveBeenCalled();
+			expect(mint_service.loadMintReserves).toHaveBeenCalledTimes(1);
 		});
 	});
 

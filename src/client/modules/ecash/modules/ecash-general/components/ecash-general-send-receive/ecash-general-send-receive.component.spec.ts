@@ -77,7 +77,12 @@ describe('EcashGeneralSendReceiveComponent', () => {
 				{provide: FormPanelRef, useValue: {close: jasmine.createSpy('close'), setResult: jasmine.createSpy('setResult')}},
 				{
 					provide: EcashService,
-					useValue: {loadOperationToken: () => NEVER, watchOperation: () => NEVER, watchMintQuote: () => NEVER},
+					useValue: {
+						loadOperationToken: () => NEVER,
+						watchOperation: () => NEVER,
+						watchMintQuote: () => NEVER,
+						openMintQuote: () => NEVER,
+					},
 				},
 				{provide: FormPanelMotionService, useValue: motion},
 			],
@@ -163,6 +168,27 @@ describe('EcashGeneralSendReceiveComponent', () => {
 			fixture.detectChanges();
 			expect(screen('orc-ecash-general-mint-quote')).toBeNull();
 			expect(screen('orc-ecash-general-mint-quote-new')!.inert).toBeFalse();
+		});
+	});
+
+	describe('receiving by Lightning offer', () => {
+		const birch = new EcashMint({
+			id: 'birch',
+			urls: [],
+			is_orchard: false,
+			created_at: 0,
+			info: {name: 'Birch Mint', nuts: {nut4: {disabled: false, methods: [{method: 'bolt12', unit: 'sat'}]}, nut5: NUTS.nut5}},
+		});
+
+		beforeEach(() => configure('receive', [], [kelp, birch]));
+
+		it('lists BOLT 12 once a wallet mint takes it, opening straight on that mint’s latest offer', () => {
+			expect(component.options().map((option) => option.method)).toEqual(['ecash', 'bolt12']);
+			component.onPick('bolt12');
+			fixture.detectChanges();
+			expect(component.receive_target()).toEqual({mint: birch, unit: 'sat'});
+			expect(fixture.nativeElement.querySelector('orc-ecash-general-mint-quote-latest')).not.toBeNull();
+			expect(fixture.nativeElement.querySelector('orc-ecash-general-mint-quote-new')).toBeNull();
 		});
 	});
 

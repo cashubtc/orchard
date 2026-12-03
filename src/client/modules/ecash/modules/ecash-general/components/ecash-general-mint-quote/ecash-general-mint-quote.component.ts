@@ -46,6 +46,8 @@ export class EcashGeneralMintQuoteComponent {
 	public readonly back = output<void>();
 	/** A new quote replaced the expired one */
 	public readonly renewed = output<EcashMintQuote>();
+	/** Asks for a new one on other terms */
+	public readonly replace = output<void>();
 
 	public readonly copied = signal<boolean>(false);
 	public readonly renewing = signal<boolean>(false);
@@ -58,17 +60,22 @@ export class EcashGeneralMintQuoteComponent {
 	/** How the quote's method shows; the server only hands out quotes by methods the wallet knows */
 	public readonly display = computed(() => ECASH_METHOD_DISPLAY[this.current().method as EcashMethod]);
 
+	/** Takes payment after payment, so it stays on show as its total grows */
+	public readonly reusable = computed(() => this.display().reusable);
+
 	/** What payers pay to, in a sentence: invoice, offer or address */
 	public readonly noun = computed(() => this.display().title.toLowerCase());
 
-	/** Its ecash landed in the wallet */
-	public readonly received = computed(() => this.current().received > 0);
+	/** A one-time quote's ecash landed in the wallet */
+	public readonly received = computed(() => !this.reusable() && this.current().received > 0);
 
 	/** Paid, with the ecash still being minted */
-	public readonly paying = computed(() => this.current().amount_paid > 0 && !this.received());
+	public readonly paying = computed(() => this.current().amount_paid > this.current().received);
 
-	/** What payers pay to, until the ecash lands */
-	public readonly title = computed(() => (this.received() ? 'Receive' : (this.display().request_title ?? this.display().title)));
+	/** What payers pay to, until a one-time quote's ecash lands; a reusable one is the screen receiving opens on */
+	public readonly title = computed(() =>
+		this.reusable() || this.received() ? 'Receive' : (this.display().request_title ?? this.display().title),
+	);
 
 	/** Seconds until payers should stop paying it; null when it never expires */
 	public readonly seconds_left = computed(() => {
@@ -76,11 +83,14 @@ export class EcashGeneralMintQuoteComponent {
 		return expiry === null ? null : expiry - this.now();
 	});
 
-	/** Nobody paid it in time */
+	/** Past its expiry with nothing still being minted, so payers can't pay it */
 	public readonly expired = computed(() => {
 		const left = this.seconds_left();
-		return this.current().amount_paid === 0 && left !== null && left <= 0;
+		return left !== null && left <= 0 && !this.paying() && !this.received();
 	});
+
+	/** A status row under the QR, which an offer that never expires doesn't need */
+	public readonly has_status = computed(() => !this.reusable() || this.current().expiry !== null);
 
 	public readonly countdown = computed(() => {
 		const left = this.seconds_left();
@@ -94,8 +104,8 @@ export class EcashGeneralMintQuoteComponent {
 
 	public readonly landed = computed((): EcashReceived => ({amount: this.current().received, unit: this.current().unit, reclaim: null}));
 
-	/** The expiry to count down to while nothing is paid; null once paid or when it never expires */
-	private readonly counting_to = computed(() => (this.current().amount_paid === 0 ? this.current().expiry : null));
+	/** The expiry to count down to, paused while a payment is minted and gone once a one-time quote's ecash lands; null when it never expires */
+	private readonly counting_to = computed(() => (this.paying() || this.received() ? null : this.current().expiry));
 
 	/** Unix seconds now, ticking only while counting down, through the tick that reaches the expiry */
 	private readonly now = toSignal(
@@ -129,10 +139,10 @@ export class EcashGeneralMintQuoteComponent {
 		Quote
 	******************************************************** */
 
-	/** Takes each change to the quote; once its ecash lands, shows Received */
+	/** Takes each change to the quote, moving in place as more of its ecash lands; a one-time quote then shows Received */
 	private onQuote(quote: EcashMintQuote): void {
 		if (quote.id !== this.current().id || this.received()) return;
-		if (quote.received === 0) return this.current.set(quote);
+		if (quote.received === this.current().received) return this.current.set(quote);
 		this.motion.go('inplace', () => this.current.set(quote));
 	}
 
