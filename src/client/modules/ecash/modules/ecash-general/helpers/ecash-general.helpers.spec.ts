@@ -20,6 +20,7 @@ import {
 	getBalanceCellsWidth,
 	getEcashMintBalance,
 	getEcashMintUnitChips,
+	getEcashPageUnit,
 	getEcashTimeAgo,
 	getMintOnlineText,
 	getMintRestoreUrls,
@@ -129,6 +130,28 @@ describe('buildUnitChips', () => {
 
 	it('adds units only held, not offered', () => {
 		expect(buildUnitChips([], [new EcashBalance({mint_id: 'a', unit: 'usd', balance: 25})])).toEqual([{unit: 'usd', amount: 25}]);
+	});
+});
+
+describe('getEcashPageUnit', () => {
+	const balances = [
+		new EcashBalance({mint_id: 'a', unit: 'USD', balance: 25}),
+		new EcashBalance({mint_id: 'b', unit: 'sat', balance: 0}),
+		new EcashBalance({mint_id: 'c', unit: 'eur', balance: 10}),
+	];
+
+	it('keeps the picked unit while the wallet holds it', () => {
+		expect(getEcashPageUnit(balances, 'usd')).toBe('usd');
+	});
+
+	it('falls back to the first unit held, bitcoin first, when none is picked or the picked one is spent', () => {
+		expect(getEcashPageUnit(balances, null)).toBe('eur');
+		expect(getEcashPageUnit(balances, 'sat')).toBe('eur');
+		expect(getEcashPageUnit([...balances, new EcashBalance({mint_id: 'b', unit: 'sat', balance: 1})], null)).toBe('sat');
+	});
+
+	it('shows sat while the wallet holds nothing', () => {
+		expect(getEcashPageUnit([], 'usd')).toBe('sat');
 	});
 });
 

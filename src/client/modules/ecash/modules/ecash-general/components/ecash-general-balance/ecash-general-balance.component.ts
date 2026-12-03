@@ -33,11 +33,11 @@ export class EcashGeneralBalanceComponent {
 
 	public readonly mobile = computed(() => this.device_type() === 'mobile');
 
-	/** Every unit the wallet's mints offer, with its balance summed across mints; sat alone without mints */
+	/** Every unit the wallet holds, with its balance summed across mints; sat alone while it holds nothing */
 	public readonly chips = computed<Required<CashuUnitChip>[]>(() => {
 		const chips = buildUnitChips(
-			this.mints().flatMap((mint) => mint.units),
-			this.balances(),
+			[],
+			this.balances().filter((balance) => balance.balance > 0),
 		);
 		return chips.length > 0 ? chips : [{unit: 'sat', amount: 0}];
 	});

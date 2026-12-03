@@ -193,6 +193,20 @@ export function buildUnitChips(units: string[], balances: EcashBalance[]): Requi
 }
 
 /**
+ * The unit the wallet page shows: the picked one while the wallet holds it, else the first one held, bitcoin first, else sat
+ * @param {EcashBalance[]} balances - Wallet balances per mint and unit
+ * @param {string | null} selected - The unit last picked on the page
+ * @returns {string} The unit
+ */
+export function getEcashPageUnit(balances: EcashBalance[], selected: string | null): string {
+	const held = buildUnitChips(
+		[],
+		balances.filter((balance) => balance.balance > 0),
+	).map((chip) => chip.unit);
+	return held.find((unit) => unit === selected) ?? held[0] ?? 'sat';
+}
+
+/**
  * Lays a formatted balance out in fixed-width cells, so its digits don't shift while it counts
  * @param {string} text - The balance in the locale's format
  * @returns {EcashBalanceCell[]} Each character with its cell width in ems

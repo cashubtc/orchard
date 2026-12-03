@@ -199,7 +199,7 @@ describe('EcashSubsectionWalletComponent', () => {
 		expect(data.reserves()).toBe(reserves);
 		expect(data.status().state).toBe('disabled');
 		expect(data.balances()).toEqual(balances);
-		expect(data.unit).toBeNull();
+		expect(data.unit).toBe('sat');
 		expect(component.selected_unit()).toBe('sat');
 		expect(mint_service.clearSolvencyCache).toHaveBeenCalled();
 		expect(ecash_service.clearBalancesCache).toHaveBeenCalled();
@@ -208,7 +208,7 @@ describe('EcashSubsectionWalletComponent', () => {
 		expect(ecash_service.getOperationsData).toHaveBeenCalled();
 	});
 
-	it('opens the receive panel on the live mints and balances, reloading what a receive changed as it lands', async () => {
+	it('opens the receive panel on the live mints and balances, in the unit the card shows, reloading what a receive changed as it lands', async () => {
 		await create();
 		form_panel_service.open.and.returnValue({afterClosed: () => of(false)});
 		component.onReceive();
@@ -217,6 +217,7 @@ describe('EcashSubsectionWalletComponent', () => {
 		expect(data.direction).toBe('receive');
 		expect(data.mints()).toEqual(mints);
 		expect(data.balances()).toEqual(balances);
+		expect(data.unit).toBe('sat');
 
 		ecash_service.loadMints.calls.reset();
 		ecash_service.loadBalances.calls.reset();
@@ -234,6 +235,8 @@ describe('EcashSubsectionWalletComponent', () => {
 
 	it('opens the send panel on the unit the page shows, live on the same mints and balances, reloading balances and activity once a send fails', async () => {
 		await create();
+		const held = [...balances, new EcashBalance({mint_id: 'mint-1', unit: 'usd', balance: 500})];
+		component.balances.set(held);
 		component.onSelectUnit('usd');
 		form_panel_service.open.and.returnValue({afterClosed: () => of(false)});
 		component.onSend();
@@ -241,7 +244,7 @@ describe('EcashSubsectionWalletComponent', () => {
 		expect(panel).toBe(EcashGeneralSendReceiveComponent);
 		expect(data.direction).toBe('send');
 		expect(data.unit).toBe('usd');
-		expect(data.balances()).toEqual(balances);
+		expect(data.balances()).toEqual(held);
 
 		ecash_service.clearBalancesCache.calls.reset();
 		ecash_service.loadBalances.calls.reset();
@@ -439,9 +442,20 @@ describe('EcashSubsectionWalletComponent', () => {
 		await create();
 		form_panel_service.open.and.returnValue({afterClosed: () => of(undefined)});
 
+		component.balances.set([...balances, new EcashBalance({mint_id: 'mint-1', unit: 'usd', balance: 500})]);
 		component.onSelectUnit('usd');
 		component.onIssue();
 		expect(form_panel_service.open.calls.mostRecent().args[1].data.unit).toBe('usd');
+	});
+
+	it('shows the first unit held until another is picked, and falls back once the picked one is spent', async () => {
+		await create();
+		component.balances.set([new EcashBalance({mint_id: 'mint-1', unit: 'usd', balance: 500}), ...balances]);
+		expect(component.page_unit()).toBe('sat');
+		component.onSelectUnit('usd');
+		expect(component.page_unit()).toBe('usd');
+		component.balances.set(balances);
+		expect(component.page_unit()).toBe('sat');
 	});
 
 	it('skips the oracle price while the oracle is disabled', async () => {

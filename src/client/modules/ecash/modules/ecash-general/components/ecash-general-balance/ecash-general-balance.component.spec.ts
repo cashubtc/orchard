@@ -51,24 +51,43 @@ describe('EcashGeneralBalanceComponent', () => {
 		expect(fixture.nativeElement.querySelector('orc-cashu-unit-chips')).toBeNull();
 	});
 
-	it("offers every unit the wallet's mints offer, zero balances included, summed across mints and bitcoin first", () => {
+	it('offers sat alone, with no chips, while the mints hold nothing', () => {
+		fixture.componentRef.setInput('mints', [mint('mint-1', 'Cedar', ['usd', 'msat', 'sat'])]);
+		fixture.componentRef.setInput('balances', [balance('mint-1', 'usd', 0)]);
+		fixture.detectChanges();
+		expect(component.chips()).toEqual([{unit: 'sat', amount: 0}]);
+		expect(fixture.nativeElement.querySelector('orc-cashu-unit-chips')).toBeNull();
+	});
+
+	it('offers only the units the wallet holds, summed across mints and bitcoin first', () => {
 		fixture.componentRef.setInput('mints', [mint('mint-1', 'Cedar', ['usd', 'sat']), mint('mint-2', 'Elm', ['sat', 'eur'])]);
-		fixture.componentRef.setInput('balances', [balance('mint-1', 'sat', 1000), balance('mint-2', 'sat', 500)]);
+		fixture.componentRef.setInput('balances', [
+			balance('mint-1', 'usd', 299),
+			balance('mint-1', 'sat', 1000),
+			balance('mint-2', 'sat', 500),
+			balance('mint-2', 'eur', 0),
+		]);
 		expect(component.chips()).toEqual([
 			{unit: 'sat', amount: 1500},
-			{unit: 'eur', amount: 0},
-			{unit: 'usd', amount: 0},
+			{unit: 'usd', amount: 299},
 		]);
 		fixture.detectChanges();
 		expect(fixture.nativeElement.textContent).toContain('Across 2 mints');
 		expect(fixture.nativeElement.querySelector('orc-cashu-unit-chips')).not.toBeNull();
 	});
 
+	it('shows no chips while the wallet holds a single unit', () => {
+		fixture.componentRef.setInput('mints', [mint('mint-1', 'Cedar', ['sat', 'usd'])]);
+		fixture.componentRef.setInput('balances', [balance('mint-1', 'sat', 1000)]);
+		fixture.detectChanges();
+		expect(fixture.nativeElement.querySelector('orc-cashu-unit-chips')).toBeNull();
+	});
+
 	it('asks for the picked chip, and shows the selected one naming the one mint that holds it', () => {
 		const picked = jasmine.createSpy('select');
 		component.select.subscribe(picked);
 		fixture.componentRef.setInput('mints', [mint('mint-1', 'Cedar', ['sat', 'usd'])]);
-		fixture.componentRef.setInput('balances', [balance('mint-1', 'usd', 450)]);
+		fixture.componentRef.setInput('balances', [balance('mint-1', 'sat', 1000), balance('mint-1', 'usd', 450)]);
 		fixture.detectChanges();
 		fixture.nativeElement.querySelectorAll('.cashu-unit-chip')[1].click();
 		expect(picked).toHaveBeenCalledWith('usd');
@@ -79,10 +98,11 @@ describe('EcashGeneralBalanceComponent', () => {
 		expect(fixture.nativeElement.textContent).toContain('Cedar');
 	});
 
-	it('falls back to the first chip once the selected unit is no longer offered', () => {
-		fixture.componentRef.setInput('mints', [mint('mint-1', 'Cedar', ['sat'])]);
+	it('falls back to the first chip once the selected unit is no longer held', () => {
+		fixture.componentRef.setInput('mints', [mint('mint-1', 'Cedar', ['sat', 'usd'])]);
+		fixture.componentRef.setInput('balances', [balance('mint-1', 'sat', 1000), balance('mint-1', 'usd', 0)]);
 		fixture.componentRef.setInput('selected', 'usd');
-		expect(component.selection().unit).toBe('sat');
+		expect(component.selection()).toEqual(jasmine.objectContaining({unit: 'sat', amount: 1000}));
 	});
 
 	it('leaves the mint unnamed until the wallet mints load', () => {

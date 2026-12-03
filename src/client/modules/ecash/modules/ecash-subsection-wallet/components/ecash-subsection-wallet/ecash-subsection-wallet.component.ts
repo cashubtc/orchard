@@ -23,7 +23,11 @@ import {EcashMintStatus} from '@client/modules/ecash/classes/ecash-mint-status.c
 import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
 import {EcashSeed} from '@client/modules/ecash/classes/ecash-seed.class';
 import {EcashGeneralIssueComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-issue/ecash-general-issue.component';
-import {getMintStatusPill, isEcashOperationSettled} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
+import {
+	getEcashPageUnit,
+	getMintStatusPill,
+	isEcashOperationSettled,
+} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
 import {EcashGeneralMintAddComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-mint-add/ecash-general-mint-add.component';
 import {EcashGeneralMintViewComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-mint-view/ecash-general-mint-view.component';
 import {EcashGeneralBackupComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-backup/ecash-general-backup.component';
@@ -85,6 +89,9 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 
 	public readonly issue_blocked = computed(() => this.orchard_mint()?.issue_blocked ?? null);
 	public readonly can_send = computed(() => !this.loading_mints() && !this.loading_balances());
+
+	/** The unit the balance card shows, which the panels open in */
+	public readonly page_unit = computed(() => getEcashPageUnit(this.balances(), this.selected_unit()));
 
 	/** The wallet holds ecash and its recovery words were never written down */
 	public readonly backup_due = computed(
@@ -274,7 +281,7 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 			reserves: this.mint_reserves,
 			status: this.mintStatusPill(mint.id),
 			balances: this.mintBalances(mint.id),
-			unit: this.selected_unit(),
+			unit: this.page_unit(),
 		};
 		this.formPanelService
 			.open<EcashIssuePanelData, EcashOperation>(EcashGeneralIssueComponent, {data})
@@ -314,7 +321,7 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 			direction,
 			mints: this.mints,
 			balances: this.balances,
-			unit: this.selected_unit(),
+			unit: this.page_unit(),
 			sent,
 			changed: (operation) => this.onEcashMoved(operation),
 			failed: () => this.reloadEcash(),
