@@ -5,18 +5,23 @@ import {TestBed} from '@angular/core/testing';
 import {FormPanelMotionService} from './form-panel-motion.service';
 
 describe('FormPanelMotionService', () => {
+	let sheet: HTMLElement;
 	let host: HTMLElement;
 	let service: FormPanelMotionService;
 
 	beforeEach(() => {
+		sheet = document.createElement('div');
+		sheet.style.cssText = 'height: 100px; overflow-y: auto;';
 		host = document.createElement('div');
+		host.style.height = '400px';
 		host.appendChild(document.createElement('span'));
-		document.body.appendChild(host);
+		sheet.appendChild(host);
+		document.body.appendChild(sheet);
 		TestBed.configureTestingModule({providers: [FormPanelMotionService, {provide: ElementRef, useValue: new ElementRef(host)}]});
 		service = TestBed.inject(FormPanelMotionService);
 	});
 
-	afterEach(() => host.remove());
+	afterEach(() => sheet.remove());
 
 	it('sets the direction before the change runs', () => {
 		const seen: unknown[] = [];
@@ -32,5 +37,18 @@ describe('FormPanelMotionService', () => {
 		expect(transition.playState).toBe('finished');
 		expect(spinner.playState).toBe('running');
 		spinner.cancel();
+	});
+
+	it('starts a screen reached forward or back at its top, where a panel scrolling as one was scrolled down', () => {
+		sheet.scrollTop = 71;
+		service.go('inplace', () => undefined);
+		expect(sheet.scrollTop).toBe(71);
+
+		service.go('forward', () => undefined);
+		expect(sheet.scrollTop).toBe(0);
+
+		sheet.scrollTop = 71;
+		service.go('back', () => undefined);
+		expect(sheet.scrollTop).toBe(0);
 	});
 });
