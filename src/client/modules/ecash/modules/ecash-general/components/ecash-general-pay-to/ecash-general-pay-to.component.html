@@ -9,7 +9,7 @@
 			<orc-ecash-general-unit-picker
 				[chips]="chips()"
 				[selected]="unit()"
-				[disabled]="quoting()"
+				[disabled]="busy()"
 				title="Pay in"
 				[caption]="'Units ' + mint().display_name + ' pays out in'"
 				(select)="onUnit($event)"
@@ -23,13 +23,27 @@
 			[unit]="unit()"
 			[selectable]="true"
 			(open)="onOpenMints()"
-		></orc-ecash-general-mint-chip>
+		>
+			@if (!sheet && amountless()) {
+				<orc-ecash-general-max-button
+					mint-chip-action
+					[busy]="maxing()"
+					[disabled]="quoting()"
+					(max)="onMax()"
+				></orc-ecash-general-max-button>
+			}
+		</orc-ecash-general-mint-chip>
 	</div>
-	<div class="flex flex-column flex-items-center flex-gap-1-5 w-full" [class.p-t-1]="!sheet">
+	<div
+		class="flex flex-column flex-items-center w-full"
+		[class.flex-gap-1-5]="!sheet"
+		[class.p-t-1]="!sheet"
+		[class.ecash-pay-to-sheet-body]="sheet"
+	>
 		@if (!sheet && chips().length > 1) {
 			<orc-cashu-unit-chips
 				[chips]="chips()"
-				[disabled]="quoting()"
+				[disabled]="busy()"
 				[selected]="unit()"
 				[show_unit]="true"
 				(select)="onUnit($event)"
@@ -40,18 +54,40 @@
 			[placeholder]="placeholder()"
 			[control]="form.controls.request"
 			[error]="pick()?.reason ?? failure()"
+			[compact]="sheet && amountless()"
 		>
 			<span payment-input-hint>
 				@if (token()) {
 					That's an ecash token.
 				} @else if (summary(); as summary) {
-					<span [innerHTML]="summary.amount | localAmount: summary.unit : 'mint'"></span>
-					@if (summary.description) {
-						· {{ summary.description }}
+					@if (summary.price; as price) {
+						<span [innerHTML]="price.amount | localAmount: price.unit : 'mint'"></span>
 					}
+					@if (summary.price && summary.description) {
+						·
+					}
+					{{ summary.description }}
 				}
 			</span>
 		</orc-ecash-general-payment-input>
+		@if (amountless()) {
+			<orc-ecash-general-amount
+				#amount_entry
+				[control]="form.controls.amount"
+				[unit]="entry_unit()"
+				[limits]="limits()"
+				[disabled]="busy()"
+			></orc-ecash-general-amount>
+			@if (sheet) {
+				<orc-ecash-general-max-button [busy]="maxing()" [disabled]="quoting()" (max)="onMax()"></orc-ecash-general-max-button>
+				<orc-form-keypad
+					class="w-full"
+					[decimal]="amount_entry.decimals() > 0"
+					[disabled]="busy()"
+					(key)="amount_entry.onKey($event)"
+				></orc-form-keypad>
+			}
+		}
 	</div>
 	<div panel-footer class="flex w-full">
 		@if (token(); as token) {

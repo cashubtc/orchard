@@ -4,6 +4,7 @@ import {OrchardEcashMeltQuote, OrchardEcashMeltQuoteFee} from '@shared/generated
 export class EcashMeltQuote implements OrchardEcashMeltQuote {
 	quote_id: string;
 	amount: number;
+	amount_msat: number | null;
 	expiry: number | null;
 	balance: number;
 	fees: EcashMeltQuoteFee[];
@@ -11,6 +12,7 @@ export class EcashMeltQuote implements OrchardEcashMeltQuote {
 	constructor(oemq: OrchardEcashMeltQuote) {
 		this.quote_id = oemq.quote_id;
 		this.amount = oemq.amount;
+		this.amount_msat = oemq.amount_msat ?? null;
 		this.expiry = oemq.expiry ?? null;
 		this.balance = oemq.balance;
 		this.fees = oemq.fees.map((fee) => new EcashMeltQuoteFee(fee));

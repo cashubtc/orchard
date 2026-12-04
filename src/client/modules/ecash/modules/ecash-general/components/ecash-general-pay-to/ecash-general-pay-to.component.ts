@@ -5,11 +5,13 @@ import {FormControl, FormGroup} from '@angular/forms';
 /* Vendor Dependencies */
 import {MatBottomSheetRef} from '@angular/material/bottom-sheet';
 import {DateTime} from 'luxon';
+import {merge} from 'rxjs';
 /* Application Dependencies */
 import {FormPanelMotionService} from '@client/modules/form/services/form-panel-motion/form-panel-motion.service';
 import {getRequestErrorDescription} from '@client/modules/error/helpers/error.helpers';
+import {fromDisplayAmount, fromMsat, toDisplayAmount, toMsat} from '@client/modules/local/helpers/unit.helpers';
 import {parsePayment} from '@client/modules/payment/helpers/payment.helpers';
-import type {PaymentDecoded, PaymentOption} from '@client/modules/payment/types/payment.types';
+import type {PaymentDecoded} from '@client/modules/payment/types/payment.types';
 import {CashuUnitChip} from '@client/modules/cashu/types/cashu.types';
 /* Native Dependencies */
 import {EcashService} from '@client/modules/ecash/services/ecash/ecash.service';
@@ -17,11 +19,17 @@ import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
 import {EcashBalance} from '@client/modules/ecash/classes/ecash-balance.class';
 import {EcashMeltQuote} from '@client/modules/ecash/classes/ecash-melt-quote.class';
 import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
-import {findEcashToken, getEcashRequestAmount, pickEcashSendOption} from '@client/modules/ecash/helpers/ecash-send.helpers';
+import {
+	findEcashToken,
+	getEcashLightningUnit,
+	getEcashRequestPrice,
+	isEcashRequestAmountless,
+	pickEcashSendOption,
+} from '@client/modules/ecash/helpers/ecash-send.helpers';
 import type {EcashSendPick} from '@client/modules/ecash/types/ecash-send.types';
 import {ECASH_METHOD_DISPLAY} from '@client/modules/ecash/modules/ecash-general/constants/ecash-general.constants';
 import {getEcashMintBalance, getEcashMintUnitChips} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
-import {EcashMethod, EcashSendSource} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
+import {EcashAmountLimits, EcashMethod, EcashSendSource} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
 
 /** A quote under review, with the reading it pays */
 type EcashPayReview = {quote: EcashMeltQuote; option: PaymentDecoded};
@@ -46,8 +54,9 @@ export class EcashGeneralPayToComponent {
 
 	public readonly form = new FormGroup({
 		request: new FormControl<string>('', {nonNullable: true}),
+		amount: new FormControl<number | null>(null),
 	});
-	/** In a bottom sheet the units sit behind a pill; in a side panel they show as chips */
+	/** In a bottom sheet the units sit behind a pill, and the keypad enters an amount with Max under it; in a side panel the units show as chips and Max sits on the mint */
 	public readonly sheet: boolean = inject(MatBottomSheetRef, {optional: true}) !== null;
 
 	public readonly method = input.required<EcashMethod>();
@@ -67,11 +76,14 @@ export class EcashGeneralPayToComponent {
 	public readonly unit = linkedSignal(() => this.start().unit);
 	public readonly picking = signal<boolean>(false);
 	public readonly quoting = signal<boolean>(false);
+	public readonly maxing = signal<boolean>(false);
 	/** Why the mint wouldn't quote it, in its own words */
 	public readonly failure = signal<string | null>(null);
 	/** The quote under review, one level deeper */
 	public readonly review = signal<EcashPayReview | null>(null);
 	public readonly text = toSignal(this.form.controls.request.valueChanges, {initialValue: ''});
+	public readonly amount = toSignal(this.form.controls.amount.valueChanges, {initialValue: null});
+	public readonly amount_status = toSignal(this.form.controls.amount.statusChanges, {initialValue: 'VALID'});
 
 	public readonly token = computed(() => findEcashToken(this.text()));
 
@@ -79,7 +91,7 @@ export class EcashGeneralPayToComponent {
 	public readonly pick = computed((): EcashSendPick | null => {
 		const text = this.text().trim();
 		if (text === '' || this.token()) return null;
-		return this.pickPayment(parsePayment(text));
+		return pickEcashSendOption(parsePayment(text), this.mint(), this.unit(), DateTime.now().toUnixInteger(), this.kinds());
 	});
 
 	/** The method what was pasted reads as */
@@ -91,11 +103,33 @@ export class EcashGeneralPayToComponent {
 
 	public readonly placeholder = computed(() => (this.method() === 'auto' ? 'Invoice, offer or address' : this.display().title));
 
-	/** The amount and description what was pasted carries, for the line under the field */
+	/** The amount or price and the description what was pasted carries, for the line under the field */
 	public readonly summary = computed(() => {
 		const option = this.pick()?.option;
-		if (!option || option.amount_msat === null) return null;
-		return {...getEcashRequestAmount(option.amount_msat), description: option.description};
+		return option ? {price: getEcashRequestPrice(option), description: option.description} : null;
+	});
+
+	/** What was pasted leaves the amount to the payer, so it's entered under the field */
+	public readonly amountless = computed(() => {
+		const option = this.pick()?.option;
+		return !!option && isEcashRequestAmountless(option);
+	});
+
+	/** The unit the amount is typed in: bitcoin, since the payee is paid in msat */
+	public readonly entry_unit = computed(() => getEcashLightningUnit(this.unit()));
+
+	/** The mint's own limits, which only hold the amount while it's typed in the unit paying */
+	public readonly limits = computed((): EcashAmountLimits => {
+		const option = this.pick()?.option;
+		const method = option && this.entry_unit() === this.unit() ? this.mint().getMeltMethod(option.kind, this.unit()) : null;
+		return {min: method?.min_amount ?? null, max: method?.max_amount ?? null};
+	});
+
+	/** The msat to ask for: the amount typed when the request sets none, otherwise none */
+	public readonly amount_msat = computed(() => {
+		const amount = this.amount();
+		if (!this.amountless() || amount === null) return null;
+		return toMsat(this.entry_unit(), fromDisplayAmount(this.entry_unit(), amount));
 	});
 
 	/** The methods it may pay by: the one detected, or each it pays by before one is */
@@ -116,14 +150,23 @@ export class EcashGeneralPayToComponent {
 
 	public readonly balance = computed(() => getEcashMintBalance(this.balances(), this.mint().id, this.unit()));
 
-	public readonly can_review = computed(() => !!this.pick()?.option && !this.quoting());
+	/** A quote is being made, for review or for Max, so the form holds still */
+	public readonly busy = computed(() => this.quoting() || this.maxing());
 
-	/** The last quote reviewed, offered again on coming back while it's for the same request, mint and unit and still open */
+	/** A reading to pay, with a whole amount the mint's limits allow when it sets none, and no quote being made */
+	public readonly can_review = computed(() => {
+		if (!this.pick()?.option || this.busy()) return false;
+		return !this.amountless() || (!!this.amount_msat() && this.amount_status() === 'VALID');
+	});
+
+	/** The last quote reviewed or found by Max, offered again while it's for the same request, amount, mint and unit and still open */
 	private parked: EcashPayParked | null = null;
 
-	/** Editing the field clears a refusal */
+	/** Editing the field or the amount clears a refusal */
 	constructor() {
-		this.form.controls.request.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.failure.set(null));
+		merge(this.form.controls.request.valueChanges, this.form.controls.amount.valueChanges)
+			.pipe(takeUntilDestroyed())
+			.subscribe(() => this.failure.set(null));
 	}
 
 	/* *******************************************************
@@ -132,14 +175,34 @@ export class EcashGeneralPayToComponent {
 
 	/** Asks for the method list, unless a quote is being made */
 	public onMethods(): void {
-		if (!this.quoting()) this.methods.emit();
+		if (!this.busy()) this.methods.emit();
 	}
 
-	/** The reading to pay among those it pays by; an invoice without an amount waits for the amount entry */
-	private pickPayment(options: PaymentOption[]): EcashSendPick {
-		const pick = pickEcashSendOption(options, this.mint(), this.unit(), DateTime.now().toUnixInteger(), this.kinds());
-		if (pick.option?.kind === 'bolt11' && pick.option.amount_msat === null) return {option: null, reason: 'This invoice has no amount'};
-		return pick;
+	/** Fills in the most the mint can pay the request, its fee left aside, keeping the quote for review; an answer for a mint or unit since left is dropped */
+	public onMax(): void {
+		const option = this.pick()?.option;
+		if (!option || this.busy()) return;
+		this.maxing.set(true);
+		this.failure.set(null);
+		const mint_id = this.mint().id;
+		const unit = this.unit();
+		this.ecashService
+			.newMeltQuote({mint_id, method: option.kind, unit, request: option.request, max: true})
+			.pipe(takeUntilDestroyed(this.destroyRef))
+			.subscribe({
+				next: (quote) => {
+					this.maxing.set(false);
+					const amount = quote.amount_msat === null ? null : fromMsat(this.entry_unit(), quote.amount_msat);
+					if (this.mint().id !== mint_id || this.unit() !== unit || amount === null) return;
+					this.form.controls.amount.markAsDirty();
+					this.form.controls.amount.setValue(toDisplayAmount(this.entry_unit(), amount));
+					this.parked = {quote, option, mint_id, unit};
+				},
+				error: (error: unknown) => {
+					this.maxing.set(false);
+					this.failure.set(getRequestErrorDescription(error));
+				},
+			});
 	}
 
 	/* *******************************************************
@@ -148,7 +211,7 @@ export class EcashGeneralPayToComponent {
 
 	/** Opens the mint list, one level deeper, unless a quote is being made */
 	public onOpenMints(): void {
-		if (this.quoting()) return;
+		if (this.busy()) return;
 		this.motion.go('forward', () => this.picking.set(true));
 	}
 
@@ -165,9 +228,11 @@ export class EcashGeneralPayToComponent {
 		});
 	}
 
-	/** Pays in another unit the mint holds */
+	/** Pays in another unit the mint holds, clearing an amount typed in a unit that changes with it */
 	public onUnit(unit: string): void {
-		if (!this.quoting()) this.unit.set(unit);
+		if (this.busy()) return;
+		if (getEcashLightningUnit(unit) !== this.entry_unit()) this.form.controls.amount.reset();
+		this.unit.set(unit);
 	}
 
 	/* *******************************************************
@@ -178,14 +243,15 @@ export class EcashGeneralPayToComponent {
 	public onReview(): void {
 		const option = this.pick()?.option;
 		if (!option || !this.can_review()) return;
-		const parked = this.findParked(option);
+		const amount_msat = this.amount_msat();
+		const parked = this.findParked(option, amount_msat);
 		if (parked) return this.motion.go('forward', () => this.review.set(parked));
 		const mint_id = this.mint().id;
 		const unit = this.unit();
 		this.motion.go('inplace', () => this.quoting.set(true));
 		this.failure.set(null);
 		this.ecashService
-			.newMeltQuote({mint_id, method: option.kind, unit, request: option.request})
+			.newMeltQuote({mint_id, method: option.kind, unit, request: option.request, amount_msat})
 			.pipe(takeUntilDestroyed(this.destroyRef))
 			.subscribe({
 				next: (quote) =>
@@ -220,10 +286,14 @@ export class EcashGeneralPayToComponent {
 		this.moved.emit(operation);
 	}
 
-	/** The parked quote, while it's for the same request, mint and unit and the mint hasn't expired it */
-	private findParked(option: PaymentDecoded): EcashPayParked | null {
+	/** The parked quote, while it's for the same request, amount, mint and unit and the mint hasn't expired it */
+	private findParked(option: PaymentDecoded, amount_msat: number | null): EcashPayParked | null {
 		const parked = this.parked;
-		const same = parked?.option.request === option.request && parked.mint_id === this.mint().id && parked.unit === this.unit();
+		const same =
+			parked?.option.request === option.request &&
+			parked.quote.amount_msat === amount_msat &&
+			parked.mint_id === this.mint().id &&
+			parked.unit === this.unit();
 		const expiry = parked?.quote.expiry ?? null;
 		return same && expiry !== null && expiry > DateTime.now().toUnixInteger() ? parked : null;
 	}

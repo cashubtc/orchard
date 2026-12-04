@@ -18,6 +18,7 @@ import {
 	buildMintFeatures,
 	buildUnitChips,
 	getBalanceCellsWidth,
+	getEcashAmountText,
 	getEcashCountdown,
 	getEcashMintBalance,
 	getEcashMintUnitChips,
@@ -265,6 +266,15 @@ describe('buildAmountChars', () => {
 		expect(render('5.', 2)).toBe('5.(0)(0)');
 		expect(render('5.2', 2)).toBe('5.2(0)');
 		expect(render('1234.50', 2, 'de-DE')).toBe('1.234,50');
+	});
+});
+
+describe('getEcashAmountText', () => {
+	it('writes out every fraction digit the unit has, so a resting amount shows no ghosts', () => {
+		expect(getEcashAmountText('usd', 110)).toBe('1.10');
+		expect(getEcashAmountText('sat', 2100)).toBe('2100');
+		expect(getEcashAmountText('btc', 12345)).toBe('0.00012345');
+		expect(buildAmountChars(getEcashAmountText('usd', 110), 2, 'en-US').some(({ghost}) => ghost)).toBeFalse();
 	});
 });
 

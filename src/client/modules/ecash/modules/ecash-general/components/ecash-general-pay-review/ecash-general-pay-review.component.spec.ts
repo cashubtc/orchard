@@ -176,9 +176,38 @@ describe('EcashGeneralPayReviewComponent', () => {
 			method: 'bolt11',
 			unit: 'sat',
 			request: option.request,
+			amount_msat: null,
 		});
 		expect(text()).toContain('2,140');
 		expect(submit().textContent).toContain('Pay');
+	});
+
+	it('tries again for the amount its quote asked when the request sets none', () => {
+		fixture.componentRef.setInput('option', {...option, amount_msat: null});
+		fixture.componentRef.setInput('quote', new EcashMeltQuote({...quoteOf(), amount_msat: 2_100_000}));
+		submit().click();
+		watched.next(melt(WalletOperationState.Failed, {error: 'no route to destination'}));
+		ecash_service.newMeltQuote.and.returnValue(of(quoteOf()));
+		component.onRetry();
+		expect(ecash_service.newMeltQuote).toHaveBeenCalledOnceWith(jasmine.objectContaining({amount_msat: 2_100_000}));
+	});
+
+	it('shows every cent of a dollar amount, none of them dimmed as still to type', () => {
+		fixture.componentRef.setInput('unit', 'usd');
+		fixture.componentRef.setInput('quote', new EcashMeltQuote({...quoteOf(), amount: 110}));
+		fixture.detectChanges();
+		expect(component.amount_text()).toBe('1.10');
+		expect(fixture.nativeElement.querySelector('.ecash-amount-char.ghost')).toBeNull();
+	});
+
+	it('says what the recipient gets when paying from another asset, and only then', () => {
+		expect(text()).not.toContain('Recipient gets');
+
+		fixture.componentRef.setInput('unit', 'usd');
+		fixture.componentRef.setInput('quote', new EcashMeltQuote({...quoteOf(), amount: 199, balance: 2300}));
+		fixture.detectChanges();
+		expect(text()).toContain('Recipient gets');
+		expect(text()).toContain('2,100');
 	});
 
 	it('shows no words for the mint when it gave no reason', () => {

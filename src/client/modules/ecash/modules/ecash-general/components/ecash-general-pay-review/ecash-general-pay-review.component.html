@@ -25,6 +25,11 @@
 		@if (option().description; as description) {
 			<orc-ecash-general-fact label="Description">{{ description }}</orc-ecash-general-fact>
 		}
+		@if (recipient_gets(); as price) {
+			<orc-ecash-general-fact label="Recipient gets">
+				<span [innerHTML]="price.amount | localAmount: price.unit : 'mint'"></span>
+			</orc-ecash-general-fact>
+		}
 		@if (step() === 'paid') {
 			@if (paid_fee() > 0) {
 				<orc-ecash-general-fact label="Fee">

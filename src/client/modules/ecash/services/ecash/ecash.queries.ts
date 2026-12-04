@@ -64,6 +64,7 @@ const ECASH_MINT_QUOTE_FIELDS = `
 const ECASH_MELT_QUOTE_FIELDS = `
     quote_id
     amount
+    amount_msat
     expiry
     balance
     fees {
@@ -221,8 +222,8 @@ mutation ecash_send_reclaim($id: ID!) {
 }`;
 
 export const ECASH_MELT_QUOTE_NEW_MUTATION = `
-mutation ecash_melt_quote_new($mint_id: ID!, $method: String!, $unit: String!, $request: String!, $amount: Float, $max: Boolean) {
-    ecash_melt_quote_new(mint_id: $mint_id, method: $method, unit: $unit, request: $request, amount: $amount, max: $max) {${ECASH_MELT_QUOTE_FIELDS}
+mutation ecash_melt_quote_new($mint_id: ID!, $method: String!, $unit: String!, $request: String!, $amount: Float, $amount_msat: Float, $max: Boolean) {
+    ecash_melt_quote_new(mint_id: $mint_id, method: $method, unit: $unit, request: $request, amount: $amount, amount_msat: $amount_msat, max: $max) {${ECASH_MELT_QUOTE_FIELDS}
     }
 }`;
 

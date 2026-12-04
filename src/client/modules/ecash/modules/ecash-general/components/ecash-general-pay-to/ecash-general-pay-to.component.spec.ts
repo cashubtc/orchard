@@ -25,6 +25,8 @@ const INVOICE =
 	'lnbc2500u1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5xysxxatsyp3k7enxv4jsxqzpu9qrsgquk0rl77nj30yxdy8j9vdx85fkpmdla2087ne0xh8nhedh8w27kyke0lp53ut353s06fv3qfegext0eh0ymjpf39tuven09sam30g4vgpfna3rh';
 const AMOUNTLESS =
 	'lnbc1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpl2pkx2ctnv5sxxmmwwd5kgetjypeh2ursdae8g6twvus8g6rfwvs8qun0dfjkxaq9qrsgq357wnc5r2ueh7ck6q93dj32dlqnls087fxdwk8qakdyafkq3yap9us6v52vjjsrvywa6rt52cm9r9zqt8r2t7mlcwspyetp5h2tztugp9lfyql';
+/** A BOLT 12 offer leaving the amount to the payer */
+const OFFER = 'lno1zcss9mk8y3wkklfvevcrszlmu23kfrxh49px20665dqwmn4p72pksese';
 
 describe('EcashGeneralPayToComponent', () => {
 	let component: EcashGeneralPayToComponent;
@@ -56,11 +58,12 @@ describe('EcashGeneralPayToComponent', () => {
 		fixture.detectChanges();
 	};
 	/** Pays from a mint holding sat and usd, both of which it pays out in */
-	const holdTwoUnits = (): void => {
+	const holdTwoUnits = (method = 'bolt11'): void => {
 		const maple = mint('maple', [
-			{method: 'bolt11', unit: 'sat'},
-			{method: 'bolt11', unit: 'usd'},
+			{method, unit: 'sat'},
+			{method, unit: 'usd'},
 		]);
+		fixture.componentRef.setInput('kinds', ['bolt11', 'bolt12']);
 		fixture.componentRef.setInput('start', {mint: maple, unit: 'sat'});
 		fixture.componentRef.setInput('mints', [maple]);
 		fixture.componentRef.setInput('balances', [
@@ -69,6 +72,12 @@ describe('EcashGeneralPayToComponent', () => {
 		]);
 		fixture.detectChanges();
 	};
+	const typeAmount = (amount: number): void => {
+		component.form.controls.amount.setValue(amount);
+		fixture.detectChanges();
+	};
+	const max = (): HTMLButtonElement | null => fixture.nativeElement.querySelector('orc-ecash-general-max-button button');
+	const amount_entry = (): HTMLElement | null => fixture.nativeElement.querySelector('orc-ecash-general-amount');
 
 	const configure = async (sheet: boolean) => {
 		Settings.now = () => 1496314700_000;
@@ -123,12 +132,13 @@ describe('EcashGeneralPayToComponent', () => {
 		expect(submit().disabled).toBeFalse();
 	});
 
-	it('says under the field why a paste can’t be paid: not a payment, no amount, or expired', () => {
+	it('says under the field why a paste can’t be paid: not a payment, no amount the mint takes, or expired', () => {
 		paste('hello');
 		expect(shown_error()).toBe('Not an invoice, offer or address');
 
 		paste(AMOUNTLESS);
-		expect(shown_error()).toBe('This invoice has no amount');
+		expect(shown_error()).toBe("This mint can't pay invoices without an amount");
+		expect(amount_entry()).toBeNull();
 
 		Settings.now = () => 1496314800_000;
 		paste(` ${INVOICE}`);
@@ -152,7 +162,13 @@ describe('EcashGeneralPayToComponent', () => {
 		paste(INVOICE);
 		submit().click();
 		fixture.detectChanges();
-		expect(ecash_service.newMeltQuote).toHaveBeenCalledOnceWith({mint_id: 'cedar', method: 'bolt11', unit: 'sat', request: INVOICE});
+		expect(ecash_service.newMeltQuote).toHaveBeenCalledOnceWith({
+			mint_id: 'cedar',
+			method: 'bolt11',
+			unit: 'sat',
+			request: INVOICE,
+			amount_msat: null,
+		});
 		expect(text()).toContain('Getting a quote…');
 
 		quoted.next(quote);
@@ -222,6 +238,75 @@ describe('EcashGeneralPayToComponent', () => {
 		expect(ecash_service.newMeltQuote).toHaveBeenCalledTimes(2);
 	});
 
+	it('takes an amount for an invoice without one at a mint that says it pays them', () => {
+		const ash = mint('ash', [{method: 'bolt11', unit: 'sat', options: {amountless: true}}]);
+		fixture.componentRef.setInput('start', {mint: ash, unit: 'sat'});
+		paste(AMOUNTLESS);
+		expect(shown_error()).toBeNull();
+		expect(amount_entry()).not.toBeNull();
+	});
+
+	it('asks for the amount an offer leaves open, quoting the msat typed, with Max on the mint', () => {
+		holdTwoUnits('bolt12');
+		paste(OFFER);
+		expect(component.detected()).toBe('bolt12');
+		expect(amount_entry()).not.toBeNull();
+		expect(fixture.nativeElement.querySelector('orc-ecash-general-mint-chip orc-ecash-general-max-button')).not.toBeNull();
+		expect(submit().disabled).toBeTrue();
+
+		typeAmount(2100);
+		submit().click();
+		expect(ecash_service.newMeltQuote).toHaveBeenCalledOnceWith({
+			mint_id: 'maple',
+			method: 'bolt12',
+			unit: 'sat',
+			request: OFFER,
+			amount_msat: 2_100_000,
+		});
+	});
+
+	it('takes the amount in sats when paying from a unit that isn’t bitcoin, keeping what was typed', () => {
+		holdTwoUnits('bolt12');
+		paste(OFFER);
+		typeAmount(1000);
+		component.onUnit('usd');
+		expect(component.entry_unit()).toBe('sat');
+		expect(component.limits()).toEqual({min: null, max: null});
+
+		component.onReview();
+		expect(ecash_service.newMeltQuote).toHaveBeenCalledOnceWith({
+			mint_id: 'maple',
+			method: 'bolt12',
+			unit: 'usd',
+			request: OFFER,
+			amount_msat: 1_000_000,
+		});
+	});
+
+	it('fills in the most it can pay with Max, holding the unit still meanwhile, and reviews that quote without asking again', () => {
+		holdTwoUnits('bolt12');
+		paste(OFFER);
+		max()!.click();
+		component.onUnit('usd');
+		expect(component.unit()).toBe('sat');
+		expect(ecash_service.newMeltQuote).toHaveBeenCalledOnceWith({
+			mint_id: 'maple',
+			method: 'bolt12',
+			unit: 'sat',
+			request: OFFER,
+			max: true,
+		});
+
+		const most = new EcashMeltQuote({...quote, quote_id: 'melt-max', amount: 299_000, amount_msat: 299_000_000, expiry: 1496314710});
+		quoted.next(most);
+		fixture.detectChanges();
+		expect(component.form.controls.amount.value).toBe(299_000);
+
+		component.onReview();
+		expect(ecash_service.newMeltQuote).toHaveBeenCalledTimes(1);
+		expect(component.review()?.quote).toBe(most);
+	});
+
 	it('offers the units the mint pays out in as chips in a side panel, once the wallet holds more than one', () => {
 		holdTwoUnits();
 		expect(fixture.nativeElement.querySelector('orc-ecash-general-unit-picker')).toBeNull();
@@ -246,6 +331,24 @@ describe('EcashGeneralPayToComponent', () => {
 			const chip: HTMLElement = fixture.nativeElement.querySelector('orc-ecash-general-mint-chip');
 			expect(chip.classList).toContain('w-full');
 			expect(chip.classList).not.toContain('flex-1');
+		});
+
+		it('enters an amount with the keypad, Max under it rather than on the mint', () => {
+			holdTwoUnits('bolt12');
+			paste(OFFER);
+			expect(fixture.nativeElement.querySelector('orc-ecash-general-mint-chip orc-ecash-general-max-button')).toBeNull();
+			expect(max()).not.toBeNull();
+			expect(fixture.nativeElement.querySelector('orc-form-keypad')).not.toBeNull();
+		});
+
+		it('keeps what was pasted to one line while an amount is entered under it', () => {
+			const field_max = (): number => parseFloat(fixture.nativeElement.querySelector('textarea').style.maxHeight);
+			paste(INVOICE);
+			const tall = field_max();
+
+			holdTwoUnits('bolt12');
+			paste(OFFER);
+			expect(field_max()).toBeLessThan(tall);
 		});
 	});
 });

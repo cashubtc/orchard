@@ -2,8 +2,16 @@
 import type {PaymentBolt11, PaymentBolt12, PaymentOnchain} from '@client/modules/payment/types/payment.types';
 /* Native Dependencies */
 import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
+/* Shared Dependencies */
+import type {OrchardNut5Method} from '@shared/generated.types';
 /* Local Dependencies */
-import {findEcashToken, getEcashRequestAmount, pickEcashSendOption} from './ecash-send.helpers';
+import {
+	findEcashToken,
+	getEcashLightningUnit,
+	getEcashRequestPrice,
+	isEcashRequestAmountless,
+	pickEcashSendOption,
+} from './ecash-send.helpers';
 
 const NOW = 1800000000;
 const TOKEN = 'cashuBo2F0gqJhaUgA_9SLj17PgGFwgaNhYQFhc3hAYWNjMTI0MzVlN2I4NDg0YzNjZjE4NTAxNDkyMThhZjkwZjcxNmE1MmJmNGE1ZWQzNDdl';
@@ -28,16 +36,20 @@ const OFFER: PaymentBolt12 = {
 };
 const ADDRESS: PaymentOnchain = {kind: 'onchain', request: 'bc1qaddress', amount_msat: null, description: null, networks: ['mainnet']};
 
-/** A mint that melts with each method in sat */
-function mintMelting(...methods: string[]): EcashMint {
-	const nut5 = {disabled: false, methods: methods.map((method) => ({method, unit: 'sat'}))};
+/** A mint that melts by these NUT-05 methods */
+function mintWith(methods: OrchardNut5Method[]): EcashMint {
 	return new EcashMint({
 		id: 'mint-1',
 		urls: [],
 		is_orchard: false,
 		created_at: 0,
-		info: {nuts: {nut4: {disabled: false, methods: []}, nut5}},
+		info: {nuts: {nut4: {disabled: false, methods: []}, nut5: {disabled: false, methods}}},
 	});
+}
+
+/** A mint that melts with each method in sat, saying it pays invoices without an amount */
+function mintMelting(...methods: string[]): EcashMint {
+	return mintWith(methods.map((method) => ({method, unit: 'sat', options: {amountless: method === 'bolt11'}})));
 }
 
 describe('EcashSendHelpers', () => {
@@ -98,12 +110,42 @@ describe('EcashSendHelpers', () => {
 			const mint = new EcashMint({id: 'mint-1', urls: [], is_orchard: false, created_at: 0, info: null});
 			expect(pickEcashSendOption([INVOICE], mint, 'sat', NOW).reason).toBe("Waiting for this mint's info");
 		});
+
+		it('pays an invoice without an amount only at a mint whose NUT-05 options say it can', () => {
+			const amountless = {...INVOICE, amount_msat: null};
+			expect(pickEcashSendOption([amountless], mintMelting('bolt11'), 'sat', NOW).option).toBe(amountless);
+			const off_spec = mintWith([{method: 'bolt11', unit: 'sat', amountless: true}]);
+			expect(pickEcashSendOption([amountless], off_spec, 'sat', NOW).reason).toBe("This mint can't pay invoices without an amount");
+		});
 	});
 
-	describe('getEcashRequestAmount', () => {
+	describe('getEcashRequestPrice', () => {
+		it('reads what the payee gets: the amount set, or the one asked when none is', () => {
+			expect(getEcashRequestPrice(INVOICE)).toEqual({amount: 1, unit: 'sat'});
+			expect(getEcashRequestPrice(OFFER)).toBeNull();
+			expect(getEcashRequestPrice(OFFER, 2_100_000)).toEqual({amount: 2100, unit: 'sat'});
+		});
+
 		it('reads whole sats as sat, and keeps msat when there is a fraction of one', () => {
-			expect(getEcashRequestAmount(2_100_000)).toEqual({amount: 2100, unit: 'sat'});
-			expect(getEcashRequestAmount(21_333)).toEqual({amount: 21_333, unit: 'msat'});
+			expect(getEcashRequestPrice(OFFER, 21_333)).toEqual({amount: 21_333, unit: 'msat'});
+		});
+
+		it('reads a price in a currency the unit registry knows, and none in one it doesn’t', () => {
+			expect(getEcashRequestPrice({...OFFER, currency: {code: 'EUR', amount: 500}})).toEqual({amount: 500, unit: 'eur'});
+			expect(getEcashRequestPrice({...OFFER, currency: {code: 'CHF', amount: 500}})).toBeNull();
+		});
+	});
+
+	describe('isEcashRequestAmountless', () => {
+		it('leaves the amount to the payer only when the request sets none and names no price', () => {
+			expect([OFFER, {...INVOICE, amount_msat: null}].map(isEcashRequestAmountless)).toEqual([true, true]);
+			expect([INVOICE, {...OFFER, currency: {code: 'EUR', amount: 500}}].map(isEcashRequestAmountless)).toEqual([false, false]);
+		});
+	});
+
+	describe('getEcashLightningUnit', () => {
+		it('types Lightning amounts in the paying unit when it is bitcoin, otherwise in sats', () => {
+			expect(['sat', 'msat', 'usd'].map(getEcashLightningUnit)).toEqual(['sat', 'msat', 'sat']);
 		});
 	});
 });

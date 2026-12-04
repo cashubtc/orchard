@@ -37,6 +37,9 @@ export const MINT_INFO_FIELDS = `
 					amountless
 					min_amount
 					max_amount
+					options {
+						amountless
+					}
 				}
 			}
 			nut7{

@@ -5,3 +5,8 @@
 	@extend %w-full;
 	@extend %h-3;
 }
+
+// In a bottom sheet the field, amount, Max and keypad take the sheet's own spacing, which tightens on short screens
+.ecash-pay-to-sheet-body {
+	gap: clamp(0.75rem, 1.75dvh, 1rem);
+}

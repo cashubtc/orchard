@@ -8,13 +8,15 @@ import {FormPanelRef} from '@client/modules/form/services/form-panel/form-panel-
 import {FormPanelMotionService} from '@client/modules/form/services/form-panel-motion/form-panel-motion.service';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
 import {getRequestErrorDescription} from '@client/modules/error/helpers/error.helpers';
-import {toDisplayAmount} from '@client/modules/local/helpers/unit.helpers';
+import {getUnitMeta} from '@client/modules/local/helpers/unit.helpers';
 import type {PaymentDecoded} from '@client/modules/payment/types/payment.types';
 /* Native Dependencies */
 import {EcashService} from '@client/modules/ecash/services/ecash/ecash.service';
 import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
 import {EcashMeltQuote} from '@client/modules/ecash/classes/ecash-melt-quote.class';
 import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
+import {getEcashRequestPrice} from '@client/modules/ecash/helpers/ecash-send.helpers';
+import {getEcashAmountText} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
 /* Shared Dependencies */
 import {WalletOperationState} from '@shared/generated.types';
 
@@ -62,7 +64,13 @@ export class EcashGeneralPayReviewComponent {
 	/** How the payment is made and what it may cost: Lightning has one way */
 	public readonly way = computed(() => this.current().fees[0]);
 
-	public readonly amount_text = computed(() => String(toDisplayAmount(this.unit(), this.current().amount)));
+	public readonly amount_text = computed(() => getEcashAmountText(this.unit(), this.current().amount));
+
+	/** What the payee gets, shown when it's priced in another asset than the one paying */
+	public readonly recipient_gets = computed(() => {
+		const price = getEcashRequestPrice(this.option(), this.current().amount_msat);
+		return price && getUnitMeta(price.unit).asset !== getUnitMeta(this.unit()).asset ? price : null;
+	});
 
 	/** The mint holds too little to cover the amount and the most the fee could be */
 	public readonly short = computed(() => this.step() === 'review' && !this.way().sufficient);
@@ -137,14 +145,20 @@ export class EcashGeneralPayReviewComponent {
 		Again
 	******************************************************** */
 
-	/** Asks the mint for a fresh quote after a failure, back on the review */
+	/** Asks the mint for a fresh quote for the same amount after a failure, back on the review */
 	public onRetry(): void {
 		if (this.requoting()) return;
 		this.requoting.set(true);
 		this.failure.set(null);
 		const option = this.option();
 		this.ecashService
-			.newMeltQuote({mint_id: this.mint().id, method: option.kind, unit: this.unit(), request: option.request})
+			.newMeltQuote({
+				mint_id: this.mint().id,
+				method: option.kind,
+				unit: this.unit(),
+				request: option.request,
+				amount_msat: this.current().amount_msat,
+			})
 			.pipe(takeUntilDestroyed(this.destroyRef))
 			.subscribe({
 				next: (quote) =>

@@ -121,6 +121,32 @@ export function toSats(unit: string, amount: number): number | null {
 }
 
 /**
+ * Converts an amount in a bitcoin unit's stored base units to msat.
+ * @param {string} unit - The unit the amount is denominated in
+ * @param {number} amount - The amount in base units
+ * @returns {number | null} The amount in msat, or null for units that are not bitcoin
+ */
+export function toMsat(unit: string, amount: number): number | null {
+	const meta = getUnitMeta(unit);
+	const msat = getUnitMeta('msat');
+	if (meta.family !== 'btc' || msat.family !== 'btc') return null;
+	return (amount * msat.sat_divisor) / meta.sat_divisor;
+}
+
+/**
+ * Converts an amount in msat to a bitcoin unit's stored base units.
+ * @param {string} unit - The unit to convert to
+ * @param {number} amount_msat - The amount in msat
+ * @returns {number | null} The amount in base units, or null for units that are not bitcoin
+ */
+export function fromMsat(unit: string, amount_msat: number): number | null {
+	const meta = getUnitMeta(unit);
+	const msat = getUnitMeta('msat');
+	if (meta.family !== 'btc' || msat.family !== 'btc') return null;
+	return (amount_msat * meta.sat_divisor) / msat.sat_divisor;
+}
+
+/**
  * Sorts units bitcoin first, then fiat, then custom; known units in registry order within a family, custom units alphabetically.
  * @param {string} a - The first unit
  * @param {string} b - The second unit

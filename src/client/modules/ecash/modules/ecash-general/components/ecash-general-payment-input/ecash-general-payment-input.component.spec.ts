@@ -31,7 +31,7 @@ describe('EcashGeneralPaymentInputComponent', () => {
 	});
 
 	it('grows to four rows, then fades the bottom while more is below and the top once scrolled down', () => {
-		expect(component.max_rows).toBe(4);
+		expect(component.max_rows()).toBe(4);
 		control.setValue('cashuB'.padEnd(2000, 'x'));
 		fixture.detectChanges();
 		expect(component.fade_bottom()).toBeTrue();
@@ -41,6 +41,23 @@ describe('EcashGeneralPaymentInputComponent', () => {
 		component.measure();
 		expect(component.fade_top()).toBeTrue();
 		expect(component.fade_bottom()).toBeFalse();
+	});
+
+	it('keeps to one line while compact, with the whole string still in the field, and grows back once it isn’t', () => {
+		control.setValue('lno1'.padEnd(400, 'q'));
+		fixture.detectChanges();
+		const tall = text_area().clientHeight;
+
+		fixture.componentRef.setInput('compact', true);
+		fixture.detectChanges();
+		expect(component.max_rows()).toBe(1);
+		expect(text_area().clientHeight).toBeLessThan(tall);
+		expect(text_area().value.length).toBe(400);
+		expect(component.fade_bottom()).toBeTrue();
+
+		fixture.componentRef.setInput('compact', false);
+		fixture.detectChanges();
+		expect(text_area().clientHeight).toBe(tall);
 	});
 
 	it('shows the string from its start again on leaving the field', () => {

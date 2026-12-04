@@ -1,7 +1,17 @@
 /* Application Dependencies */
 import {CurrencyType} from '@client/modules/cache/services/local-storage/local-storage.types';
 /* Local Dependencies */
-import {compareUnits, fromDisplayAmount, fromDisplayAmountFor, getUnitMeta, getUnitSign, toDisplayAmount, toSats} from './unit.helpers';
+import {
+	compareUnits,
+	fromDisplayAmount,
+	fromDisplayAmountFor,
+	fromMsat,
+	getUnitMeta,
+	getUnitSign,
+	toDisplayAmount,
+	toMsat,
+	toSats,
+} from './unit.helpers';
 
 describe('UnitHelpers', () => {
 	describe('getUnitSign', () => {
@@ -127,6 +137,17 @@ describe('UnitHelpers', () => {
 		it('should have no sats for fiat or custom units', () => {
 			expect(toSats('usd', 100)).toBeNull();
 			expect(toSats('ora', 100)).toBeNull();
+		});
+	});
+
+	describe('toMsat and fromMsat', () => {
+		it('should convert each bitcoin unit to msat and back, keeping a fraction of a sat', () => {
+			expect([toMsat('sat', 25), toMsat('MSAT', 25_500), toMsat('btc', 25)]).toEqual([25_000, 25_500, 25_000]);
+			expect([fromMsat('sat', 25_500), fromMsat('msat', 25_500), fromMsat('btc', 25_000)]).toEqual([25.5, 25_500, 25]);
+		});
+
+		it('should have no msat for fiat or custom units', () => {
+			expect([toMsat('usd', 100), fromMsat('ora', 100)]).toEqual([null, null]);
 		});
 	});
 

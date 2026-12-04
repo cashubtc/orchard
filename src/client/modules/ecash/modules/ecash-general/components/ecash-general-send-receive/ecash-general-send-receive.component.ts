@@ -29,7 +29,7 @@ type EcashMethodOption = {
 };
 
 /** The methods a payment can be made by */
-const ECASH_PAY_METHODS: EcashMethod[] = ['bolt11'];
+const ECASH_PAY_METHODS: EcashMethod[] = ['bolt11', 'bolt12'];
 
 /** The methods each way, in the order the list shows them; the first offered is where the panel opens */
 const ECASH_PANEL_METHODS: Record<EcashDirection, EcashMethod[]> = {

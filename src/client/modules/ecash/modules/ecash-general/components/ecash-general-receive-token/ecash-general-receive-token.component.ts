@@ -23,7 +23,6 @@ import {FormPanelMotionService} from '@client/modules/form/services/form-panel-m
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
 import {getRequestErrorDescription} from '@client/modules/error/helpers/error.helpers';
 import {getMintUri} from '@client/modules/mint/helpers/mint-uri.helpers';
-import {toDisplayAmount} from '@client/modules/local/helpers/unit.helpers';
 /* Native Dependencies */
 import {EcashService} from '@client/modules/ecash/services/ecash/ecash.service';
 import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
@@ -33,6 +32,7 @@ import {EcashReceiveTokenPreview} from '@client/modules/ecash/classes/ecash-rece
 import {findEcashToken} from '@client/modules/ecash/helpers/ecash-send.helpers';
 import {EcashGeneralPaymentInputComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-payment-input/ecash-general-payment-input.component';
 import {
+	getEcashAmountText,
 	getEcashMintBalance,
 	getEcashReceived,
 	isEcashOperationSettled,
@@ -122,7 +122,7 @@ export class EcashGeneralReceiveTokenComponent implements OnInit {
 
 	public readonly landing_text = computed(() => {
 		const preview = this.preview();
-		return preview ? String(toDisplayAmount(preview.unit, this.landing())) : '';
+		return preview ? getEcashAmountText(preview.unit, this.landing()) : '';
 	});
 
 	/** What landed, once received */

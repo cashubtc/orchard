@@ -1,7 +1,7 @@
 /* Vendor Dependencies */
 import {DateTime} from 'luxon';
 /* Application Dependencies */
-import {compareUnits} from '@client/modules/local/helpers/unit.helpers';
+import {compareUnits, getUnitMeta, toDisplayAmount} from '@client/modules/local/helpers/unit.helpers';
 import {getNumberSeparator} from '@client/modules/local/helpers/local.helpers';
 import {oracleConvertToUSDCents} from '@client/modules/bitcoin/helpers/oracle.helpers';
 import {isNutOffered} from '@client/modules/mint/helpers/mint-nut.helpers';
@@ -309,6 +309,16 @@ export function buildAmountChars(text: string, decimals: number, locale: string)
 	const chars = integer ? typed(Number(integer).toLocaleString(locale)) : ghosts(1);
 	if (fraction === undefined || decimals === 0) return chars;
 	return [...chars, ...typed(getNumberSeparator(locale, 'decimal')), ...typed(fraction), ...ghosts(decimals - fraction.length)];
+}
+
+/**
+ * An amount as the hero shows it at rest, with every fraction digit its unit has, so none reads as one still to type
+ * @param {string} unit - The unit the amount is in
+ * @param {number} amount - The amount in base units
+ * @returns {string} The amount in display units, with '.' as its decimal point
+ */
+export function getEcashAmountText(unit: string, amount: number): string {
+	return toDisplayAmount(unit, amount).toFixed(getUnitMeta(unit).decimals);
 }
 
 /**

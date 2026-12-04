@@ -1,6 +1,6 @@
 /* Application Dependencies */
 import {getCashuMethodDisplay} from '@client/modules/cashu/helpers/cashu.helpers';
-import {getUnitMeta} from '@client/modules/local/helpers/unit.helpers';
+import {fromMsat, getUnitMeta} from '@client/modules/local/helpers/unit.helpers';
 import type {PaymentDecoded, PaymentOption, PaymentRecognized, PaymentRecognizedKind} from '@client/modules/payment/types/payment.types';
 /* Native Dependencies */
 import type {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
@@ -43,7 +43,7 @@ export function findEcashToken(input: string): string | null {
 }
 
 /**
- * The reading a send melts: the best one the mint pays in the unit that hasn't expired.
+ * The reading a send melts: the best one the mint pays in the unit that hasn't expired, and for an invoice without an amount, one the mint says it pays.
  * When none can be paid, the reason is the best reading's; amounts, limits and networks are left to the mint's quote.
  * @param {PaymentOption[]} options - The readings, best first, as parsePayment gives them
  * @param {EcashMint} mint - The mint sending
@@ -64,14 +64,42 @@ export function pickEcashSendOption(
 }
 
 /**
- * The amount a payment request carries as it reads: whole sats, or msat when it carries a fraction of one
- * @param {number} amount_msat - The amount in msat
- * @returns {{amount: number; unit: string}} The amount and the unit to show it in
+ * What a payment request pays its payee: its price in a currency, or its amount in bitcoin, the one asked for when it sets none
+ * @param {PaymentDecoded} option - The reading being paid
+ * @param {number | null} amount_msat - The msat asked for a request that sets no amount
+ * @returns {{amount: number; unit: string} | null} The amount and the unit to show it in; null when there's none, or the currency is one Orchard can't show
  */
-export function getEcashRequestAmount(amount_msat: number): {amount: number; unit: string} {
-	const msat = getUnitMeta('msat');
-	const per_sat = msat.family === 'btc' ? msat.sat_divisor : 1;
-	return amount_msat % per_sat === 0 ? {amount: amount_msat / per_sat, unit: 'sat'} : {amount: amount_msat, unit: 'msat'};
+export function getEcashRequestPrice(option: PaymentDecoded, amount_msat: number | null = null): {amount: number; unit: string} | null {
+	if (option.kind === 'bolt12' && option.currency) {
+		const unit = option.currency.code.toLowerCase();
+		return getUnitMeta(unit).family === 'fiat' ? {amount: option.currency.amount, unit} : null;
+	}
+	const msat = option.amount_msat ?? amount_msat;
+	return msat === null ? null : getEcashRequestAmount(msat);
+}
+
+/**
+ * Whether a payment request leaves its amount to the payer: no bitcoin amount, and no price in a currency
+ * @param {PaymentDecoded} option - The reading being paid
+ * @returns {boolean} True when the payer names the amount
+ */
+export function isEcashRequestAmountless(option: PaymentDecoded): boolean {
+	return option.amount_msat === null && !(option.kind === 'bolt12' && option.currency !== null);
+}
+
+/**
+ * The unit a Lightning amount is typed in: the paying unit when it's a bitcoin one, otherwise sats, since the payee is paid in msat
+ * @param {string} unit - The unit paying
+ * @returns {string} The unit to type the amount in
+ */
+export function getEcashLightningUnit(unit: string): string {
+	return getUnitMeta(unit).family === 'btc' ? unit : 'sat';
+}
+
+/** An msat amount as it reads: whole sats, or msat when it carries a fraction of one */
+function getEcashRequestAmount(amount_msat: number): {amount: number; unit: string} {
+	const sats = fromMsat('sat', amount_msat);
+	return sats !== null && Number.isInteger(sats) ? {amount: sats, unit: 'sat'} : {amount: amount_msat, unit: 'msat'};
 }
 
 /** The `token` parameter of a web link, from its query or its fragment */
@@ -100,8 +128,10 @@ function isRecognized(option: PaymentOption): option is PaymentRecognized {
 /** Why the mint can't pay a reading in the unit; null when it can */
 function getMeltBlock(option: PaymentDecoded, mint: EcashMint, unit: string, now: number): string | null {
 	if (mint.melt_blocked) return mint.melt_blocked;
-	if (!mint.getMeltMethod(option.kind, unit)) {
-		return `This mint can't pay ${getCashuMethodDisplay(option.kind).label} in ${getUnitMeta(unit).code.toUpperCase()}`;
+	const method = mint.getMeltMethod(option.kind, unit);
+	if (!method) return `This mint can't pay ${getCashuMethodDisplay(option.kind).label} in ${getUnitMeta(unit).code.toUpperCase()}`;
+	if (option.kind === 'bolt11' && option.amount_msat === null && !method.options?.amountless) {
+		return "This mint can't pay invoices without an amount";
 	}
 	if (option.kind === 'onchain' || option.expires_at === null || option.expires_at > now) return null;
 	return `This ${option.kind === 'bolt11' ? 'invoice' : 'offer'} expired`;

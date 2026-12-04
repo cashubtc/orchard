@@ -1,5 +1,5 @@
 /* Core Dependencies */
-import {ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, inject, input, signal, viewChild} from '@angular/core';
+import {ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, inject, input, signal, viewChild} from '@angular/core';
 import {toObservable, toSignal} from '@angular/core/rxjs-interop';
 import {FormControl} from '@angular/forms';
 /* Vendor Dependencies */
@@ -21,7 +21,6 @@ const MAX_ROWS_SHEET = 5;
 export class EcashGeneralPaymentInputComponent {
 	/** The browser shares the clipboard only in secure contexts */
 	public readonly can_paste: boolean = typeof navigator.clipboard?.readText === 'function';
-	public readonly max_rows: number = inject(MatBottomSheetRef, {optional: true}) !== null ? MAX_ROWS_SHEET : MAX_ROWS;
 	/** The field shows red whenever it's given an error, whether or not the control holds one */
 	public readonly error_state: ErrorStateMatcher = {isErrorState: (): boolean => this.error() !== null};
 
@@ -29,6 +28,8 @@ export class EcashGeneralPaymentInputComponent {
 	public readonly label = input.required<string>();
 	public readonly placeholder = input<string>('');
 	public readonly error = input<string | null>(null);
+	/** One line, for screens with more to fit below; the whole string stays in the field */
+	public readonly compact = input<boolean>(false);
 
 	public readonly focused = signal<boolean>(false);
 	public readonly fade_top = signal<boolean>(false);
@@ -40,11 +41,16 @@ export class EcashGeneralPaymentInputComponent {
 		{initialValue: ''},
 	);
 
+	public readonly max_rows = computed(() => (this.compact() ? 1 : this.sheet ? MAX_ROWS_SHEET : MAX_ROWS));
+
+	private readonly sheet: boolean = inject(MatBottomSheetRef, {optional: true}) !== null;
+
 	private readonly text_area = viewChild.required<ElementRef<HTMLTextAreaElement>>('text_area');
 
 	constructor() {
 		afterRenderEffect(() => {
 			this.value();
+			this.max_rows();
 			this.measure();
 		});
 	}
