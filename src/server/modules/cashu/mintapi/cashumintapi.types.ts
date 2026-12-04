@@ -94,6 +94,11 @@ export type CashuNut5Method = {
 	amountless?: boolean;
 	min_amount?: number;
 	max_amount?: number;
+	options?: CashuNut5MethodOptions;
+};
+
+export type CashuNut5MethodOptions = {
+	amountless?: boolean;
 };
 
 export type CashuNut15Method = {

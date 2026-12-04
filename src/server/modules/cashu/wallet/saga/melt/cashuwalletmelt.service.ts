@@ -57,19 +57,14 @@ export class CashuWalletMeltService {
 	/** A melt quote for paying a request from a user's wallet mint, priced against their balance there; nothing is reserved, and a short balance is reported, not refused */
 	public async newQuote(request: CashuWalletMeltQuoteRequest): Promise<CashuWalletMeltQuoteRecord> {
 		const method = this.findMethod(request.method);
-		if (!request.max && method.amount === 'required' && request.amount === null) {
-			throw walletError(`An amount is required for ${request.method}`);
-		}
-		if ((request.max || request.amount !== null) && !method.takesAmountIn(request.unit)) {
-			throw walletError(`Can't set a ${request.method} amount in ${request.unit}`);
-		}
+		const asked = this.askedAmount(method, request);
 		await this.cashuWalletMintService.findWalletMint(request.user_id, request.mint_id);
 		const [wallet, ready] = await Promise.all([
 			this.cashuWalletMintService.getWallet(request.mint_id, request.unit),
 			this.cashuWalletProofService.getReadyProofs(request.user_id, request.mint_id, request.unit),
 		]);
 		const pay_to = request.request.trim();
-		const quote = request.max ? await this.quoteMax(wallet, method, pay_to, ready) : await method.quote(wallet, pay_to, request.amount);
+		const quote = request.max ? await this.quoteMax(wallet, method, pay_to, ready) : await method.quote(wallet, pay_to, asked);
 		const {reserves, ...terms} = quote;
 		return {
 			...terms,
@@ -78,7 +73,18 @@ export class CashuWalletMeltService {
 		};
 	}
 
-	/** A melt quote for the most the ready proofs pay at the highest reserve, capped at the method's limit; re-quotes while a smaller amount shrinks the reserve, unless the mint sets the amount */
+	/** The amount a request names in the method's own field, refusing one named in the other; a required one may be left out only for Max */
+	private askedAmount(method: CashuWalletMeltQuoteMethod, request: CashuWalletMeltQuoteRequest): number | null {
+		const other = method.amount_field === 'amount' ? request.amount_msat : request.amount;
+		if (other !== null) throw walletError(`${request.method} takes ${method.amount_field}`);
+		const amount = request[method.amount_field];
+		if (!request.max && method.amount === 'required' && amount === null) {
+			throw walletError(`An amount is required for ${request.method}`);
+		}
+		return amount;
+	}
+
+	/** A melt quote for the most the ready proofs pay at the highest reserve, capped at the method's limit; re-quotes a smaller ask while the quote doesn't fit, unless the mint's amount stays put */
 	private async quoteMax(
 		wallet: Wallet,
 		method: CashuWalletMeltQuoteMethod,
@@ -86,14 +92,19 @@ export class CashuWalletMeltService {
 		ready: Proof[],
 	): Promise<CashuWalletMeltQuote> {
 		if (ready.length === 0) throw walletError('No ecash at this mint');
-		let amount = Math.min(wallet.maxSpendableAfterFees(ready).toNumber(), method.maxAmount(wallet.getMintInfo(), wallet.unit));
+		const cap = method.maxAmount(wallet.getMintInfo(), wallet.unit);
+		const budget = Math.min(wallet.maxSpendableAfterFees(ready).toNumber(), cap);
+		if (budget <= 0) throw walletError('Not enough here to cover the fees');
+		let amount = await method.maxStart(wallet, request, budget);
+		let previous: number | null = null;
 		for (let attempt = 1; ; attempt++) {
 			if (amount <= 0) throw walletError('Not enough here to cover the fees');
 			const quote = await method.quote(wallet, request, amount);
 			const reserve = Math.max(...quote.reserves.map(({fee_reserve}) => fee_reserve));
-			const fitting = wallet.maxSpendableAfterFees(ready, reserve).toNumber();
-			if (quote.amount <= fitting || quote.amount !== amount || attempt === MAX_QUOTES) return quote;
-			amount = fitting;
+			const fitting = Math.min(wallet.maxSpendableAfterFees(ready, reserve).toNumber(), cap);
+			if (quote.amount <= fitting || quote.amount === previous || attempt === MAX_QUOTES) return quote;
+			previous = quote.amount;
+			amount = method.scaleAmount(amount, fitting, quote.amount);
 		}
 	}
 

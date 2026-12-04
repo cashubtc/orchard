@@ -5,8 +5,8 @@ import {OrchardErrorCode} from '#server/modules/error/error.types';
 /** Cashu units are free-form strings; mints conventionally use lowercase slugs */
 const MINT_UNIT_PATTERN = /^[a-z0-9_-]{1,32}$/;
 
-/** Units denominated in bitcoin */
-const BITCOIN_UNITS = new Set(['sat', 'msat', 'btc']);
+/** Units denominated in bitcoin, with the msat one amount of each is worth; btc amounts are sats, per NUT-01 */
+const MSAT_PER_BITCOIN_UNIT: Readonly<Record<string, number>> = {sat: 1000, msat: 1, btc: 1000};
 
 /**
  * Whether a mint unit is denominated in bitcoin.
@@ -14,7 +14,17 @@ const BITCOIN_UNITS = new Set(['sat', 'msat', 'btc']);
  * @returns {boolean} True for sat, msat and btc, in any case
  */
 export function isBitcoinUnit(unit: string | null): boolean {
-	return BITCOIN_UNITS.has(unit?.toLowerCase() ?? '');
+	return msatPerUnit(unit) !== null;
+}
+
+/**
+ * The msat one amount of a mint unit is worth.
+ * @param {string | null} unit - The unit as stored by the mint
+ * @returns {number | null} The msat per amount, in any case; null for units not denominated in bitcoin
+ */
+export function msatPerUnit(unit: string | null): number | null {
+	const key = unit?.toLowerCase() ?? '';
+	return Object.hasOwn(MSAT_PER_BITCOIN_UNIT, key) ? MSAT_PER_BITCOIN_UNIT[key] : null;
 }
 
 /**

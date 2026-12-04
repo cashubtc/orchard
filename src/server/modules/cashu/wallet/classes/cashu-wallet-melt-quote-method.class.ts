@@ -7,6 +7,8 @@ import {
 	type MintInfo,
 	type Wallet,
 } from '@cashu/cashu-ts';
+/* Application Dependencies */
+import {msatPerUnit} from '#server/modules/cashu/cashu.helpers';
 /* Native Dependencies */
 import {walletError} from '#server/modules/cashu/wallet/helpers/cashuwalleterror.helpers';
 import {methodMaxAmount} from '#server/modules/cashu/wallet/helpers/cashuwalletmethod.helpers';
@@ -17,12 +19,15 @@ import type {
 	CashuWalletMeltQuoteResponse,
 } from '#server/modules/cashu/wallet/cashuwallet.types';
 
-const MSAT_PER_UNIT: Readonly<Record<string, number>> = {sat: 1000, msat: 1};
+const MSAT_PER_SAT = 1000;
+/** What Lightning Max prices first from a unit that isn't bitcoin, to learn the mint's rate */
+const RATE_PROBE_MSAT = 10_000 * MSAT_PER_SAT;
 
-/** How a payment method pays out: its melt quote calls, the reserves a quote holds, the proof it was paid, the NUT-17 subscription that watches it (none: polled) and whether its payments confirm onchain; each method overrides only where it differs */
+/** How a payment method pays out: its melt quote calls, the amount it's asked in, the reserves a quote holds, the proof it was paid, the NUT-17 subscription that watches it (none: polled) and whether its payments confirm onchain; each method overrides only where it differs */
 export abstract class CashuWalletMeltQuoteMethod<TQuote extends CashuWalletMeltQuoteResponse = CashuWalletMeltQuoteResponse> {
 	abstract readonly method: 'bolt11' | 'bolt12' | 'onchain';
 	abstract readonly amount: 'required' | 'optional';
+	abstract readonly amount_field: 'amount' | 'amount_msat';
 	readonly socket_kind: 'bolt11_melt_quote' | null = null;
 	readonly tracks_chain: boolean = false;
 
@@ -31,7 +36,7 @@ export abstract class CashuWalletMeltQuoteMethod<TQuote extends CashuWalletMeltQ
 		return Object.hasOwn(MELT_QUOTE_METHODS, method) ? MELT_QUOTE_METHODS[method as keyof typeof MELT_QUOTE_METHODS] : null;
 	}
 
-	/** The method's melt quote call, for an amount in the wallet's unit when the request leaves it open */
+	/** The method's melt quote call, for an amount in the method's own terms when the request leaves it open */
 	protected abstract create(wallet: Wallet, request: string, amount: number | null): Promise<TQuote>;
 
 	/** The mint's current view of a melt quote */
@@ -45,10 +50,16 @@ export abstract class CashuWalletMeltQuoteMethod<TQuote extends CashuWalletMeltQ
 	/** What shows the mint paid a quote, once it has: a preimage or an outpoint */
 	abstract paymentProof(quote: TQuote): string | null;
 
-	/** Ask the mint what paying a request costs */
+	/** Ask the mint what paying a request costs, with the msat asked when the request is a Lightning one that sets none */
 	async quote(wallet: Wallet, request: string, amount: number | null): Promise<CashuWalletMeltQuote> {
 		const quote = await this.create(wallet, request, amount);
-		return {quote_id: quote.quote, amount: quote.amount.toNumber(), expiry: quoteExpiry(quote), reserves: this.reserves(quote)};
+		return {
+			quote_id: quote.quote,
+			amount: quote.amount.toNumber(),
+			amount_msat: this.amount_field === 'amount_msat' ? amount : null,
+			expiry: quoteExpiry(quote),
+			reserves: this.reserves(quote),
+		};
 	}
 
 	/** The reserve for the way chosen to pay a quote: Lightning's one takes no fee_index, each onchain speed has its own */
@@ -63,26 +74,33 @@ export abstract class CashuWalletMeltQuoteMethod<TQuote extends CashuWalletMeltQ
 		return {preferAsync: true};
 	}
 
-	/** Whether an amount for the method can be given in the unit */
-	public takesAmountIn(_unit: string): boolean {
-		return true;
-	}
-
 	/** Most one payment by the method may be at this mint for the unit, when the mint sets a limit */
 	public maxAmount(info: MintInfo, unit: string): number {
 		return methodMaxAmount(info, 5, this.method, unit);
 	}
+
+	/** What Max asks for first, in the method's terms, to spend a budget in the wallet's unit */
+	public async maxStart(_wallet: Wallet, _request: string, budget: number): Promise<number> {
+		return budget;
+	}
+
+	/** What Max asks for next, in the method's terms: the last ask shrunk by the share of its quote that fits */
+	public scaleAmount(amount: number, fitting: number, quoted: number): number {
+		return Amount.from(amount).floorPercent(fitting, quoted).toNumber();
+	}
 }
 
-/** Lightning invoices and offers: one fee reserve, a preimage once paid, and amounts the mint takes in msat */
+/** Lightning invoices and offers: one fee reserve, a preimage once paid, and amounts named in msat whatever the unit, as NUT-23 and NUT-25 ask */
 abstract class CashuWalletLightningMeltQuoteMethod extends CashuWalletMeltQuoteMethod<MeltQuoteBolt11Response> {
 	readonly amount = 'optional';
+	readonly amount_field = 'amount_msat';
 
 	/** The method's melt quote call, for an amount in msat */
 	protected abstract createInMsat(wallet: Wallet, request: string, amount_msat?: number): Promise<MeltQuoteBolt11Response>;
 
-	protected create(wallet: Wallet, request: string, amount: number | null): Promise<MeltQuoteBolt11Response> {
-		return this.createInMsat(wallet, request, amount === null ? undefined : this.toMsat(amount, wallet.unit));
+	/** Checks an amount as a whole number of msat first */
+	protected create(wallet: Wallet, request: string, amount_msat: number | null): Promise<MeltQuoteBolt11Response> {
+		return this.createInMsat(wallet, request, amount_msat === null ? undefined : Amount.from(amount_msat).toNumber());
 	}
 
 	reserves(quote: MeltQuoteBolt11Response): CashuWalletMeltQuoteReserve[] {
@@ -93,14 +111,17 @@ abstract class CashuWalletLightningMeltQuoteMethod extends CashuWalletMeltQuoteM
 		return quote.payment_preimage ?? null;
 	}
 
-	/** Only in sat or msat, which convert to the msat the mint takes */
-	public takesAmountIn(unit: string): boolean {
-		return Object.hasOwn(MSAT_PER_UNIT, unit);
+	/** The budget in whole sats from a bitcoin unit; from any other unit, priced by what the mint asks for a probe amount with its fee reserve, so the first ask leaves room for its own */
+	public async maxStart(wallet: Wallet, request: string, budget: number): Promise<number> {
+		const per_unit = msatPerUnit(wallet.unit);
+		if (per_unit !== null) return toWholeSats(budget * per_unit);
+		const probe = await this.create(wallet, request, RATE_PROBE_MSAT);
+		return this.scaleAmount(RATE_PROBE_MSAT, budget, probe.amount.toNumber() + probe.fee_reserve.toNumber());
 	}
 
-	/** An amount in the wallet's unit as msat, checked as an amount in that unit first */
-	private toMsat(amount: number, unit: string): number {
-		return Amount.from(amount).toNumber() * MSAT_PER_UNIT[unit];
+	/** In whole sats */
+	public scaleAmount(amount: number, fitting: number, quoted: number): number {
+		return toWholeSats(super.scaleAmount(amount, fitting, quoted));
 	}
 }
 
@@ -128,10 +149,11 @@ export class CashuWalletBolt12MeltQuoteMethod extends CashuWalletLightningMeltQu
 	}
 }
 
-/** Addresses, always for an amount; the mint offers a reserve per confirmation speed and pays to an outpoint */
+/** Addresses, always for an amount in the unit, as NUT-30 asks; the mint offers a reserve per confirmation speed and pays to an outpoint */
 export class CashuWalletOnchainMeltQuoteMethod extends CashuWalletMeltQuoteMethod<MeltQuoteOnchainResponse> {
 	readonly method = 'onchain';
 	readonly amount = 'required';
+	readonly amount_field = 'amount';
 	readonly tracks_chain = true;
 
 	protected create(wallet: Wallet, request: string, amount: number | null): Promise<MeltQuoteOnchainResponse> {
@@ -154,6 +176,11 @@ export class CashuWalletOnchainMeltQuoteMethod extends CashuWalletMeltQuoteMetho
 	public meltOptions(fee_index: number | null): CompleteMeltOptions {
 		return {...super.meltOptions(fee_index), extraPayload: {fee_index}};
 	}
+}
+
+/** An msat amount rounded down to whole sats */
+function toWholeSats(amount_msat: number): number {
+	return Math.floor(amount_msat / MSAT_PER_SAT) * MSAT_PER_SAT;
 }
 
 /** The payment methods a wallet pays out by; kept with the classes so nothing else can create them before they're defined */

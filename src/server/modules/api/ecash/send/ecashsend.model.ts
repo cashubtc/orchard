@@ -71,6 +71,9 @@ export class OrchardEcashMeltQuote {
 	@Field(() => Float, {description: 'Amount the payment sends, in the smallest unit'})
 	amount: number;
 
+	@Field(() => Float, {nullable: true, description: 'Msat asked for an invoice or offer that sets none; null when the request sets it'})
+	amount_msat: number | null;
+
 	@Field(() => UnixTimestamp, {nullable: true, description: 'When the melt quote expires; null when the mint sets none'})
 	expiry: number | null;
 
@@ -83,6 +86,7 @@ export class OrchardEcashMeltQuote {
 	constructor(quote: CashuWalletMeltQuoteRecord) {
 		this.quote_id = quote.quote_id;
 		this.amount = quote.amount;
+		this.amount_msat = quote.amount_msat;
 		this.expiry = quote.expiry;
 		this.balance = quote.balance;
 		this.fees = quote.fees.map((fee) => new OrchardEcashMeltQuoteFee(fee));

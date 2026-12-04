@@ -323,6 +323,16 @@ export class OrchardNut4Method {
 	}
 }
 
+@ObjectType({description: 'NUT-05 method-specific melting options'})
+export class OrchardNut5MethodOptions {
+	@Field({nullable: true, description: 'Whether bolt11 invoices without an amount can be paid'})
+	amountless?: boolean;
+
+	constructor(options: CashuNut5Method['options']) {
+		this.amountless = options?.amountless;
+	}
+}
+
 @ObjectType({description: 'NUT-05 melting method details'})
 export class OrchardNut5Method {
 	@Field(() => String, {description: 'Payment method identifier'})
@@ -340,12 +350,16 @@ export class OrchardNut5Method {
 	@Field({nullable: true, description: 'Maximum melting amount'})
 	max_amount?: number;
 
+	@Field(() => OrchardNut5MethodOptions, {nullable: true, description: 'Method-specific melting options'})
+	options?: OrchardNut5MethodOptions;
+
 	constructor(method: CashuNut5Method) {
 		this.method = method.method;
 		this.unit = method.unit;
 		this.amountless = method.amountless;
 		this.min_amount = method.min_amount;
 		this.max_amount = method.max_amount;
+		this.options = method.options ? new OrchardNut5MethodOptions(method.options) : null;
 	}
 }
 

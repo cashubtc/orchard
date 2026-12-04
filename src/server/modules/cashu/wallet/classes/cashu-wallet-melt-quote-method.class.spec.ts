@@ -32,11 +32,11 @@ describe('CashuWalletMeltQuoteMethod', () => {
 		],
 		outpoint: 'txid:0',
 	} as unknown as MeltQuoteOnchainResponse;
-	const walletIn = (unit: string) =>
+	const walletIn = (unit: string, quoted = lightning) =>
 		({
 			unit,
-			createMeltQuoteBolt11: jest.fn(async () => lightning),
-			createMeltQuoteBolt12: jest.fn(async () => lightning),
+			createMeltQuoteBolt11: jest.fn(async () => quoted),
+			createMeltQuoteBolt12: jest.fn(async () => quoted),
 			createMeltQuoteOnchain: jest.fn(async () => address),
 			checkMeltQuoteBolt11: jest.fn(async () => lightning),
 			checkMeltQuote: jest.fn(async () => address),
@@ -47,34 +47,58 @@ describe('CashuWalletMeltQuoteMethod', () => {
 		expect([CashuWalletMeltQuoteMethod.find('custom'), CashuWalletMeltQuoteMethod.find('constructor')]).toEqual([null, null]);
 	});
 
-	it('takes Lightning amounts only in sat or msat, and onchain amounts in any unit', () => {
-		expect(['sat', 'msat', 'usd'].map((unit) => bolt11.takesAmountIn(unit))).toEqual([true, true, false]);
-		expect([bolt12.takesAmountIn('usd'), onchain.takesAmountIn('usd')]).toEqual([false, true]);
+	it('takes Lightning amounts in msat and onchain amounts in the unit', () => {
+		expect([bolt11, bolt12, onchain].map((method) => method.amount_field)).toEqual(['amount_msat', 'amount_msat', 'amount']);
 	});
 
-	it('quotes a Lightning request with its one reserve, sending an amount in msat only when given one', async () => {
+	it('quotes a Lightning request with its one reserve, sending an amount only when given one and saying what it asked', async () => {
 		const wallet = walletIn('sat');
 		expect(await bolt11.quote(wallet, 'lnbc100n1fake', null)).toEqual({
 			quote_id: 'melt-1',
 			amount: 25,
+			amount_msat: null,
 			expiry: null,
 			reserves: [{fee_index: null, estimated_blocks: null, fee_reserve: 2}],
 		});
-		await bolt11.quote(wallet, 'lnbc1fake', 25);
+		expect((await bolt11.quote(wallet, 'lnbc1fake', 25_000)).amount_msat).toBe(25_000);
 		expect(wallet.createMeltQuoteBolt11).toHaveBeenNthCalledWith(1, 'lnbc100n1fake', undefined);
 		expect(wallet.createMeltQuoteBolt11).toHaveBeenNthCalledWith(2, 'lnbc1fake', 25_000);
 	});
 
-	it('sends a Lightning amount in msat from an msat wallet unchanged', async () => {
-		const wallet = walletIn('msat');
+	it('sends a Lightning amount in msat whatever the unit paying it', async () => {
+		const wallet = walletIn('usd');
 		await bolt12.quote(wallet, 'lno1fake', 25_000);
 		expect(wallet.createMeltQuoteBolt12).toHaveBeenCalledWith('lno1fake', 25_000);
 	});
 
-	it('refuses a Lightning amount that is not one in the wallet unit before converting it', async () => {
+	it('refuses a Lightning amount that is not a whole msat', async () => {
 		const wallet = walletIn('sat');
 		await expect(bolt11.quote(wallet, 'lnbc1fake', 2.5)).rejects.toThrow('Invalid number amount: 2.5');
 		expect(wallet.createMeltQuoteBolt11).not.toHaveBeenCalled();
+	});
+
+	it('starts Max at the budget, in whole sats for Lightning from a bitcoin unit, without asking the mint', async () => {
+		const [sat, msat, btc] = [walletIn('sat'), walletIn('msat'), walletIn('btc')];
+		expect(await bolt12.maxStart(sat, 'lno1fake', 98)).toBe(98_000);
+		expect(await bolt12.maxStart(msat, 'lno1fake', 98_500)).toBe(98_000);
+		expect(await bolt12.maxStart(btc, 'lno1fake', 98)).toBe(98_000);
+		expect(await onchain.maxStart(sat, 'bcrt1qfake', 50)).toBe(50);
+		expect(sat.createMeltQuoteBolt12).not.toHaveBeenCalled();
+		expect(msat.createMeltQuoteBolt12).not.toHaveBeenCalled();
+		expect(btc.createMeltQuoteBolt12).not.toHaveBeenCalled();
+		expect(sat.createMeltQuoteOnchain).not.toHaveBeenCalled();
+	});
+
+	it('starts Lightning Max from another unit at what the mint asks for 10,000 sats, its fee reserve included', async () => {
+		const wallet = walletIn('usd', {...lightning, amount: Amount.from(950)});
+		expect(await bolt12.maxStart(wallet, 'lno1fake', 2300)).toBe(24_159_000);
+		expect(wallet.createMeltQuoteBolt12).toHaveBeenCalledWith('lno1fake', 10_000_000);
+	});
+
+	it('shrinks the next Max ask by the share of its quote that fits, Lightning in whole sats', () => {
+		expect(bolt12.scaleAmount(100_000, 98, 100)).toBe(98_000);
+		expect(bolt12.scaleAmount(24_210_000, 2290, 2301)).toBe(24_094_000);
+		expect(onchain.scaleAmount(100, 94, 100)).toBe(94);
 	});
 
 	it('quotes an address for an amount with a reserve per speed, showing a malformed block estimate as unknown', async () => {
@@ -82,6 +106,7 @@ describe('CashuWalletMeltQuoteMethod', () => {
 		expect(await onchain.quote(wallet, 'bcrt1qfake', 50)).toEqual({
 			quote_id: 'melt-2',
 			amount: 50,
+			amount_msat: null,
 			expiry: 1_000,
 			reserves: [
 				{fee_index: 0, estimated_blocks: 1, fee_reserve: 6},

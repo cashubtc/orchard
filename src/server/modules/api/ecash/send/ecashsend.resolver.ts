@@ -53,10 +53,15 @@ export class EcashSendResolver {
 		@Args('amount', {
 			type: () => Float,
 			nullable: true,
-			description:
-				'Amount to send in the smallest unit: required for onchain and for invoices and offers that set none, in sat or msat for Lightning',
+			description: 'Amount to send onchain, in the smallest unit; required for onchain',
 		})
 		amount: number | null,
+		@Args('amount_msat', {
+			type: () => Float,
+			nullable: true,
+			description: 'Amount for an invoice or offer that sets none, in msat, whatever the unit',
+		})
+		amount_msat: number | null,
 		@Args('max', {nullable: true, defaultValue: false, description: 'Quote the most the wallet can pay instead of an amount'})
 		max: boolean,
 	): Promise<OrchardEcashMeltQuote> {
@@ -69,6 +74,7 @@ export class EcashSendResolver {
 			unit: normalizeMintUnit(unit),
 			request,
 			amount: amount ?? null,
+			amount_msat: amount_msat ?? null,
 			max,
 		});
 	}

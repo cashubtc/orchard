@@ -73,14 +73,22 @@ describe('EcashSendService', () => {
 			unit: 'sat',
 			request: 'bc1qaddress',
 			amount: 50,
+			amount_msat: null,
 			max: false,
 		};
 		const fee = {fee_index: 0, estimated_blocks: 1, fee: 6, total: 56, sufficient: true};
-		cashuWalletMeltService.newQuote.mockResolvedValue({quote_id: 'melt-1', amount: 50, expiry: null, balance: 100, fees: [fee]});
+		cashuWalletMeltService.newQuote.mockResolvedValue({
+			quote_id: 'melt-1',
+			amount: 50,
+			amount_msat: null,
+			expiry: null,
+			balance: 100,
+			fees: [fee],
+		});
 		const result = await ecashSendService.newMeltQuote('TAG', quote_request);
 		expect(cashuWalletMeltService.newQuote).toHaveBeenCalledWith(quote_request);
 		expect(result).toBeInstanceOf(OrchardEcashMeltQuote);
-		expect(result).toMatchObject({quote_id: 'melt-1', amount: 50, expiry: null, balance: 100, fees: [fee]});
+		expect(result).toMatchObject({quote_id: 'melt-1', amount: 50, amount_msat: null, expiry: null, balance: 100, fees: [fee]});
 		expect(result.fees[0]).toBeInstanceOf(OrchardEcashMeltQuoteFee);
 	});
 

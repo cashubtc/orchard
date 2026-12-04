@@ -144,7 +144,7 @@ export type CashuWalletSendTokenPreview = CashuWalletSpendEstimate & {
 	balance: number;
 };
 
-/** A request for a melt quote from a wallet mint: amount in the unit, null when the request sets it; max asks for the most the wallet can pay */
+/** A request for a melt quote from a wallet mint: an onchain amount in the unit, a Lightning one in msat, null when the request sets it; max asks for the most the wallet can pay */
 export type CashuWalletMeltQuoteRequest = {
 	user_id: string;
 	mint_id: string;
@@ -152,6 +152,7 @@ export type CashuWalletMeltQuoteRequest = {
 	unit: string;
 	request: string;
 	amount: number | null;
+	amount_msat: number | null;
 	max: boolean;
 };
 
@@ -162,10 +163,11 @@ export type CashuWalletMeltQuoteReserve = {
 	fee_reserve: number;
 };
 
-/** A melt quote as the wallet reads it from the mint */
+/** A melt quote as the wallet reads it from the mint, with the msat it asked when the wallet named the Lightning amount */
 export type CashuWalletMeltQuote = {
 	quote_id: string;
 	amount: number;
+	amount_msat: number | null;
 	expiry: number | null;
 	reserves: CashuWalletMeltQuoteReserve[];
 };

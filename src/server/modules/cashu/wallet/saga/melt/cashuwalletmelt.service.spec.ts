@@ -104,6 +104,7 @@ describe('CashuWalletMeltService', () => {
 			unit: 'sat',
 			request: 'lnbc100n1fake',
 			amount: null,
+			amount_msat: null,
 			max: false,
 			...changes,
 		});
@@ -170,6 +171,7 @@ describe('CashuWalletMeltService', () => {
 			expect(await quote(mint_id)).toEqual({
 				quote_id: 'melt-1',
 				amount: 10,
+				amount_msat: null,
 				expiry: EXPIRY,
 				balance: 100,
 				fees: [{fee_index: null, estimated_blocks: null, fee: 2, total: 12, sufficient: true}],
@@ -177,15 +179,16 @@ describe('CashuWalletMeltService', () => {
 			expect(meltQuotesSent('bolt11')).toEqual([{unit: 'sat', request: 'lnbc100n1fake'}]);
 		});
 
-		it('sends the amount in msat for an invoice that sets none, trimming the request', async () => {
+		it('sends the msat asked for an invoice that sets none, trimming the request', async () => {
 			const mint_id = await funded();
-			expect(await quote(mint_id, {request: '  lnbc1fake\n', amount: 25})).toMatchObject({amount: 25});
+			expect(await quote(mint_id, {request: '  lnbc1fake\n', amount_msat: 25_000})).toMatchObject({amount: 25, amount_msat: 25_000});
 			expect(meltQuotesSent('bolt11')).toEqual([{unit: 'sat', request: 'lnbc1fake', options: {amountless: {amount_msat: 25_000}}}]);
 		});
 
 		it('prices each onchain speed the mint offers', async () => {
 			const mint_id = await funded();
 			const melt = await quote(mint_id, {method: 'onchain', request: 'bcrt1qfake', amount: 50});
+			expect(melt.amount_msat).toBeNull();
 			expect(melt.fees).toEqual([
 				{fee_index: 0, estimated_blocks: 1, fee: 6, total: 56, sufficient: true},
 				{fee_index: 1, estimated_blocks: 6, fee: 4, total: 54, sufficient: true},
@@ -213,6 +216,7 @@ describe('CashuWalletMeltService', () => {
 			const mint_id = await funded();
 			expect(await quote(mint_id, {method: 'bolt12', request: 'lno1fake', max: true})).toMatchObject({
 				amount: 98,
+				amount_msat: 98_000,
 				fees: [{fee: 2, total: 100, sufficient: true}],
 			});
 			expect(meltQuotesSent('bolt12').map((body) => body.options.amountless.amount_msat)).toEqual([100_000, 98_000]);
@@ -245,14 +249,14 @@ describe('CashuWalletMeltService', () => {
 			expect(meltQuotesSent('bolt12')).toHaveLength(3);
 		});
 
-		it('takes the first quote when the mint sets the amount itself, as for a fixed-amount offer', async () => {
+		it('stops once a smaller ask gets the same quote, as when the mint sets the amount itself', async () => {
 			const mint_id = await funded(50);
 			orchard().melt_quote_defaults.amount = 60;
 			expect(await quote(mint_id, {method: 'bolt12', request: 'lno1fake', max: true})).toMatchObject({
 				amount: 60,
 				fees: [{sufficient: false}],
 			});
-			expect(meltQuotesSent('bolt12')).toHaveLength(1);
+			expect(meltQuotesSent('bolt12')).toHaveLength(2);
 		});
 
 		it('refuses max from an empty wallet without asking the mint', async () => {
@@ -480,12 +484,8 @@ describe('CashuWalletMeltService', () => {
 		it.each<[string, Partial<CashuWalletMeltQuoteRequest>, string]>([
 			['an onchain payment without an amount', {method: 'onchain', request: 'bcrt1qfake'}, 'An amount is required for onchain'],
 			['a method the wallet does not pay by', {method: 'custom'}, "Can't pay by custom"],
-			['a Lightning amount in a unit other than sat or msat', {unit: 'usd', amount: 25}, "Can't set a bolt11 amount in usd"],
-			[
-				'max on Lightning in a unit other than sat or msat',
-				{method: 'bolt12', unit: 'usd', max: true},
-				"Can't set a bolt12 amount in usd",
-			],
+			['a Lightning amount in the unit', {amount: 25}, 'bolt11 takes amount_msat'],
+			['an onchain amount in msat', {method: 'onchain', request: 'bcrt1qfake', amount_msat: 25_000}, 'onchain takes amount'],
 			["another user's mint", {user_id: 'user-2'}, 'Mint not found in this wallet'],
 		])('refuses %s', async (_label, changes, details) => {
 			const mint_id = await funded();
