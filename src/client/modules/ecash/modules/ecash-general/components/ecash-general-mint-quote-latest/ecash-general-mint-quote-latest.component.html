@@ -45,24 +45,30 @@
 }
 
 <ng-template #head>
-	<div class="flex flex-items-center flex-gap-0-5 w-full">
-		<orc-ecash-general-method-chip [method]="method()" (open)="methods.emit()"></orc-ecash-general-method-chip>
-		<orc-ecash-general-mint-chip
-			class="flex-1"
-			[mint]="mint()"
-			[balance]="balance()"
-			[unit]="unit()"
-			[selectable]="true"
-			(open)="onOpenMints()"
-		></orc-ecash-general-mint-chip>
-		@if (chips().length > 1) {
-			<orc-ecash-general-unit-picker
-				[chips]="chips()"
-				[selected]="unit()"
-				title="Receive in"
-				[caption]="'Units ' + mint().display_name + ' takes'"
-				(select)="onUnit($event)"
-			></orc-ecash-general-unit-picker>
+	<div class="flex flex-column flex-items-center flex-gap-1 w-full">
+		<div class="flex flex-items-center flex-wrap flex-gap-0-5 w-full">
+			<orc-ecash-general-method-chip [method]="method()" (open)="methods.emit()"></orc-ecash-general-method-chip>
+			@if (unit_pill()) {
+				<orc-ecash-general-unit-picker
+					[chips]="chips()"
+					[selected]="unit()"
+					title="Receive in"
+					[caption]="'Units ' + mint().display_name + ' takes'"
+					(select)="onUnit($event)"
+				></orc-ecash-general-unit-picker>
+			}
+			<orc-ecash-general-mint-chip
+				[class.flex-1]="!unit_pill()"
+				[class.w-full]="unit_pill()"
+				[mint]="mint()"
+				[balance]="balance()"
+				[unit]="unit()"
+				[selectable]="true"
+				(open)="onOpenMints()"
+			></orc-ecash-general-mint-chip>
+		</div>
+		@if (!sheet && chips().length > 1) {
+			<orc-cashu-unit-chips [chips]="chips()" [selected]="unit()" [show_unit]="true" (select)="onUnit($event)"></orc-cashu-unit-chips>
 		}
 	</div>
 </ng-template>

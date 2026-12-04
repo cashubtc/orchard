@@ -2,6 +2,7 @@
 import {ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, output, signal} from '@angular/core';
 import {takeUntilDestroyed, toObservable} from '@angular/core/rxjs-interop';
 /* Vendor Dependencies */
+import {MatBottomSheetRef} from '@angular/material/bottom-sheet';
 import {switchMap, tap} from 'rxjs';
 /* Application Dependencies */
 import {FormPanelMotionService} from '@client/modules/form/services/form-panel-motion/form-panel-motion.service';
@@ -29,6 +30,9 @@ export class EcashGeneralMintQuoteLatestComponent {
 	private readonly ecashService = inject(EcashService);
 	private readonly motion = inject(FormPanelMotionService);
 
+	/** In a bottom sheet the units sit behind a pill; in a side panel they show as chips */
+	public readonly sheet: boolean = inject(MatBottomSheetRef, {optional: true}) !== null;
+
 	public readonly method = input.required<EcashMethod>();
 	public readonly target = input.required<EcashReceiveTarget>();
 	public readonly mints = input.required<EcashMint[]>();
@@ -54,6 +58,9 @@ export class EcashGeneralMintQuoteLatestComponent {
 			.getMintUnits(this.method())
 			.map((unit) => ({unit, amount: getEcashMintBalance(this.balances(), this.mint().id, unit) ?? 0})),
 	);
+
+	/** In a bottom sheet the units sit behind a pill beside the method, moving the mint to a row of its own */
+	public readonly unit_pill = computed(() => this.sheet && this.chips().length > 1);
 
 	/** What the mint holds in the unit */
 	public readonly balance = computed(() => getEcashMintBalance(this.balances(), this.mint().id, this.unit()));

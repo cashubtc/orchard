@@ -99,11 +99,11 @@ describe('EcashGeneralMintQuoteLatestComponent', () => {
 		expect(quoted).toHaveBeenCalledOnceWith(latest);
 	});
 
-	it('offers the units the mint takes the method in, opening the latest offer in the one picked', () => {
+	it('offers the units the mint takes the method in as chips in a side panel, opening the latest offer in the one picked', () => {
 		expect(component.chips().map((chip) => chip.unit)).toEqual(['sat', 'usd']);
-		expect(screen('orc-ecash-general-unit-picker')).not.toBeNull();
+		expect(screen('orc-ecash-general-unit-picker')).toBeNull();
 
-		component.onUnit('usd');
+		screen('orc-cashu-unit-chips .cashu-unit-chip:not(.orc-pill-selected)')!.click();
 		fixture.detectChanges();
 		expect(ecash_service.openMintQuote).toHaveBeenCalledWith({mint_id: 'cedar', method: 'bolt12', unit: 'usd'});
 	});
@@ -114,11 +114,11 @@ describe('EcashGeneralMintQuoteLatestComponent', () => {
 		expect(ecash_service.openMintQuote).toHaveBeenCalledTimes(1);
 	});
 
-	it('opens the latest offer of the mint picked, with no unit picker where it takes the method in one unit', () => {
+	it('opens the latest offer of the mint picked, with no unit chips where it takes the method in one unit', () => {
 		component.onPickMint(fern);
 		fixture.detectChanges();
 		expect(ecash_service.openMintQuote).toHaveBeenCalledWith({mint_id: 'fern', method: 'bolt12', unit: 'sat'});
-		expect(screen('orc-ecash-general-unit-picker')).toBeNull();
+		expect(screen('orc-cashu-unit-chips')).toBeNull();
 	});
 
 	it('says why the offer couldn’t be opened, in the mint’s own words, and tries again', () => {
