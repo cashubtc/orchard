@@ -2,7 +2,7 @@
 import {ComponentFixture, TestBed, fakeAsync, tick} from '@angular/core/testing';
 /* Vendor Dependencies */
 import {MatBottomSheetRef} from '@angular/material/bottom-sheet';
-import {Subject, of, throwError} from 'rxjs';
+import {NEVER, Subject, of, throwError} from 'rxjs';
 /* Application Dependencies */
 import {FormPanelRef} from '@client/modules/form/services/form-panel/form-panel-ref';
 import {FormPanelMotionService} from '@client/modules/form/services/form-panel-motion/form-panel-motion.service';
@@ -248,6 +248,14 @@ describe('EcashGeneralSendTokenComponent', () => {
 			const keys: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('.form-keypad-key'));
 			for (const digit of ['2', '1']) keys.find((key) => key.textContent?.trim() === digit)?.click();
 			expect(component.amount()).toBe(21);
+		});
+
+		it('holds the keypad still while Max finds the most, so a tap isn’t overwritten', () => {
+			ecash_service.previewSendToken.and.returnValue(NEVER);
+			component.onMax();
+			fixture.detectChanges();
+			const keys: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('.form-keypad-key'));
+			expect(keys.every((key) => key.disabled)).toBeTrue();
 		});
 
 		it('folds the memo behind its toggle, which swaps it in for the keypad', () => {

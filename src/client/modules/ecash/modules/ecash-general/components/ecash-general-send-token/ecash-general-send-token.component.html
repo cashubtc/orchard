@@ -10,9 +10,12 @@
 			(open)="onOpenMints()"
 		>
 			@if (!sheet) {
-				<ng-container ngProjectAs="[mint-chip-action]">
-					<ng-container *ngTemplateOutlet="max_button"></ng-container>
-				</ng-container>
+				<orc-ecash-general-max-button
+					mint-chip-action
+					[busy]="maxing()"
+					[disabled]="creating()"
+					(max)="onMax()"
+				></orc-ecash-general-max-button>
 			}
 		</orc-ecash-general-mint-chip>
 	</div>
@@ -50,7 +53,7 @@
 					(select)="onUnit($event)"
 				></orc-ecash-general-unit-picker>
 			}
-			<ng-container *ngTemplateOutlet="max_button"></ng-container>
+			<orc-ecash-general-max-button [busy]="maxing()" [disabled]="creating()" (max)="onMax()"></orc-ecash-general-max-button>
 		</div>
 	}
 	@if (!sheet || memo_open()) {
@@ -60,7 +63,7 @@
 		<orc-form-keypad
 			class="w-full"
 			[decimal]="amount_entry.decimals() > 0"
-			[disabled]="creating()"
+			[disabled]="creating() || maxing()"
 			(key)="amount_entry.onKey($event)"
 		></orc-form-keypad>
 	}
@@ -103,20 +106,3 @@
 		></orc-ecash-general-mint-picker>
 	</ng-template>
 </orc-form-panel-picker>
-
-<ng-template #max_button>
-	<button
-		type="button"
-		class="ecash-send-token-max orc-pill orc-pill-outlined orc-pill-small"
-		matRipple
-		aria-label="Use the full balance"
-		[disabled]="maxing() || creating()"
-		(click)="onMax()"
-	>
-		@if (maxing()) {
-			<mat-spinner diameter="16"></mat-spinner>
-		} @else {
-			Max
-		}
-	</button>
-</ng-template>

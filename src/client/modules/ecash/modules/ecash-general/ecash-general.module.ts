@@ -60,6 +60,7 @@ import {EcashGeneralMintQuoteLatestComponent} from './components/ecash-general-m
 import {EcashGeneralOfferNewComponent} from './components/ecash-general-offer-new/ecash-general-offer-new.component';
 import {EcashGeneralPayToComponent} from './components/ecash-general-pay-to/ecash-general-pay-to.component';
 import {EcashGeneralPayReviewComponent} from './components/ecash-general-pay-review/ecash-general-pay-review.component';
+import {EcashGeneralMaxButtonComponent} from './components/ecash-general-max-button/ecash-general-max-button.component';
 
 @NgModule({
 	declarations: [
@@ -101,6 +102,7 @@ import {EcashGeneralPayReviewComponent} from './components/ecash-general-pay-rev
 		EcashGeneralOfferNewComponent,
 		EcashGeneralPayToComponent,
 		EcashGeneralPayReviewComponent,
+		EcashGeneralMaxButtonComponent,
 	],
 	imports: [
 		CommonModule,
