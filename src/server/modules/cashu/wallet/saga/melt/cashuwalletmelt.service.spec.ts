@@ -389,7 +389,7 @@ describe('CashuWalletMeltService', () => {
 			const paying = await pay(mint_id, quote_id, {method: 'onchain', fee_index: 2});
 			orchard().settleMelt(quote_id, 'UNPAID');
 			await recovery.reconcileOperations();
-			expect(await reload(paying.id)).toMatchObject({state: WalletOperationState.FAILED, error: 'Payment failed'});
+			expect(await reload(paying.id)).toMatchObject({state: WalletOperationState.FAILED, error: null});
 			expect(await balance()).toBe(100);
 		});
 

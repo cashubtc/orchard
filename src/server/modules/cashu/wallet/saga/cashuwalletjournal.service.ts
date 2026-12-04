@@ -69,8 +69,12 @@ export class CashuWalletJournalService {
 		return this.transition(operation, WalletOperationState.FINALIZED, {...changes, error: null});
 	}
 
-	/** Give the operation's inputs back and mark it failed, keeping as spent any the mint reports spent */
-	public async fail(operation: CashuWalletOperation, reason: string, spent: Pick<Proof, 'secret'>[] = []): Promise<CashuWalletOperation> {
+	/** Give the operation's inputs back and mark it failed with the mint's reason, if it gave one, keeping as spent any the mint reports spent */
+	public async fail(
+		operation: CashuWalletOperation,
+		reason: string | null,
+		spent: Pick<Proof, 'secret'>[] = [],
+	): Promise<CashuWalletOperation> {
 		await this.cashuWalletProofService.releaseInputs(
 			operation.id,
 			spent.map((proof) => proof.secret),

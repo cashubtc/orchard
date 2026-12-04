@@ -312,13 +312,13 @@ export class CashuWalletMeltService {
 		});
 	}
 
-	/** An unpaid melt: inputs the mint still holds wait on it, otherwise they come back and the melt fails with the mint's reason */
+	/** An unpaid melt: inputs the mint still holds wait on it, otherwise they come back and the melt fails with the mint's reason, or none when it gave none */
 	private async unpaid(operation: CashuWalletOperation, wallet: Wallet, error?: unknown): Promise<CashuWalletOperation> {
 		const states = await this.cashuWalletJournalService.checkInputs(wallet, this.readInputs(operation));
 		if (!states || states.pending.length > 0) {
 			return this.cashuWalletJournalService.wait(operation, error ?? 'Mint still holds the payment');
 		}
-		const reason = error === undefined ? 'Payment failed' : describeMintError(error);
+		const reason = error === undefined ? null : describeMintError(error);
 		return this.cashuWalletJournalService.fail(operation, reason, states.spent);
 	}
 
