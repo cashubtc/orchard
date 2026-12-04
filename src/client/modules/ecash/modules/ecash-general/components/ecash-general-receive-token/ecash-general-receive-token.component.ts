@@ -4,6 +4,7 @@ import {
 	Component,
 	DestroyRef,
 	Injector,
+	OnInit,
 	afterNextRender,
 	computed,
 	inject,
@@ -56,7 +57,7 @@ const ALREADY_CLAIMED = 'This token was already claimed.';
 	styleUrl: './ecash-general-receive-token.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class EcashGeneralReceiveTokenComponent {
+export class EcashGeneralReceiveTokenComponent implements OnInit {
 	private readonly ecashService = inject(EcashService);
 	private readonly panelRef = inject(FormPanelRef);
 	private readonly motion = inject(FormPanelMotionService);
@@ -69,6 +70,8 @@ export class EcashGeneralReceiveTokenComponent {
 
 	public readonly mints = input.required<EcashMint[]>();
 	public readonly balances = input.required<EcashBalance[]>();
+	/** A token pasted elsewhere, which the field opens with */
+	public readonly token = input<string | null>(null);
 
 	public readonly methods = output<void>();
 	public readonly received = output<EcashOperation>();
@@ -150,6 +153,12 @@ export class EcashGeneralReceiveTokenComponent {
 				takeUntilDestroyed(),
 			)
 			.subscribe((check) => this.onChecked(check));
+	}
+
+	/** Opens on a token handed over from Pay to, checking it as if pasted */
+	ngOnInit(): void {
+		const token = this.token();
+		if (token) this.form.controls.token.setValue(token);
 	}
 
 	/* *******************************************************

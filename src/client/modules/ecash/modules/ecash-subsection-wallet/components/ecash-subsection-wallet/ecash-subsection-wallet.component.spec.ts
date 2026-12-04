@@ -67,6 +67,7 @@ describe('EcashSubsectionWalletComponent', () => {
 		getOperationsData: jasmine.createSpy('getOperationsData'),
 		watchSettled: jasmine.createSpy('watchSettled'),
 		watchOperation: jasmine.createSpy('watchOperation'),
+		watchEnded: jasmine.createSpy('watchEnded'),
 		watchMintQuote: jasmine.createSpy('watchMintQuote'),
 		clearBalancesCache: jasmine.createSpy('clearBalancesCache'),
 		clearMintsCache: jasmine.createSpy('clearMintsCache'),
@@ -110,6 +111,8 @@ describe('EcashSubsectionWalletComponent', () => {
 		role = UserRole.Reader;
 		bitcoin_service.loadBitcoinOraclePrice.calls.reset();
 		ecash_service.watchMintQuote.calls.reset();
+		ecash_service.watchOperation.calls.reset();
+		ecash_service.watchEnded.calls.reset();
 		ecash_service.loadBalances.and.returnValue(of(balances));
 		ecash_service.loadMintStatuses.and.returnValue(of([]));
 		ecash_service.loadSeed.and.returnValue(of(new EcashSeed({created_at: 1, backed_up_at: null})));
@@ -290,20 +293,44 @@ describe('EcashSubsectionWalletComponent', () => {
 		expect(ecash_service.getOperationsData).toHaveBeenCalledTimes(1);
 	});
 
-	it('follows a send the panel was still reclaiming as it closed, reloading balances and activity once it settles', async () => {
+	it('follows a send the panel was still reclaiming as it closed, reloading balances and activity once it ends', async () => {
 		await create();
-		const watched = new Subject<EcashOperation>();
-		ecash_service.watchOperation.and.returnValue(watched);
-		form_panel_service.open.and.returnValue({afterClosed: () => of({send_id: 'op-9'})});
+		const ended = new Subject<EcashOperation>();
+		ecash_service.watchEnded.and.returnValue(ended);
+		form_panel_service.open.and.returnValue({afterClosed: () => of({operation_id: 'op-9'})});
 		component.onSend();
-		expect(ecash_service.watchOperation).toHaveBeenCalledOnceWith('op-9');
+		expect(ecash_service.watchEnded).toHaveBeenCalledOnceWith('op-9');
 
 		ecash_service.loadBalances.calls.reset();
 		const sent = new EcashOperation({...operation, id: 'op-9', type: WalletOperationType.Send});
-		watched.next(new EcashOperation({...sent, state: WalletOperationState.Pending}));
-		expect(ecash_service.loadBalances).not.toHaveBeenCalled();
-		watched.next(new EcashOperation({...sent, state: WalletOperationState.Reclaimed}));
+		ended.next(new EcashOperation({...sent, state: WalletOperationState.Reclaimed}));
 		expect(ecash_service.loadBalances).toHaveBeenCalled();
+	});
+
+	it("follows a payment the panel left running, reloading once it ends, failed too, with the Orchard mint's reserves when it paid from there", async () => {
+		await create();
+		const ended = new Subject<EcashOperation>();
+		ecash_service.watchEnded.and.returnValue(ended);
+		form_panel_service.open.and.returnValue({afterClosed: () => of({operation_id: 'op-7'})});
+		component.onSend();
+
+		ecash_service.loadBalances.calls.reset();
+		mint_service.loadMintReserves.calls.reset();
+		const payment = new EcashOperation({...operation, id: 'op-7', type: WalletOperationType.Melt});
+		ended.next(new EcashOperation({...payment, state: WalletOperationState.Failed}));
+		expect(ecash_service.loadBalances).toHaveBeenCalled();
+		expect(mint_service.loadMintReserves).toHaveBeenCalledTimes(1);
+	});
+
+	it('opens Receive on a token Pay to handed over', async () => {
+		await create();
+		form_panel_service.open.and.returnValue({afterClosed: () => of(undefined)});
+		component.onSend();
+		const [, {data}] = form_panel_service.open.calls.mostRecent().args;
+		data.receive('cashuBexampletoken');
+		const [, {data: receiving}] = form_panel_service.open.calls.mostRecent().args;
+		expect(receiving.direction).toBe('receive');
+		expect(receiving.token).toBe('cashuBexampletoken');
 	});
 
 	describe('receiving by Lightning', () => {

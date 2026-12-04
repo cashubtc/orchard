@@ -4,6 +4,7 @@
 		[inert]="methods_picker.covering()"
 		[mints]="data.mints()"
 		[balances]="data.balances()"
+		[token]="data.token"
 		(methods)="onMethods()"
 		(received)="data.changed($event)"
 	></orc-ecash-general-receive-token>
@@ -46,7 +47,7 @@
 	}
 }
 
-@if (data.direction === 'send' && method() === 'ecash') {
+@if (data.direction === 'send') {
 	@if (sent(); as operation) {
 		<orc-ecash-general-sent-token
 			animate.enter="orc-panel-screen-in"
@@ -56,7 +57,22 @@
 			(changed)="data.changed($event)"
 		></orc-ecash-general-sent-token>
 	} @else if (send_start; as start) {
-		@if (start.mint.host) {
+		@if (method() !== 'ecash') {
+			@if (pay_start; as pay) {
+				<orc-ecash-general-pay-to
+					animate.enter="orc-panel-screen-in"
+					[inert]="methods_picker.covering()"
+					[method]="method()"
+					[kinds]="pay_kinds()"
+					[start]="pay"
+					[mints]="data.mints()"
+					[balances]="data.balances()"
+					(methods)="onMethods()"
+					(receive)="data.receive($event)"
+					(moved)="data.changed($event)"
+				></orc-ecash-general-pay-to>
+			}
+		} @else if (start.mint.host) {
 			<orc-ecash-general-send-token
 				animate.leave="orc-panel-screen-out"
 				[inert]="methods_picker.covering()"

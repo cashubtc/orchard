@@ -458,10 +458,28 @@ export class EcashService {
 		return operation.state === WalletOperationState.Executing ? this.watchSettled(operation.id) : of(operation);
 	}
 
+	/** An operation once it ends: finished, taken back or failed, past executing and pending alike */
+	public watchEnded(id: string): Observable<EcashOperation> {
+		return this.watchOperation(id).pipe(
+			filter((operation) => this.hasEnded(operation)),
+			take(1),
+		);
+	}
+
+	/** An operation as it ends: as it came when it already has, else once its watch sees it end */
+	public finish(operation: EcashOperation): Observable<EcashOperation> {
+		return this.hasEnded(operation) ? of(operation) : this.watchEnded(operation.id);
+	}
+
 	/** A mint quote now, then each change until it takes no more payments; unsubscribing ends the watch */
 	public watchMintQuote(id: string): Observable<EcashMintQuote> {
 		return this.apiSocketService
 			.subscribe<EcashMintQuoteWatchResponse>(ECASH_MINT_QUOTE_WATCH_SUBSCRIPTION, {id})
 			.pipe(map((data) => new EcashMintQuote(data.ecash_mint_quote_watch)));
+	}
+
+	/** Whether an operation has ended: finished, taken back or failed */
+	private hasEnded(operation: EcashOperation): boolean {
+		return [WalletOperationState.Finalized, WalletOperationState.Reclaimed, WalletOperationState.Failed].includes(operation.state);
 	}
 }

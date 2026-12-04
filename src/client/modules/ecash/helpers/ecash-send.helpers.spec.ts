@@ -3,7 +3,7 @@ import type {PaymentBolt11, PaymentBolt12, PaymentOnchain} from '@client/modules
 /* Native Dependencies */
 import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
 /* Local Dependencies */
-import {findEcashToken, pickEcashSendOption} from './ecash-send.helpers';
+import {findEcashToken, getEcashRequestAmount, pickEcashSendOption} from './ecash-send.helpers';
 
 const NOW = 1800000000;
 const TOKEN = 'cashuBo2F0gqJhaUgA_9SLj17PgGFwgaNhYQFhc3hAYWNjMTI0MzVlN2I4NDg0YzNjZjE4NTAxNDkyMThhZjkwZjcxNmE1MmJmNGE1ZWQzNDdl';
@@ -87,9 +87,23 @@ describe('EcashSendHelpers', () => {
 			expect(pickEcashSendOption([{...OFFER, expires_at: NOW}], mintMelting('bolt12'), 'sat', NOW).reason).toBe('This offer expired');
 		});
 
+		it('passes over readings by methods the wallet does not pay by yet, naming them when nothing else is payable', () => {
+			const mint = mintMelting('bolt11', 'bolt12', 'onchain');
+			expect(pickEcashSendOption([OFFER, INVOICE], mint, 'sat', NOW, ['bolt11']).option).toBe(INVOICE);
+			expect(pickEcashSendOption([OFFER], mint, 'sat', NOW, ['bolt11']).reason).toBe("Can't pay Lightning offers yet");
+			expect(pickEcashSendOption([ADDRESS], mint, 'sat', NOW, ['bolt11']).reason).toBe("Can't pay Bitcoin addresses yet");
+		});
+
 		it("waits for the mint's info before judging", () => {
 			const mint = new EcashMint({id: 'mint-1', urls: [], is_orchard: false, created_at: 0, info: null});
 			expect(pickEcashSendOption([INVOICE], mint, 'sat', NOW).reason).toBe("Waiting for this mint's info");
+		});
+	});
+
+	describe('getEcashRequestAmount', () => {
+		it('reads whole sats as sat, and keeps msat when there is a fraction of one', () => {
+			expect(getEcashRequestAmount(2_100_000)).toEqual({amount: 2100, unit: 'sat'});
+			expect(getEcashRequestAmount(21_333)).toEqual({amount: 21_333, unit: 'msat'});
 		});
 	});
 });

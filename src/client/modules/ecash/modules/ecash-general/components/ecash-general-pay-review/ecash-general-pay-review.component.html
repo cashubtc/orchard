@@ -1,0 +1,102 @@
+<orc-form-panel-layout title="Send" [can_back]="step() === 'review' && !requoting()" (back)="back.emit()">
+	<div class="flex flex-column flex-items-center flex-gap-0-5 w-full">
+		<orc-ecash-general-amount-hero class="w-full" [text]="amount_text()" [unit]="unit()"></orc-ecash-general-amount-hero>
+		<span class="ecash-pay-review-status orc-motion-roll font-size-s">
+			@if (step() === 'paying') {
+				<span class="orc-outline-color" animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Paying…</span>
+			} @else if (step() === 'paid') {
+				<span class="flex flex-items-center flex-gap-0-25" animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+					<mat-icon class="ecash-pay-review-icon">check</mat-icon>
+					Paid
+				</span>
+			} @else if (step() === 'failed') {
+				<span class="orc-error-color" animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Payment failed</span>
+			} @else if (short()) {
+				<span class="orc-error-color" animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+					Not enough at this mint
+				</span>
+			}
+		</span>
+	</div>
+	<div class="flex flex-column w-full">
+		<orc-ecash-general-fact label="To">
+			<span class="font-family-mono">{{ option().request | dataTruncate: 14 : 10 : 4 }}</span>
+		</orc-ecash-general-fact>
+		@if (option().description; as description) {
+			<orc-ecash-general-fact label="Description">{{ description }}</orc-ecash-general-fact>
+		}
+		@if (step() === 'paid') {
+			@if (paid_fee() > 0) {
+				<orc-ecash-general-fact label="Fee">
+					<span [innerHTML]="paid_fee() | localAmount: unit() : 'mint'"></span>
+				</orc-ecash-general-fact>
+				<orc-ecash-general-fact label="Total">
+					<span class="font-weight-semi-bold" [innerHTML]="current().amount + paid_fee() | localAmount: unit() : 'mint'"></span>
+				</orc-ecash-general-fact>
+			}
+		} @else if (step() !== 'failed') {
+			@if (way().fee > 0) {
+				<orc-ecash-general-fact label="Max fee">
+					Up to <span [innerHTML]="way().fee | localAmount: unit() : 'mint'"></span>
+				</orc-ecash-general-fact>
+				<orc-ecash-general-fact label="Total">
+					<span class="font-weight-semi-bold">Up to <span [innerHTML]="way().total | localAmount: unit() : 'mint'"></span></span>
+				</orc-ecash-general-fact>
+			} @else {
+				<orc-ecash-general-fact label="Fee">No fee</orc-ecash-general-fact>
+			}
+		}
+		<orc-ecash-general-fact label="From">
+			{{ mint().display_name }}
+			@if (short()) {
+				· <span [innerHTML]="current().balance | localAmount: unit() : 'mint'"></span>
+			}
+		</orc-ecash-general-fact>
+		@if (short()) {
+			<div class="flex flex-justify-end">
+				<button matButton type="button" (click)="change.emit()">Change mint</button>
+			</div>
+		}
+	</div>
+	@if (failure(); as failure) {
+		@if (step() === 'failed') {
+			<div class="ecash-pay-review-error flex flex-column flex-gap-0-25 w-full" role="alert">
+				<span class="font-size-xs orc-outline-color">{{ mint().display_name }} said</span>
+				<span class="font-size-s">{{ failure }}</span>
+			</div>
+		} @else {
+			<p class="m-0 font-size-xs orc-error-color text-center" role="alert">{{ failure }}</p>
+		}
+	}
+	<div panel-footer class="flex w-full">
+		@if (step() === 'paid') {
+			<button matButton="filled" type="button" class="ecash-pay-review-submit" (click)="onDone()">Done</button>
+		} @else if (step() === 'failed') {
+			<button matButton="filled" type="button" class="ecash-pay-review-submit" [disabled]="requoting()" (click)="onRetry()">
+				@if (requoting()) {
+					<mat-spinner diameter="18"></mat-spinner>
+				} @else {
+					<mat-icon>refresh</mat-icon>
+				}
+				Try again
+			</button>
+		} @else {
+			<button matButton="filled" type="button" class="ecash-pay-review-submit" [disabled]="!can_pay()" (click)="onPay()">
+				<span class="flex flex-items-center flex-gap-0-5">
+					@if (step() === 'paying') {
+						<mat-spinner diameter="18"></mat-spinner>
+					}
+					<span class="orc-motion-roll">
+						@if (step() === 'paying') {
+							<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Paying…</span>
+						} @else {
+							<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+								Pay <span [innerHTML]="current().amount | localAmount: unit() : 'mint'"></span>
+							</span>
+						}
+					</span>
+				</span>
+			</button>
+		}
+	</div>
+</orc-form-panel-layout>

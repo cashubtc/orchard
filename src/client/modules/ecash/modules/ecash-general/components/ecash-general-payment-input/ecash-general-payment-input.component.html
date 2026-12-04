@@ -23,6 +23,7 @@
 			[class.fade-top]="fade_top()"
 			[class.fade-bottom]="fade_bottom()"
 			[formControl]="control()"
+			[errorStateMatcher]="error_state"
 			[placeholder]="placeholder()"
 			autocapitalize="off"
 			spellcheck="false"
@@ -44,8 +45,6 @@
 		@if (focused() && value()) {
 			<mat-hint align="end" class="font-size-xs orc-outline-color">{{ value().length }} characters</mat-hint>
 		}
-		<mat-error>
-			<orc-form-error [errors]="control().errors">{{ error() }}</orc-form-error>
-		</mat-error>
+		<mat-error>{{ error() }}</mat-error>
 	</mat-form-field>
 </orc-form-field-dynamic>

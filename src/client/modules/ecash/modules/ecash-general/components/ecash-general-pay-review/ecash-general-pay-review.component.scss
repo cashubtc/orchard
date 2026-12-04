@@ -1,0 +1,26 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+// Held at a line so Paying… rolling to Paid doesn't move the facts
+.ecash-pay-review-status {
+	@extend %h-1-5;
+}
+
+.ecash-pay-review-icon {
+	@extend %font-size-m;
+	width: 1rem;
+	height: 1rem;
+}
+
+// The mint's own words when a payment fails
+.ecash-pay-review-error {
+	@extend %p-1;
+	@extend %orc-corner-medium;
+	@extend %orc-surface-container-high-bg;
+	box-sizing: border-box;
+}
+
+.ecash-pay-review-submit {
+	@extend %w-full;
+	@extend %h-3;
+}

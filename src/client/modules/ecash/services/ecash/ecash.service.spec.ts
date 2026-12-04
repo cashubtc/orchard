@@ -89,4 +89,32 @@ describe('EcashService', () => {
 		expect(subscribe_spy).toHaveBeenCalledTimes(1);
 		expect(seen).toEqual([WalletOperationState.Finalized, WalletOperationState.Pending]);
 	});
+
+	it('finishes an operation as it came when it already ended, else watches it past executing and pending until it does', () => {
+		const operation = (state: WalletOperationState): OrchardEcashOperation => ({
+			id: 'op-1',
+			mint_id: 'mint-1',
+			type: WalletOperationType.Melt,
+			state,
+			unit: 'sat',
+			amount: 2100,
+			created_at: 0,
+			updated_at: 0,
+		});
+		const subscribe_spy = spyOn(TestBed.inject(ApiSocketService), 'subscribe').and.returnValue(
+			of(
+				{ecash_operation_watch: operation(WalletOperationState.Executing)},
+				{ecash_operation_watch: operation(WalletOperationState.Pending)},
+				{ecash_operation_watch: operation(WalletOperationState.Failed)},
+				{ecash_operation_watch: operation(WalletOperationState.Finalized)},
+			),
+		);
+		const seen: WalletOperationState[] = [];
+		service.finish(new EcashOperation(operation(WalletOperationState.Finalized))).subscribe((ended) => seen.push(ended.state));
+		expect(subscribe_spy).not.toHaveBeenCalled();
+
+		service.finish(new EcashOperation(operation(WalletOperationState.Executing))).subscribe((ended) => seen.push(ended.state));
+		expect(subscribe_spy).toHaveBeenCalledTimes(1);
+		expect(seen).toEqual([WalletOperationState.Finalized, WalletOperationState.Failed]);
+	});
 });

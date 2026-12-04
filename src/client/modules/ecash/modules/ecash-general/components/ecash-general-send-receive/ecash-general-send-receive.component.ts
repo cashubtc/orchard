@@ -9,6 +9,7 @@ import {EcashMintQuote} from '@client/modules/ecash/classes/ecash-mint-quote.cla
 import {ECASH_METHOD_DISPLAY} from '@client/modules/ecash/modules/ecash-general/constants/ecash-general.constants';
 import {
 	getEcashMintBalance,
+	pickEcashPaySource,
 	pickEcashReceiveTarget,
 	pickEcashSendSource,
 } from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
@@ -27,10 +28,13 @@ type EcashMethodOption = {
 	description: string;
 };
 
-/** The methods each way, in the order the list shows them; the first is where the panel opens */
+/** The methods a payment can be made by */
+const ECASH_PAY_METHODS: EcashMethod[] = ['bolt11'];
+
+/** The methods each way, in the order the list shows them; the first offered is where the panel opens */
 const ECASH_PANEL_METHODS: Record<EcashDirection, EcashMethod[]> = {
 	receive: ['ecash', 'bolt11', 'bolt12', 'onchain'],
-	send: ['ecash'],
+	send: ['auto', 'ecash', ...ECASH_PAY_METHODS],
 };
 
 @Component({
@@ -54,16 +58,25 @@ export class EcashGeneralSendReceiveComponent {
 	public readonly send_start: EcashSendSource | null =
 		this.data.direction === 'send' ? pickEcashSendSource(this.data.mints(), this.data.balances(), this.data.unit) : null;
 
-	public readonly method = signal<EcashMethod>(ECASH_PANEL_METHODS[this.data.direction][0]);
+	/** Where a payment starts, as the panel opens: the mint holding the most that can pay out */
+	public readonly pay_start: EcashSendSource | null =
+		this.data.direction === 'send'
+			? pickEcashPaySource(this.data.mints(), this.data.balances(), this.data.unit, ECASH_PAY_METHODS)
+			: null;
+
+	/** Opens on the first method offered; a send reopened from activity, on its token */
+	public readonly method = signal<EcashMethod>(
+		this.data.sent ? 'ecash' : (ECASH_PANEL_METHODS[this.data.direction].find((method) => this.offers(method)) ?? 'ecash'),
+	);
 	public readonly picking = signal<boolean>(false);
 	public readonly sent = signal<EcashOperation | null>(this.data.sent);
 	/** The quote just made, shown one level deeper */
 	public readonly quote = signal<EcashMintQuote | null>(null);
 
-	/** The methods each way; a payment method only once a wallet mint takes it */
+	/** The methods each way that the wallet's mints offer */
 	public readonly options = computed((): EcashMethodOption[] =>
 		ECASH_PANEL_METHODS[this.data.direction]
-			.filter((method) => method === 'ecash' || this.data.mints().some((mint) => mint.getMintUnits(method).length > 0))
+			.filter((method) => this.offers(method))
 			.map((method) => ({
 				method,
 				display: ECASH_METHOD_DISPLAY[method],
@@ -79,6 +92,11 @@ export class EcashGeneralSendReceiveComponent {
 
 	/** The method takes payment after payment, so receiving opens on its latest quote rather than a form */
 	public readonly reusable = computed(() => ECASH_METHOD_DISPLAY[this.method()].reusable);
+
+	/** The methods a payment is made by: the one picked, or each one auto detects */
+	public readonly pay_kinds = computed((): EcashMethod[] =>
+		this.method() === 'auto' ? ECASH_PAY_METHODS.filter((method) => this.offers(method)) : [this.method()],
+	);
 
 	/** Where a receive by a payment method lands, picked as the method is chosen so a balance changing mid-receive doesn't move it */
 	public readonly receive_target = computed(() => {
@@ -124,5 +142,17 @@ export class EcashGeneralSendReceiveComponent {
 	/** Leaves the quote for the form under it, which kept what was entered */
 	public onQuoteBack(): void {
 		this.motion.go('back', () => this.quote.set(null));
+	}
+
+	/* *******************************************************
+		Offer
+	******************************************************** */
+
+	/** Whether the panel offers the method: tokens always, auto once any payment method is, a payment method once a mint receives by it or holds ecash it pays out by it */
+	private offers(method: EcashMethod): boolean {
+		if (method === 'ecash') return true;
+		if (method === 'auto') return ECASH_PAY_METHODS.some((pay) => this.offers(pay));
+		if (this.data.direction === 'receive') return this.data.mints().some((mint) => mint.getMintUnits(method).length > 0);
+		return pickEcashPaySource(this.data.mints(), this.data.balances(), this.data.unit, [method]) !== null;
 	}
 }

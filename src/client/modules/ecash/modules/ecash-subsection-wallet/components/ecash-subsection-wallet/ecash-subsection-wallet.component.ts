@@ -4,7 +4,7 @@ import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {Router} from '@angular/router';
 import {BreakpointObserver, Breakpoints} from '@angular/cdk/layout';
 /* Vendor Dependencies */
-import {Observable, Subscription, distinctUntilKeyChanged, filter, skip, startWith, take} from 'rxjs';
+import {Observable, Subscription, distinctUntilKeyChanged, skip, startWith} from 'rxjs';
 /* Application Dependencies */
 import {SettingAppService} from '@client/modules/settings/services/setting-app/setting-app.service';
 import {BitcoinService} from '@client/modules/bitcoin/services/bitcoin/bitcoin.service';
@@ -313,9 +313,9 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 		this.openSendReceive('send');
 	}
 
-	/** Opens the receive panel */
-	public onReceive(): void {
-		this.openSendReceive('receive');
+	/** Opens the receive panel, on a token when Pay to handed one over */
+	public onReceive(token: string | null = null): void {
+		this.openSendReceive('receive', null, token);
 	}
 
 	/** Opens a token send from activity on its token, once it's out waiting to be claimed or settled; other rows open nothing yet */
@@ -326,17 +326,18 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 	}
 
 	/** Opens the send or receive panel, which reads the mints and balances live; closed while a send or receive still runs, the activity reloads and follows it */
-	private openSendReceive(direction: EcashDirection, sent: EcashOperation | null = null): void {
+	private openSendReceive(direction: EcashDirection, sent: EcashOperation | null = null, token: string | null = null): void {
 		const data: EcashSendReceivePanelData = {
 			direction,
 			mints: this.mints,
 			balances: this.balances,
 			unit: this.page_unit(),
 			sent,
+			token,
 			changed: (operation) => this.onEcashMoved(operation),
 			quoted: (quote) => this.followMintQuote(quote),
 			failed: () => this.reloadEcash(),
-			receive: () => this.onReceive(),
+			receive: (pasted) => this.onReceive(pasted ?? null),
 			issue: this.can_issue() && this.issue_blocked() === null ? () => this.onIssue() : null,
 			add_url: this.is_admin() ? () => this.onAddMintUrl() : null,
 		};
@@ -347,7 +348,7 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 			.subscribe((running) => {
 				if (!running) return;
 				this.loadOperations();
-				if (typeof running === 'object') this.followReclaim(running.send_id);
+				if (typeof running === 'object') this.followOperation(running.operation_id);
 			});
 	}
 
@@ -364,28 +365,29 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 	private onQuotePaid(quote: EcashMintQuote): void {
 		this.selected_unit.set(quote.unit.toLowerCase());
 		this.reloadEcash();
-		if (quote.mint_id !== this.orchard_mint()?.id) return;
+		if (quote.mint_id === this.orchard_mint()?.id) this.reloadMintReserves();
+	}
+
+	/** Reloads the Orchard mint's balance sheet, after ecash minted or melted there changed its liabilities */
+	private reloadMintReserves(): void {
 		this.mintService.clearSolvencyCache();
 		this.loadMintReserves();
 	}
 
-	/** Watches a send a closed panel was still reclaiming, which stays pending while the mint is first asked, reloading once it settles */
-	private followReclaim(operation_id: string): void {
+	/** Watches what a closed panel was still finishing, a reclaim or a payment, reloading once it settles or fails */
+	private followOperation(operation_id: string): void {
 		this.follow(
 			operation_id,
-			() =>
-				this.ecashService.watchOperation(operation_id).pipe(
-					filter((operation) => isEcashOperationSettled(operation.state)),
-					take(1),
-				),
+			() => this.ecashService.watchEnded(operation_id),
 			(operation) => this.onEcashMoved(operation),
 		);
 	}
 
-	/** Shows the moved ecash's unit and reloads what it changed: balances and activity, and for a receive the mints with that mint's status, as it may add a mint or a URL */
+	/** Shows the moved ecash's unit and reloads what it changed: balances and activity, the Orchard mint's reserves after paying from it, and for a receive the mints with that mint's status, as it may add a mint or a URL */
 	private onEcashMoved(operation: EcashOperation): void {
 		this.selected_unit.set(operation.unit.toLowerCase());
 		this.reloadEcash();
+		if (operation.type === WalletOperationType.Melt && operation.mint_id === this.orchard_mint()?.id) this.reloadMintReserves();
 		if (operation.type !== WalletOperationType.Receive) return;
 		this.ecashService.clearMintsCache();
 		this.loadMints();

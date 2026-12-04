@@ -195,7 +195,31 @@ export function getEcashMintBalance(balances: EcashBalance[], mint_id: string, u
 export function pickEcashSendSource(mints: EcashMint[], balances: EcashBalance[], unit: string | null): EcashSendSource | null {
 	const held = balances.filter((balance) => balance.balance > 0 && mints.some((mint) => mint.id === balance.mint_id));
 	const sendable = held.filter((balance) => mints.some((mint) => mint.id === balance.mint_id && mint.host));
-	const pool = sendable.length > 0 ? sendable : held;
+	return pickHeaviest(sendable.length > 0 ? sendable : held, mints, unit);
+}
+
+/**
+ * Where a payment starts: the mint holding the most in the unit, else the most in any unit, among mints paying out in it by one of the methods
+ * @param {EcashMint[]} mints - The wallet's mints
+ * @param {EcashBalance[]} balances - Wallet balances per mint and unit
+ * @param {string | null} unit - The unit the wallet page shows
+ * @param {string[]} methods - The methods a payment can be made by
+ * @returns {EcashSendSource | null} The mint and unit, or null when no mint that can pay holds ecash
+ */
+export function pickEcashPaySource(
+	mints: EcashMint[],
+	balances: EcashBalance[],
+	unit: string | null,
+	methods: string[],
+): EcashSendSource | null {
+	const pays = (mint: EcashMint, balance: EcashBalance): boolean =>
+		mint.id === balance.mint_id && methods.some((method) => mint.getMeltMethod(method, balance.unit.toLowerCase()) !== null);
+	const payable = balances.filter((balance) => balance.balance > 0 && mints.some((mint) => pays(mint, balance)));
+	return pickHeaviest(payable, mints, unit);
+}
+
+/** The mint and unit holding the most among the balances, in the unit when one does */
+function pickHeaviest(pool: EcashBalance[], mints: EcashMint[], unit: string | null): EcashSendSource | null {
 	const in_unit = pool.filter((balance) => balance.unit.toLowerCase() === unit?.toLowerCase());
 	const [best] = (in_unit.length > 0 ? in_unit : pool).sort((a, b) => b.balance - a.balance);
 	const mint = mints.find((item) => item.id === best?.mint_id);

@@ -59,6 +59,17 @@ describe('EcashGeneralPaymentInputComponent', () => {
 		expect(fixture.nativeElement.textContent).toContain('6 characters');
 	});
 
+	it('shows the error it is given under the field, with the control untouched and valid, until it is cleared', () => {
+		fixture.componentRef.setInput('error', 'That is not an ecash token.');
+		fixture.detectChanges();
+		expect(fixture.nativeElement.querySelector('mat-error')?.textContent).toContain('That is not an ecash token.');
+		expect(control.valid).toBeTrue();
+
+		fixture.componentRef.setInput('error', null);
+		fixture.detectChanges();
+		expect(fixture.nativeElement.querySelector('mat-error')).toBeNull();
+	});
+
 	it('keeps Enter from breaking the line, and clears the field from its cancel', () => {
 		const enter = new KeyboardEvent('keydown', {key: 'Enter', cancelable: true});
 		text_area().dispatchEvent(enter);

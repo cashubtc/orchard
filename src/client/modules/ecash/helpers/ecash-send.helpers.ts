@@ -23,6 +23,12 @@ const RECOGNIZED_LABELS: Record<PaymentRecognizedKind, string> = {
 	silent_payment: 'silent payments',
 	unsupported_bip321: 'this link',
 };
+/** Payment methods a mint can pay, named for when the wallet doesn't pay them yet */
+const METHOD_LABELS: Record<PaymentDecoded['kind'], string> = {
+	bolt11: 'Lightning invoices',
+	bolt12: 'Lightning offers',
+	onchain: 'Bitcoin addresses',
+};
 
 /**
  * The ecash token in a pasted or scanned string, so Pay to can point to Receive.
@@ -43,11 +49,29 @@ export function findEcashToken(input: string): string | null {
  * @param {EcashMint} mint - The mint sending
  * @param {string} unit - The unit sending in
  * @param {number} now - The current Unix time, in seconds
+ * @param {readonly string[]} kinds - The methods the wallet pays by, every one unless narrowed
  * @returns {EcashSendPick} The reading to quote, or why there's none
  */
-export function pickEcashSendOption(options: PaymentOption[], mint: EcashMint, unit: string, now: number): EcashSendPick {
-	const picks = options.map((option) => pickOne(option, mint, unit, now));
+export function pickEcashSendOption(
+	options: PaymentOption[],
+	mint: EcashMint,
+	unit: string,
+	now: number,
+	kinds: readonly string[] = Object.keys(METHOD_LABELS),
+): EcashSendPick {
+	const picks = options.map((option) => pickOne(option, mint, unit, now, kinds));
 	return picks.find((pick) => pick.option !== null) ?? picks[0] ?? {option: null, reason: 'Not an invoice, offer or address'};
+}
+
+/**
+ * The amount a payment request carries as it reads: whole sats, or msat when it carries a fraction of one
+ * @param {number} amount_msat - The amount in msat
+ * @returns {{amount: number; unit: string}} The amount and the unit to show it in
+ */
+export function getEcashRequestAmount(amount_msat: number): {amount: number; unit: string} {
+	const msat = getUnitMeta('msat');
+	const per_sat = msat.family === 'btc' ? msat.sat_divisor : 1;
+	return amount_msat % per_sat === 0 ? {amount: amount_msat / per_sat, unit: 'sat'} : {amount: amount_msat, unit: 'msat'};
 }
 
 /** The `token` parameter of a web link, from its query or its fragment */
@@ -61,8 +85,9 @@ function readTokenParam(text: string): string | null {
 }
 
 /** One reading as a pick, or why it can't be paid */
-function pickOne(option: PaymentOption, mint: EcashMint, unit: string, now: number): EcashSendPick {
+function pickOne(option: PaymentOption, mint: EcashMint, unit: string, now: number, kinds: readonly string[]): EcashSendPick {
 	if (isRecognized(option)) return {option: null, reason: `Can't pay ${RECOGNIZED_LABELS[option.kind]} yet`};
+	if (!kinds.includes(option.kind)) return {option: null, reason: `Can't pay ${METHOD_LABELS[option.kind]} yet`};
 	const reason = getMeltBlock(option, mint, unit, now);
 	return reason === null ? {option, reason: null} : {option: null, reason};
 }

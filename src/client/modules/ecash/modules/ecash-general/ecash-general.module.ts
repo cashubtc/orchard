@@ -14,6 +14,7 @@ import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
 import {MatCheckboxModule} from '@angular/material/checkbox';
 /* Application Dependencies */
 import {OrcLocalModule} from '@client/modules/local/local.module';
+import {OrcDataModule} from '@client/modules/data/data.module';
 import {OrcGraphicModule} from '@client/modules/graphic/graphic.module';
 import {OrcFormModule} from '@client/modules/form/form.module';
 import {OrcNetworkModule} from '@client/modules/network/network.module';
@@ -57,6 +58,8 @@ import {EcashGeneralMintQuoteNewComponent} from './components/ecash-general-mint
 import {EcashGeneralMintQuoteComponent} from './components/ecash-general-mint-quote/ecash-general-mint-quote.component';
 import {EcashGeneralMintQuoteLatestComponent} from './components/ecash-general-mint-quote-latest/ecash-general-mint-quote-latest.component';
 import {EcashGeneralOfferNewComponent} from './components/ecash-general-offer-new/ecash-general-offer-new.component';
+import {EcashGeneralPayToComponent} from './components/ecash-general-pay-to/ecash-general-pay-to.component';
+import {EcashGeneralPayReviewComponent} from './components/ecash-general-pay-review/ecash-general-pay-review.component';
 
 @NgModule({
 	declarations: [
@@ -96,6 +99,8 @@ import {EcashGeneralOfferNewComponent} from './components/ecash-general-offer-ne
 		EcashGeneralMintQuoteComponent,
 		EcashGeneralMintQuoteLatestComponent,
 		EcashGeneralOfferNewComponent,
+		EcashGeneralPayToComponent,
+		EcashGeneralPayReviewComponent,
 	],
 	imports: [
 		CommonModule,
@@ -110,6 +115,7 @@ import {EcashGeneralOfferNewComponent} from './components/ecash-general-offer-ne
 		MatProgressSpinnerModule,
 		MatCheckboxModule,
 		OrcLocalModule,
+		OrcDataModule,
 		OrcGraphicModule,
 		OrcFormModule,
 		OrcNetworkModule,

@@ -180,13 +180,13 @@ describe('EcashGeneralSentTokenComponent', () => {
 		expect(ecash_service.reclaimSend).toHaveBeenCalledOnceWith('op-1');
 		expect(text()).toContain('Reclaimed');
 		expect(changed).toHaveBeenCalledOnceWith(reclaimedOf(0));
-		expect(panel_ref.setResult.calls.allArgs()).toEqual([[{send_id: 'op-1'}], [false]]);
+		expect(panel_ref.setResult.calls.allArgs()).toEqual([[{operation_id: 'op-1'}], [false]]);
 	});
 
 	it('tells the page a reclaim may still run when its watch drops, and drops a refusal landing after someone claimed the token', () => {
 		ecash_service.reclaimSend.and.returnValue(throwError(() => new Error('socket closed')));
 		component.onReclaim();
-		expect(panel_ref.setResult.calls.allArgs()).toEqual([[{send_id: 'op-1'}]]);
+		expect(panel_ref.setResult.calls.allArgs()).toEqual([[{operation_id: 'op-1'}]]);
 		expect(component.failure()).not.toBeNull();
 
 		const reclaim = new Subject<EcashOperation>();

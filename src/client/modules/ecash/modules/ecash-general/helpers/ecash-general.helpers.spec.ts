@@ -30,6 +30,7 @@ import {
 	getMintSubtitle,
 	getTimeOffsetLabel,
 	isEcashOperationSettled,
+	pickEcashPaySource,
 	pickEcashReceiveTarget,
 	pickEcashSendSource,
 } from './ecash-general.helpers';
@@ -66,6 +67,29 @@ describe('send sources', () => {
 		expect(pickEcashSendSource([unpublished, cedar], balances, 'sat')).toEqual({mint: cedar, unit: 'sat'});
 		expect(pickEcashSendSource([unpublished], balances, 'sat')).toEqual({mint: unpublished, unit: 'sat'});
 		expect(pickEcashSendSource([kelp], [], 'sat')).toBeNull();
+	});
+
+	it('starts a payment at the mint holding the most in the page unit that pays out in it, whatever its URLs', () => {
+		const melts = (id: string, units: string[]): EcashMint =>
+			new EcashMint({
+				id,
+				urls: [],
+				is_orchard: false,
+				created_at: 0,
+				info: {
+					name: id,
+					nuts: {
+						nut4: {disabled: false, methods: []},
+						nut5: {disabled: false, methods: units.map((unit) => ({method: 'bolt11', unit}))},
+					},
+				},
+			});
+		const orchard_pays = melts('orchard', ['sat']);
+		const kelp_pays = melts('kelp', ['sat']);
+		expect(pickEcashPaySource([kelp_pays, orchard_pays], balances, 'sat', ['bolt11'])).toEqual({mint: orchard_pays, unit: 'sat'});
+		expect(pickEcashPaySource([kelp_pays], balances, 'usd', ['bolt11'])).toEqual({mint: kelp_pays, unit: 'sat'});
+		expect(pickEcashPaySource([kelp_pays], balances, 'sat', ['bolt12'])).toBeNull();
+		expect(pickEcashPaySource([kelp, cedar], balances, 'sat', ['bolt11'])).toBeNull();
 	});
 
 	it('reads what a mint holds in a unit, or null when it holds none', () => {

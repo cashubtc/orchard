@@ -190,7 +190,7 @@ export class EcashGeneralSentTokenComponent {
 		if (this.reclaiming()) return;
 		this.motion.go('inplace', () => this.reclaiming.set(true));
 		this.failure.set(null);
-		this.panelRef.setResult({send_id: this.current().id});
+		this.panelRef.setResult({operation_id: this.current().id});
 		this.ecashService
 			.reclaimSend(this.current().id)
 			.pipe(

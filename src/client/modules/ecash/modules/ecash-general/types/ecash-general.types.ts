@@ -70,17 +70,19 @@ export type EcashSendReceivePanelData = {
 	unit: string | null;
 	/** A send reopened from activity, shown on its token */
 	sent: EcashOperation | null;
+	/** A token pasted into Pay to, which Receive opens on */
+	token: string | null;
 	changed: (operation: EcashOperation) => void;
 	/** A new mint quote for payers to pay, which the page follows until its ecash lands */
 	quoted: (quote: EcashMintQuote) => void;
 	failed: () => void;
-	receive: () => void;
+	receive: (token?: string) => void;
 	issue: (() => void) | null;
 	add_url: (() => void) | null;
 };
 
-/** What the send or receive panel leaves running as it closes: whether a send or receive may be, or the send it was reclaiming */
-export type EcashSendReceivePanelResult = boolean | {send_id: string};
+/** What the send or receive panel leaves running as it closes: whether a send or receive may be, or the operation it was still finishing, a reclaim or a payment */
+export type EcashSendReceivePanelResult = boolean | {operation_id: string};
 
 /** The mint and unit a send takes ecash from */
 export type EcashSendSource = {

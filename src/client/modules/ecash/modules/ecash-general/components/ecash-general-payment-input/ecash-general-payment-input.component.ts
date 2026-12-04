@@ -4,6 +4,7 @@ import {toObservable, toSignal} from '@angular/core/rxjs-interop';
 import {FormControl} from '@angular/forms';
 /* Vendor Dependencies */
 import {MatBottomSheetRef} from '@angular/material/bottom-sheet';
+import {ErrorStateMatcher} from '@angular/material/core';
 import {startWith, switchMap} from 'rxjs';
 
 /** Rows the field grows to before the text scrolls inside it, more on phones */
@@ -21,6 +22,8 @@ export class EcashGeneralPaymentInputComponent {
 	/** The browser shares the clipboard only in secure contexts */
 	public readonly can_paste: boolean = typeof navigator.clipboard?.readText === 'function';
 	public readonly max_rows: number = inject(MatBottomSheetRef, {optional: true}) !== null ? MAX_ROWS_SHEET : MAX_ROWS;
+	/** The field shows red whenever it's given an error, whether or not the control holds one */
+	public readonly error_state: ErrorStateMatcher = {isErrorState: (): boolean => this.error() !== null};
 
 	public readonly control = input.required<FormControl<string>>();
 	public readonly label = input.required<string>();

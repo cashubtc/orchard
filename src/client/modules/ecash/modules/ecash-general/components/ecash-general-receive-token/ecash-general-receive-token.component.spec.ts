@@ -118,6 +118,19 @@ describe('EcashGeneralReceiveTokenComponent', () => {
 		expect(fixture.nativeElement.textContent).toContain('from Kelp Mint');
 	}));
 
+	it('opens on a token handed over from Pay to, checking it as if pasted', fakeAsync(() => {
+		const handed = TestBed.createComponent(EcashGeneralReceiveTokenComponent);
+		handed.componentRef.setInput('mints', [kelp]);
+		handed.componentRef.setInput('balances', []);
+		handed.componentRef.setInput('token', TOKEN);
+		handed.detectChanges();
+		expect(handed.componentInstance.form.controls.token.value).toBe(TOKEN);
+
+		tick(300);
+		expect(ecash_service.previewReceiveToken).toHaveBeenCalledWith(TOKEN);
+		expect(handed.componentInstance.step()).toBe('review');
+	}));
+
 	it('checks a pasted token once typing settles, then reviews it', fakeAsync(() => {
 		component.form.controls.token.setValue(` cashu:${TOKEN} `);
 		tick(299);

@@ -62,6 +62,7 @@ describe('EcashGeneralSendReceiveComponent', () => {
 			balances: signal(balances),
 			unit: 'sat',
 			sent: null,
+			token: null,
 			changed,
 			quoted,
 			failed: jasmine.createSpy('failed'),
@@ -227,6 +228,33 @@ describe('EcashGeneralSendReceiveComponent', () => {
 			fixture.detectChanges();
 			expect(changed).toHaveBeenCalledWith(operation);
 			expect(fixture.nativeElement.querySelector('orc-ecash-general-sent-token')).not.toBeNull();
+		});
+
+		it('opens on Pay to once a wallet mint pays out, from the mint holding the most, with tokens and BOLT 11 in the list', async () => {
+			const pays = new EcashMint({
+				id: 'kelp',
+				urls: ['https://mint.kelp.example'],
+				is_orchard: false,
+				created_at: 0,
+				info: {name: 'Kelp Mint', nuts: {nut4: NUTS.nut4, nut5: {disabled: false, methods: [{method: 'bolt11', unit: 'sat'}]}}},
+			});
+			await configure('send', [new EcashBalance({mint_id: 'kelp', unit: 'sat', balance: 3150})], [pays]);
+			expect(component.method()).toBe('auto');
+			expect(component.options().map((option) => option.method)).toEqual(['auto', 'ecash', 'bolt11']);
+			expect(component.pay_start).toEqual({mint: pays, unit: 'sat'});
+			expect(component.pay_kinds()).toEqual(['bolt11']);
+			expect(fixture.nativeElement.querySelector('orc-ecash-general-pay-to')).not.toBeNull();
+			expect(fixture.nativeElement.querySelector('orc-ecash-general-send-token')).toBeNull();
+
+			component.onPick('ecash');
+			fixture.detectChanges();
+			expect(fixture.nativeElement.querySelector('orc-ecash-general-send-token')).not.toBeNull();
+			expect(fixture.nativeElement.querySelector('orc-ecash-general-pay-to')).toBeNull();
+
+			component.onPick('bolt11');
+			fixture.detectChanges();
+			expect(fixture.nativeElement.querySelector('orc-ecash-general-pay-to')).not.toBeNull();
+			expect(component.pay_kinds()).toEqual(['bolt11']);
 		});
 
 		it('opens a send reopened from activity straight on its token', async () => {
