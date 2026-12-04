@@ -28,12 +28,14 @@ export class EcashGeneralPaymentInputComponent {
 	public readonly label = input.required<string>();
 	public readonly placeholder = input<string>('');
 	public readonly error = input<string | null>(null);
-	/** One line, for screens with more to fit below; the whole string stays in the field */
+	/** One unbroken line, for screens with more to fit below; the whole string stays in the field */
 	public readonly compact = input<boolean>(false);
 
 	public readonly focused = signal<boolean>(false);
 	public readonly fade_top = signal<boolean>(false);
 	public readonly fade_bottom = signal<boolean>(false);
+	public readonly fade_start = signal<boolean>(false);
+	public readonly fade_end = signal<boolean>(false);
 
 	/** The field's text, live */
 	public readonly value = toSignal(
@@ -59,17 +61,21 @@ export class EcashGeneralPaymentInputComponent {
 		Field
 	******************************************************** */
 
-	/** Fades the edge the text runs past: the bottom while more is below, the top once scrolled down */
+	/** Fades the edge the text runs past: the bottom while more is below, the top once scrolled down; on one line, the end and the start alike */
 	public measure(): void {
-		const {scrollTop, scrollHeight, clientHeight} = this.text_area().nativeElement;
+		const {scrollTop, scrollHeight, clientHeight, scrollLeft, scrollWidth, clientWidth} = this.text_area().nativeElement;
 		this.fade_top.set(scrollTop > 0);
 		this.fade_bottom.set(scrollTop + clientHeight < scrollHeight - 1);
+		this.fade_start.set(scrollLeft > 0);
+		this.fade_end.set(scrollLeft + clientWidth < scrollWidth - 1);
 	}
 
 	/** Leaving the field shows the string from its start again */
 	public onBlur(): void {
 		this.focused.set(false);
-		this.text_area().nativeElement.scrollTop = 0;
+		const text_area = this.text_area().nativeElement;
+		text_area.scrollTop = 0;
+		text_area.scrollLeft = 0;
 		this.measure();
 	}
 
