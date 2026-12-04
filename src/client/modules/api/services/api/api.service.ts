@@ -8,6 +8,8 @@ import {LocalStorageService} from '@client/modules/cache/services/local-storage/
 /* Native Dependencies */
 import {deriveWsScheme} from '@client/modules/api/helpers/api.helpers';
 
+const SOCKET_LINGER_MS = 3000;
+
 @Injectable({
 	providedIn: 'root',
 })
@@ -29,6 +31,8 @@ export class ApiService {
 			 */
 			connectionParams: () => ({authorization: this.localStorageService.getAuthToken() ?? ''}),
 			lazy: true,
+			/** Keeps the socket open briefly once the last subscription ends, so one watch handing over to the next (a panel closing to its page) doesn't reconnect */
+			lazyCloseTimeout: SOCKET_LINGER_MS,
 			/** Subscribe through ApiSocketService, which owns the auth-refresh retry; don't double-retry here. */
 			retryAttempts: 0,
 		});
