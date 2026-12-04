@@ -6,6 +6,7 @@ import {FormPanelMotionService} from '@client/modules/form/services/form-panel-m
 /* Native Dependencies */
 import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
 import {EcashMintQuote} from '@client/modules/ecash/classes/ecash-mint-quote.class';
+import {EcashPayMethod} from '@client/modules/ecash/modules/ecash-general/classes/ecash-pay-method.class';
 import {ECASH_METHOD_DISPLAY} from '@client/modules/ecash/modules/ecash-general/constants/ecash-general.constants';
 import {
 	getEcashMintBalance,
@@ -29,7 +30,7 @@ type EcashMethodOption = {
 };
 
 /** The methods a payment can be made by */
-const ECASH_PAY_METHODS: EcashMethod[] = ['bolt11', 'bolt12'];
+const ECASH_PAY_METHODS: EcashMethod[] = EcashPayMethod.kinds;
 
 /** The methods each way, in the order the list shows them; the first offered is where the panel opens */
 const ECASH_PANEL_METHODS: Record<EcashDirection, EcashMethod[]> = {

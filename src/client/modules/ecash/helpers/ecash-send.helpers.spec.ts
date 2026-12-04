@@ -2,14 +2,16 @@
 import type {PaymentBolt11, PaymentBolt12, PaymentOnchain} from '@client/modules/payment/types/payment.types';
 /* Native Dependencies */
 import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
+import {EcashMeltQuoteFee} from '@client/modules/ecash/classes/ecash-melt-quote.class';
 /* Shared Dependencies */
 import type {OrchardNut5Method} from '@shared/generated.types';
 /* Local Dependencies */
 import {
 	findEcashToken,
-	getEcashLightningUnit,
+	getEcashCountText,
+	getEcashPaySpeeds,
 	getEcashRequestPrice,
-	isEcashRequestAmountless,
+	pickEcashPaySpeed,
 	pickEcashSendOption,
 } from './ecash-send.helpers';
 
@@ -99,11 +101,17 @@ describe('EcashSendHelpers', () => {
 			expect(pickEcashSendOption([{...OFFER, expires_at: NOW}], mintMelting('bolt12'), 'sat', NOW).reason).toBe('This offer expired');
 		});
 
-		it('passes over readings by methods the wallet does not pay by yet, naming them when nothing else is payable', () => {
+		it('passes over readings by methods the panel does not pay by, saying none of the mints pays them when nothing else is payable', () => {
 			const mint = mintMelting('bolt11', 'bolt12', 'onchain');
 			expect(pickEcashSendOption([OFFER, INVOICE], mint, 'sat', NOW, ['bolt11']).option).toBe(INVOICE);
-			expect(pickEcashSendOption([OFFER], mint, 'sat', NOW, ['bolt11']).reason).toBe("Can't pay Lightning offers yet");
-			expect(pickEcashSendOption([ADDRESS], mint, 'sat', NOW, ['bolt11']).reason).toBe("Can't pay Bitcoin addresses yet");
+			expect(pickEcashSendOption([OFFER], mint, 'sat', NOW, ['bolt11']).reason).toBe('None of your mints pay Lightning offers');
+			expect(pickEcashSendOption([ADDRESS], mint, 'sat', NOW, ['bolt11']).reason).toBe('None of your mints pay Bitcoin addresses');
+		});
+
+		it('says what was pasted isn’t the method picked', () => {
+			const mint = mintMelting('bolt11', 'bolt12', 'onchain');
+			expect(pickEcashSendOption([INVOICE], mint, 'sat', NOW, ['onchain'], 'onchain').reason).toBe('Not a Bitcoin address');
+			expect(pickEcashSendOption([ADDRESS], mint, 'sat', NOW, ['bolt12'], 'bolt12').reason).toBe('Not a Lightning offer');
 		});
 
 		it("waits for the mint's info before judging", () => {
@@ -136,16 +144,44 @@ describe('EcashSendHelpers', () => {
 		});
 	});
 
-	describe('isEcashRequestAmountless', () => {
-		it('leaves the amount to the payer only when the request sets none and names no price', () => {
-			expect([OFFER, {...INVOICE, amount_msat: null}].map(isEcashRequestAmountless)).toEqual([true, true]);
-			expect([INVOICE, {...OFFER, currency: {code: 'EUR', amount: 500}}].map(isEcashRequestAmountless)).toEqual([false, false]);
+	describe('speeds', () => {
+		const fee = (estimated_blocks: number | null, sufficient = true): EcashMeltQuoteFee =>
+			new EcashMeltQuoteFee({fee_index: estimated_blocks, estimated_blocks, fee: 1, total: 1, sufficient});
+
+		it('lists the ways to pay fastest first, named Fast, Normal and Slow, one with no estimate last and untimed', () => {
+			const speeds = getEcashPaySpeeds([fee(6), fee(null), fee(1), fee(3)]);
+			expect(speeds.map(({name, time}) => [name, time])).toEqual([
+				['Fast', 'About 10 minutes'],
+				['Normal', 'About 30 minutes'],
+				['Normal', 'About 1 hour'],
+				['Slow', null],
+			]);
+			expect(getEcashPaySpeeds([fee(1), fee(144)]).map(({name}) => name)).toEqual(['Fast', 'Slow']);
+		});
+
+		it('says roughly how long a block estimate takes, in the largest whole unit it reaches', () => {
+			expect(getEcashPaySpeeds([fee(18), fee(288)]).map(({time}) => time)).toEqual(['About 3 hours', 'About 2 days']);
+		});
+
+		it('starts on the middle speed, or the faster of two, unless the balance only covers a slower one', () => {
+			const three = getEcashPaySpeeds([fee(1), fee(3), fee(6)]);
+			const two = getEcashPaySpeeds([fee(1), fee(6)]);
+			const short = getEcashPaySpeeds([fee(1, false), fee(3, false), fee(6)]);
+			expect([pickEcashPaySpeed(three), pickEcashPaySpeed(two), pickEcashPaySpeed(short)].map(({name}) => name)).toEqual([
+				'Normal',
+				'Fast',
+				'Slow',
+			]);
 		});
 	});
 
-	describe('getEcashLightningUnit', () => {
-		it('types Lightning amounts in the paying unit when it is bitcoin, otherwise in sats', () => {
-			expect(['sat', 'msat', 'usd'].map(getEcashLightningUnit)).toEqual(['sat', 'msat', 'sat']);
+	describe('getEcashCountText', () => {
+		it('makes the noun plural unless there is one', () => {
+			expect([0, 1, 2].map((count) => getEcashCountText(count, 'confirmation'))).toEqual([
+				'0 confirmations',
+				'1 confirmation',
+				'2 confirmations',
+			]);
 		});
 	});
 });

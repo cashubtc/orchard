@@ -27,6 +27,9 @@ const AMOUNTLESS =
 	'lnbc1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpl2pkx2ctnv5sxxmmwwd5kgetjypeh2ursdae8g6twvus8g6rfwvs8qun0dfjkxaq9qrsgq357wnc5r2ueh7ck6q93dj32dlqnls087fxdwk8qakdyafkq3yap9us6v52vjjsrvywa6rt52cm9r9zqt8r2t7mlcwspyetp5h2tztugp9lfyql';
 /** A BOLT 12 offer leaving the amount to the payer */
 const OFFER = 'lno1zcss9mk8y3wkklfvevcrszlmu23kfrxh49px20665dqwmn4p72pksese';
+/** A BIP 173 address, and a BIP 21 link asking it for ₿ 10,000 */
+const ADDRESS = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4';
+const LINK = `bitcoin:${ADDRESS}?amount=0.0001`;
 
 describe('EcashGeneralPayToComponent', () => {
 	let component: EcashGeneralPayToComponent;
@@ -63,7 +66,7 @@ describe('EcashGeneralPayToComponent', () => {
 			{method, unit: 'sat'},
 			{method, unit: 'usd'},
 		]);
-		fixture.componentRef.setInput('kinds', ['bolt11', 'bolt12']);
+		fixture.componentRef.setInput('kinds', ['bolt11', 'bolt12', 'onchain']);
 		fixture.componentRef.setInput('start', {mint: maple, unit: 'sat'});
 		fixture.componentRef.setInput('mints', [maple]);
 		fixture.componentRef.setInput('balances', [
@@ -305,6 +308,79 @@ describe('EcashGeneralPayToComponent', () => {
 		component.onReview();
 		expect(ecash_service.newMeltQuote).toHaveBeenCalledTimes(1);
 		expect(component.review()?.quote).toBe(most);
+	});
+
+	it('asks for an address’s amount in the unit paying, and in dollars from USD', () => {
+		holdTwoUnits('onchain');
+		paste(ADDRESS);
+		expect(component.detected()).toBe('onchain');
+		expect(component.entry_unit()).toBe('sat');
+		typeAmount(10_000);
+		component.onReview();
+		expect(ecash_service.newMeltQuote).toHaveBeenCalledOnceWith({
+			mint_id: 'maple',
+			method: 'onchain',
+			unit: 'sat',
+			request: ADDRESS,
+			amount: 10_000,
+		});
+		quoted.next(new EcashMeltQuote({...quote, amount: 10_000, amount_msat: null}));
+
+		component.onReviewBack();
+		component.onUnit('usd');
+		expect(component.entry_unit()).toBe('usd');
+		expect(component.form.controls.amount.value).toBeNull();
+		typeAmount(11);
+		component.onReview();
+		expect(ecash_service.newMeltQuote).toHaveBeenCalledWith(jasmine.objectContaining({unit: 'usd', amount: 1100}));
+	});
+
+	it('takes a link’s amount from a bitcoin unit, and has dollars typed from USD', () => {
+		holdTwoUnits('onchain');
+		paste(LINK);
+		expect(amount_entry()).toBeNull();
+		expect(text()).toContain('10,000');
+		component.onReview();
+		expect(ecash_service.newMeltQuote).toHaveBeenCalledOnceWith(jasmine.objectContaining({request: ADDRESS, amount: 10_000}));
+		quoted.next(new EcashMeltQuote({...quote, amount: 10_000, amount_msat: null}));
+
+		component.onReviewBack();
+		component.onUnit('usd');
+		fixture.detectChanges();
+		expect(amount_entry()).not.toBeNull();
+	});
+
+	it('says what was pasted isn’t the method picked', () => {
+		holdTwoUnits('onchain');
+		fixture.componentRef.setInput('method', 'onchain');
+		fixture.componentRef.setInput('kinds', ['onchain']);
+		paste(INVOICE);
+		expect(shown_error()).toBe('Not a Bitcoin address');
+	});
+
+	it('clears a typed amount when what was pasted changes, and reviews a kept quote with the reading just pasted', () => {
+		holdTwoUnits('onchain');
+		paste(ADDRESS);
+		typeAmount(10_000);
+		component.onReview();
+		quoted.next(new EcashMeltQuote({...quote, amount: 10_000, amount_msat: null, expiry: 1496314710}));
+		component.onReviewBack();
+
+		paste(`${LINK}&message=Lunch`);
+		expect(component.form.controls.amount.value).toBeNull();
+		component.onReview();
+		expect(ecash_service.newMeltQuote).toHaveBeenCalledTimes(1);
+		expect(component.review()?.option.description).toBe('Lunch');
+	});
+
+	it('fills an address’s amount from Max in the unit', () => {
+		holdTwoUnits('onchain');
+		paste(ADDRESS);
+		max()!.click();
+		quoted.next(new EcashMeltQuote({...quote, quote_id: 'melt-max', amount: 296_000, amount_msat: null, expiry: 1496314710}));
+		expect(component.form.controls.amount.value).toBe(296_000);
+		component.onReview();
+		expect(ecash_service.newMeltQuote).toHaveBeenCalledTimes(1);
 	});
 
 	it('offers the units the mint pays out in as chips in a side panel, once the wallet holds more than one', () => {

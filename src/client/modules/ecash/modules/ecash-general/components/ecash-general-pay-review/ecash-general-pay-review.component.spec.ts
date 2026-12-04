@@ -1,12 +1,13 @@
 /* Core Dependencies */
 import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {Clipboard} from '@angular/cdk/clipboard';
 /* Vendor Dependencies */
 import {Subject, of, throwError} from 'rxjs';
 /* Application Dependencies */
 import {FormPanelRef} from '@client/modules/form/services/form-panel/form-panel-ref';
 import {FormPanelMotionService} from '@client/modules/form/services/form-panel-motion/form-panel-motion.service';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
-import type {PaymentBolt11} from '@client/modules/payment/types/payment.types';
+import type {PaymentBolt11, PaymentOnchain} from '@client/modules/payment/types/payment.types';
 /* Native Dependencies */
 import {OrcEcashGeneralModule} from '@client/modules/ecash/modules/ecash-general/ecash-general.module';
 import {EcashService} from '@client/modules/ecash/services/ecash/ecash.service';
@@ -21,8 +22,9 @@ import {EcashGeneralPayReviewComponent} from './ecash-general-pay-review.compone
 describe('EcashGeneralPayReviewComponent', () => {
 	let component: EcashGeneralPayReviewComponent;
 	let fixture: ComponentFixture<EcashGeneralPayReviewComponent>;
-	let ecash_service: {payMeltQuote: jasmine.Spy; finish: jasmine.Spy; newMeltQuote: jasmine.Spy};
+	let ecash_service: {payMeltQuote: jasmine.Spy; follow: jasmine.Spy; newMeltQuote: jasmine.Spy};
 	let panel_ref: {close: jasmine.Spy; setResult: jasmine.Spy};
+	let clipboard: {copy: jasmine.Spy};
 	let watched: Subject<EcashOperation>;
 
 	const cedar = new EcashMint({
@@ -71,16 +73,18 @@ describe('EcashGeneralPayReviewComponent', () => {
 		watched = new Subject<EcashOperation>();
 		ecash_service = {
 			payMeltQuote: jasmine.createSpy('payMeltQuote').and.returnValue(of(melt(WalletOperationState.Executing))),
-			finish: jasmine.createSpy('finish').and.returnValue(watched),
+			follow: jasmine.createSpy('follow').and.returnValue(watched),
 			newMeltQuote: jasmine.createSpy('newMeltQuote'),
 		};
 		panel_ref = {close: jasmine.createSpy('close'), setResult: jasmine.createSpy('setResult')};
+		clipboard = {copy: jasmine.createSpy('copy').and.returnValue(true)};
 		await TestBed.configureTestingModule({
 			imports: [OrcEcashGeneralModule],
 			providers: [
 				{provide: EcashService, useValue: ecash_service},
 				{provide: FormPanelRef, useValue: panel_ref},
 				{provide: FormPanelMotionService, useValue: {go: (_nav: string, change: () => void) => change()}},
+				{provide: Clipboard, useValue: clipboard},
 			],
 		}).compileComponents();
 
@@ -142,9 +146,13 @@ describe('EcashGeneralPayReviewComponent', () => {
 		});
 		expect(panel_ref.setResult).toHaveBeenCalledWith({operation_id: 'op-1'});
 		expect(moved).toHaveBeenCalledOnceWith(melt(WalletOperationState.Executing));
-		expect(ecash_service.finish).toHaveBeenCalledOnceWith(melt(WalletOperationState.Executing));
+		expect(ecash_service.follow).toHaveBeenCalledOnceWith(melt(WalletOperationState.Executing));
 		expect(text()).toContain('Paying…');
 		expect(submit().disabled).toBeTrue();
+
+		watched.next(melt(WalletOperationState.Pending));
+		fixture.detectChanges();
+		expect(text()).toContain('Paying…');
 
 		const paid = melt(WalletOperationState.Finalized, {fee: 3});
 		watched.next(paid);
@@ -229,5 +237,93 @@ describe('EcashGeneralPayReviewComponent', () => {
 		expect(component.step()).toBe('review');
 		expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain(details);
 		expect(panel_ref.setResult).toHaveBeenCalledWith(false);
+	});
+
+	describe('to an address', () => {
+		const address: PaymentOnchain = {
+			kind: 'onchain',
+			request: 'bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080',
+			amount_msat: null,
+			description: null,
+			networks: ['regtest'],
+		};
+		const speedsOf = (sufficient: [boolean, boolean, boolean]): EcashMeltQuote =>
+			new EcashMeltQuote({
+				quote_id: 'melt-2',
+				amount: 10_000,
+				expiry: null,
+				balance: 12_400,
+				fees: [
+					{fee_index: 2, estimated_blocks: 6, fee: 90, total: 10_090, sufficient: sufficient[2]},
+					{fee_index: 0, estimated_blocks: 1, fee: 320, total: 10_320, sufficient: sufficient[0]},
+					{fee_index: 1, estimated_blocks: 3, fee: 180, total: 10_180, sufficient: sufficient[1]},
+				],
+			});
+		const rows = (): HTMLElement[] => Array.from(fixture.nativeElement.querySelectorAll('orc-form-panel-picker-option'));
+
+		beforeEach(() => {
+			fixture.componentRef.setInput('option', address);
+			fixture.componentRef.setInput('quote', speedsOf([true, true, true]));
+			fixture.detectChanges();
+		});
+
+		it('lists the speeds fastest first, starting on the middle one, the total following the one picked', () => {
+			expect(rows().map((row) => row.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+				jasmine.stringMatching(/^Fast.*About 10 minutes.*Up to.*320/),
+				jasmine.stringMatching(/^Normal.*About 30 minutes.*Up to.*180/),
+				jasmine.stringMatching(/^Slow.*About 1 hour.*Up to.*90/),
+			]);
+			expect(component.way().fee_index).toBe(1);
+			expect(text()).toContain('10,180');
+			expect(text()).not.toContain('Max fee');
+			expect(submit().textContent).toContain('Send');
+
+			rows()[2].querySelector('button')!.click();
+			fixture.detectChanges();
+			expect(text()).toContain('10,090');
+			submit().click();
+			expect(ecash_service.payMeltQuote).toHaveBeenCalledOnceWith(jasmine.objectContaining({method: 'onchain', fee_index: 2}));
+		});
+
+		it('falls to the fastest speed the balance covers, holding the ones it can’t', () => {
+			fixture.componentRef.setInput('quote', speedsOf([false, false, true]));
+			fixture.detectChanges();
+			expect(component.way().fee_index).toBe(2);
+			expect(rows()[0].querySelector('button')!.getAttribute('aria-disabled')).toBe('true');
+			expect(component.short()).toBeFalse();
+		});
+
+		it('shows a sent payment waiting on blocks with Done, then its receipt with the network fee and the transaction to copy', () => {
+			submit().click();
+			watched.next(melt(WalletOperationState.Pending, {method: 'onchain'}));
+			fixture.detectChanges();
+			expect(text()).toContain('Sent · waiting for confirmation');
+			expect(submit().textContent).toContain('Done');
+			expect(panel_ref.setResult).not.toHaveBeenCalledWith(false);
+
+			watched.next(melt(WalletOperationState.Pending, {method: 'onchain', confirmations: 2}));
+			fixture.detectChanges();
+			expect(text()).toContain('Sent · 2 confirmations');
+
+			const txid = 'a1b2c3d4'.padEnd(64, '0');
+			watched.next(melt(WalletOperationState.Finalized, {method: 'onchain', fee: 164, payment_proof: `${txid}:1`}));
+			fixture.detectChanges();
+			expect(text()).toContain('Network fee');
+			expect(text()).toContain('Transaction');
+			expect(panel_ref.setResult).toHaveBeenCalledWith(false);
+
+			fixture.nativeElement.querySelector('[aria-label="Copy transaction ID"]').click();
+			fixture.detectChanges();
+			expect(clipboard.copy).toHaveBeenCalledOnceWith(txid);
+			expect(fixture.nativeElement.querySelector('[aria-label="Copied"]')).not.toBeNull();
+		});
+
+		it('tries again for the same amount in the unit', () => {
+			submit().click();
+			watched.next(melt(WalletOperationState.Failed, {method: 'onchain', error: 'Insufficient onchain funds'}));
+			ecash_service.newMeltQuote.and.returnValue(of(speedsOf([true, true, true])));
+			component.onRetry();
+			expect(ecash_service.newMeltQuote).toHaveBeenCalledOnceWith(jasmine.objectContaining({amount: 10_000}));
+		});
 	});
 });

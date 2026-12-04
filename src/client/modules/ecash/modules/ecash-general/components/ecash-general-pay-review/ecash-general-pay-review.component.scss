@@ -24,3 +24,8 @@
 	@extend %w-full;
 	@extend %h-3;
 }
+
+// Kept to the fact row's height
+.ecash-pay-review-copy {
+	--mat-icon-button-state-layer-size: 2rem;
+}

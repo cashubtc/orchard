@@ -11,6 +11,8 @@ import type {EcashMintStatus} from '@client/modules/ecash/classes/ecash-mint-sta
 import type {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
 import type {EcashMintQuote} from '@client/modules/ecash/classes/ecash-mint-quote.class';
 import type {EcashSeed} from '@client/modules/ecash/classes/ecash-seed.class';
+/* Shared Dependencies */
+import type {MutationEcash_Melt_Quote_NewArgs} from '@shared/generated.types';
 
 /** One character of a typed amount; ghosts are the zeros still to be typed */
 export type EcashAmountChar = {
@@ -36,6 +38,9 @@ export type EcashAmountLimits = {
 	min: number | null;
 	max: number | null;
 };
+
+/** The amount a melt quote is asked for: onchain in the unit, Lightning in msat */
+export type EcashPayAmountArgs = Pick<MutationEcash_Melt_Quote_NewArgs, 'amount' | 'amount_msat'>;
 
 /** What the issue panel reads from the wallet page, live, and the unit it opens in */
 export type EcashIssuePanelData = {

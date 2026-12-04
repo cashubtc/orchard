@@ -1,7 +1,14 @@
 /* Application Dependencies */
 import {CASHU_METHOD_DISPLAY} from '@client/modules/cashu/constants/cashu.constants';
 /* Native Dependencies */
-import type {EcashMethod, EcashMethodDisplay} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
+import type {
+	EcashActivityProgress,
+	EcashMethod,
+	EcashMethodDisplay,
+} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
+
+/** How a payment reads as it goes: paid, still paying, or failed */
+export const ECASH_PAY_TITLES: Readonly<Record<EcashActivityProgress, string>> = {done: 'Paid', open: 'Paying', failed: 'Payment failed'};
 
 /** How each send and receive method shows in its chip, in the method list, and on the screen showing what payers pay to */
 export const ECASH_METHOD_DISPLAY: Record<EcashMethod, EcashMethodDisplay> = {

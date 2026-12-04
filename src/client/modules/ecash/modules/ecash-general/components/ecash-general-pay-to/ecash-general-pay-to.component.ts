@@ -9,7 +9,7 @@ import {merge} from 'rxjs';
 /* Application Dependencies */
 import {FormPanelMotionService} from '@client/modules/form/services/form-panel-motion/form-panel-motion.service';
 import {getRequestErrorDescription} from '@client/modules/error/helpers/error.helpers';
-import {fromDisplayAmount, fromMsat, toDisplayAmount, toMsat} from '@client/modules/local/helpers/unit.helpers';
+import {fromDisplayAmount, toDisplayAmount} from '@client/modules/local/helpers/unit.helpers';
 import {parsePayment} from '@client/modules/payment/helpers/payment.helpers';
 import type {PaymentDecoded} from '@client/modules/payment/types/payment.types';
 import {CashuUnitChip} from '@client/modules/cashu/types/cashu.types';
@@ -19,14 +19,9 @@ import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
 import {EcashBalance} from '@client/modules/ecash/classes/ecash-balance.class';
 import {EcashMeltQuote} from '@client/modules/ecash/classes/ecash-melt-quote.class';
 import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
-import {
-	findEcashToken,
-	getEcashLightningUnit,
-	getEcashRequestPrice,
-	isEcashRequestAmountless,
-	pickEcashSendOption,
-} from '@client/modules/ecash/helpers/ecash-send.helpers';
+import {findEcashToken, getEcashRequestPrice, pickEcashSendOption} from '@client/modules/ecash/helpers/ecash-send.helpers';
 import type {EcashSendPick} from '@client/modules/ecash/types/ecash-send.types';
+import {EcashPayMethod} from '@client/modules/ecash/modules/ecash-general/classes/ecash-pay-method.class';
 import {ECASH_METHOD_DISPLAY} from '@client/modules/ecash/modules/ecash-general/constants/ecash-general.constants';
 import {getEcashMintBalance, getEcashMintUnitChips} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
 import {EcashAmountLimits, EcashMethod, EcashSendSource} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
@@ -91,7 +86,8 @@ export class EcashGeneralPayToComponent {
 	public readonly pick = computed((): EcashSendPick | null => {
 		const text = this.text().trim();
 		if (text === '' || this.token()) return null;
-		return pickEcashSendOption(parsePayment(text), this.mint(), this.unit(), DateTime.now().toUnixInteger(), this.kinds());
+		const picked = this.method() === 'auto' ? null : this.method();
+		return pickEcashSendOption(parsePayment(text), this.mint(), this.unit(), DateTime.now().toUnixInteger(), this.kinds(), picked);
 	});
 
 	/** The method what was pasted reads as */
@@ -110,26 +106,27 @@ export class EcashGeneralPayToComponent {
 	});
 
 	/** What was pasted leaves the amount to the payer, so it's entered under the field */
-	public readonly amountless = computed(() => {
+	public readonly types_amount = computed(() => {
 		const option = this.pick()?.option;
-		return !!option && isEcashRequestAmountless(option);
+		return !!option && EcashPayMethod.of(option.kind).typesAmount(option, this.unit());
 	});
 
-	/** The unit the amount is typed in: bitcoin, since the payee is paid in msat */
-	public readonly entry_unit = computed(() => getEcashLightningUnit(this.unit()));
+	/** The unit the amount is typed in, as the method takes it */
+	public readonly entry_unit = computed(() => this.entryUnitFor(this.unit()));
 
-	/** The mint's own limits, which only hold the amount while it's typed in the unit paying */
+	/** The mint's own limits, where the method holds the typed amount to them */
 	public readonly limits = computed((): EcashAmountLimits => {
 		const option = this.pick()?.option;
-		const method = option && this.entry_unit() === this.unit() ? this.mint().getMeltMethod(option.kind, this.unit()) : null;
-		return {min: method?.min_amount ?? null, max: method?.max_amount ?? null};
+		return option ? EcashPayMethod.of(option.kind).limits(this.mint(), option, this.unit()) : {min: null, max: null};
 	});
 
-	/** The msat to ask for: the amount typed when the request sets none, otherwise none */
-	public readonly amount_msat = computed(() => {
+	/** What the mint is asked for, in the method's own terms: the amount typed, or what the request sets */
+	public readonly ask = computed(() => {
+		const option = this.pick()?.option;
+		if (!option) return null;
 		const amount = this.amount();
-		if (!this.amountless() || amount === null) return null;
-		return toMsat(this.entry_unit(), fromDisplayAmount(this.entry_unit(), amount));
+		const typed = amount === null ? null : fromDisplayAmount(this.entry_unit(), amount);
+		return EcashPayMethod.of(option.kind).ask(option, this.unit(), typed);
 	});
 
 	/** The methods it may pay by: the one detected, or each it pays by before one is */
@@ -156,17 +153,18 @@ export class EcashGeneralPayToComponent {
 	/** A reading to pay, with a whole amount the mint's limits allow when it sets none, and no quote being made */
 	public readonly can_review = computed(() => {
 		if (!this.pick()?.option || this.busy()) return false;
-		return !this.amountless() || (!!this.amount_msat() && this.amount_status() === 'VALID');
+		return !this.types_amount() || (!!this.ask() && this.amount_status() === 'VALID');
 	});
 
 	/** The last quote reviewed or found by Max, offered again while it's for the same request, amount, mint and unit and still open */
 	private parked: EcashPayParked | null = null;
 
-	/** Editing the field or the amount clears a refusal */
+	/** Editing the field or the amount clears a refusal; an amount belongs to what was pasted, so editing the field clears it too */
 	constructor() {
 		merge(this.form.controls.request.valueChanges, this.form.controls.amount.valueChanges)
 			.pipe(takeUntilDestroyed())
 			.subscribe(() => this.failure.set(null));
+		this.form.controls.request.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.form.controls.amount.reset());
 	}
 
 	/* *******************************************************
@@ -182,6 +180,7 @@ export class EcashGeneralPayToComponent {
 	public onMax(): void {
 		const option = this.pick()?.option;
 		if (!option || this.busy()) return;
+		const method = EcashPayMethod.of(option.kind);
 		this.maxing.set(true);
 		this.failure.set(null);
 		const mint_id = this.mint().id;
@@ -192,7 +191,7 @@ export class EcashGeneralPayToComponent {
 			.subscribe({
 				next: (quote) => {
 					this.maxing.set(false);
-					const amount = quote.amount_msat === null ? null : fromMsat(this.entry_unit(), quote.amount_msat);
+					const amount = method.typed(quote, unit);
 					if (this.mint().id !== mint_id || this.unit() !== unit || amount === null) return;
 					this.form.controls.amount.markAsDirty();
 					this.form.controls.amount.setValue(toDisplayAmount(this.entry_unit(), amount));
@@ -231,8 +230,14 @@ export class EcashGeneralPayToComponent {
 	/** Pays in another unit the mint holds, clearing an amount typed in a unit that changes with it */
 	public onUnit(unit: string): void {
 		if (this.busy()) return;
-		if (getEcashLightningUnit(unit) !== this.entry_unit()) this.form.controls.amount.reset();
+		if (this.entryUnitFor(unit) !== this.entry_unit()) this.form.controls.amount.reset();
 		this.unit.set(unit);
+	}
+
+	/** The unit an amount is typed in paying from a unit, as what was pasted is paid */
+	private entryUnitFor(unit: string): string {
+		const option = this.pick()?.option;
+		return option ? EcashPayMethod.of(option.kind).entryUnit(unit) : unit;
 	}
 
 	/* *******************************************************
@@ -243,15 +248,16 @@ export class EcashGeneralPayToComponent {
 	public onReview(): void {
 		const option = this.pick()?.option;
 		if (!option || !this.can_review()) return;
-		const amount_msat = this.amount_msat();
-		const parked = this.findParked(option, amount_msat);
-		if (parked) return this.motion.go('forward', () => this.review.set(parked));
+		const method = EcashPayMethod.of(option.kind);
+		const ask = this.ask();
+		const parked = this.findParked(option, method, ask);
+		if (parked) return this.motion.go('forward', () => this.review.set({quote: parked.quote, option}));
 		const mint_id = this.mint().id;
 		const unit = this.unit();
 		this.motion.go('inplace', () => this.quoting.set(true));
 		this.failure.set(null);
 		this.ecashService
-			.newMeltQuote({mint_id, method: option.kind, unit, request: option.request, amount_msat})
+			.newMeltQuote({mint_id, method: option.kind, unit, request: option.request, ...method.args(ask)})
 			.pipe(takeUntilDestroyed(this.destroyRef))
 			.subscribe({
 				next: (quote) =>
@@ -287,11 +293,11 @@ export class EcashGeneralPayToComponent {
 	}
 
 	/** The parked quote, while it's for the same request, amount, mint and unit and the mint hasn't expired it */
-	private findParked(option: PaymentDecoded, amount_msat: number | null): EcashPayParked | null {
+	private findParked(option: PaymentDecoded, method: EcashPayMethod, ask: number | null): EcashPayParked | null {
 		const parked = this.parked;
 		const same =
 			parked?.option.request === option.request &&
-			parked.quote.amount_msat === amount_msat &&
+			method.asked(parked.quote) === ask &&
 			parked.mint_id === this.mint().id &&
 			parked.unit === this.unit();
 		const expiry = parked?.quote.expiry ?? null;

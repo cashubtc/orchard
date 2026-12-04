@@ -382,6 +382,21 @@ describe('buildActivityGroups', () => {
 		]);
 	});
 
+	it('titles a payment by its method: sent to an address, paid over Lightning', () => {
+		const melt = (time: string, method: string, state = WalletOperationState.Finalized): EcashOperation =>
+			operation(time, {type: WalletOperationType.Melt, method, state});
+		const [{rows}] = buildActivityGroups(
+			[
+				melt('2026-10-14T14:03', 'onchain', WalletOperationState.Pending),
+				melt('2026-10-14T14:02', 'onchain'),
+				melt('2026-10-14T14:01', 'bolt12'),
+			],
+			null,
+			now,
+		);
+		expect(rows.map((row) => row.title)).toEqual(['Sending', 'Sent', 'Paid']);
+	});
+
 	it('converts bitcoin amounts at the oracle price, except for failed operations', () => {
 		const [{rows}] = buildActivityGroups(
 			[

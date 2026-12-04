@@ -24,7 +24,7 @@
 			[selectable]="true"
 			(open)="onOpenMints()"
 		>
-			@if (!sheet && amountless()) {
+			@if (!sheet && types_amount()) {
 				<orc-ecash-general-max-button
 					mint-chip-action
 					[busy]="maxing()"
@@ -54,7 +54,7 @@
 			[placeholder]="placeholder()"
 			[control]="form.controls.request"
 			[error]="pick()?.reason ?? failure()"
-			[compact]="sheet && amountless()"
+			[compact]="sheet && types_amount()"
 		>
 			<span payment-input-hint>
 				@if (token()) {
@@ -70,7 +70,7 @@
 				}
 			</span>
 		</orc-ecash-general-payment-input>
-		@if (amountless()) {
+		@if (types_amount()) {
 			<orc-ecash-general-amount
 				#amount_entry
 				[control]="form.controls.amount"

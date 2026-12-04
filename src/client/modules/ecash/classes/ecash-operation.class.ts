@@ -21,6 +21,11 @@ export class EcashOperation implements OrchardEcashOperation {
 	created_at: number;
 	updated_at: number;
 
+	/** Whether it has ended: finished, taken back or failed */
+	public get ended(): boolean {
+		return [WalletOperationState.Finalized, WalletOperationState.Reclaimed, WalletOperationState.Failed].includes(this.state);
+	}
+
 	constructor(oeo: OrchardEcashOperation) {
 		this.id = oeo.id;
 		this.mint_id = oeo.mint_id;

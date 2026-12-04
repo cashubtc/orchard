@@ -16,7 +16,8 @@ import {EcashBalance} from '@client/modules/ecash/classes/ecash-balance.class';
 import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
 import {EcashMintStatus} from '@client/modules/ecash/classes/ecash-mint-status.class';
 import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
-import {ECASH_METHOD_DISPLAY} from '@client/modules/ecash/modules/ecash-general/constants/ecash-general.constants';
+import {EcashPayMethod} from '@client/modules/ecash/modules/ecash-general/classes/ecash-pay-method.class';
+import {ECASH_METHOD_DISPLAY, ECASH_PAY_TITLES} from '@client/modules/ecash/modules/ecash-general/constants/ecash-general.constants';
 import {
 	EcashActivityGroup,
 	EcashActivityProgress,
@@ -62,7 +63,7 @@ const ACTIVITY_KINDS: Record<WalletOperationType, EcashActivityKind> = {
 		pending_pill: 'Unclaimed',
 	},
 	[WalletOperationType.Melt]: {
-		titles: {done: 'Paid', open: 'Paying', failed: 'Payment failed'},
+		titles: ECASH_PAY_TITLES,
 		outgoing: true,
 	},
 };
@@ -386,15 +387,16 @@ function buildActivityRow(operation: EcashOperation, oracle_price: number | null
 }
 
 /**
- * A row's title by its kind and progress; a sent token taken back says whether someone claimed part of it first
+ * A row's title by its kind and progress, a payment's by the method it went by; a sent token taken back says whether someone claimed part of it first
  * @param {EcashActivityKind} kind - The operation's kind
  * @param {EcashOperation} operation - The operation
  * @param {EcashActivityProgress} progress - Where the operation stands
  * @returns {string} The title
  */
 function getActivityTitle(kind: EcashActivityKind, operation: EcashOperation, progress: EcashActivityProgress): string {
-	if (operation.state !== WalletOperationState.Reclaimed) return kind.titles[progress];
-	return operation.claimed ? 'Partly reclaimed' : 'Reclaimed';
+	if (operation.state === WalletOperationState.Reclaimed) return operation.claimed ? 'Partly reclaimed' : 'Reclaimed';
+	const paid_by = operation.type === WalletOperationType.Melt ? EcashPayMethod.find(operation.method) : null;
+	return (paid_by?.titles ?? kind.titles)[progress];
 }
 
 /**

@@ -3,14 +3,22 @@
 		<orc-ecash-general-amount-hero class="w-full" [text]="amount_text()" [unit]="unit()"></orc-ecash-general-amount-hero>
 		<span class="ecash-pay-review-status orc-motion-roll font-size-s">
 			@if (step() === 'paying') {
-				<span class="orc-outline-color" animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Paying…</span>
+				<span class="orc-outline-color" animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+					{{ pay_method().titles.open }}…
+				</span>
+			} @else if (step() === 'sent') {
+				<span class="orc-outline-color" animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+					{{ pay_method().titles.done }} · {{ confirming() }}
+				</span>
 			} @else if (step() === 'paid') {
 				<span class="flex flex-items-center flex-gap-0-25" animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
 					<mat-icon class="ecash-pay-review-icon">check</mat-icon>
-					Paid
+					{{ pay_method().titles.done }}
 				</span>
 			} @else if (step() === 'failed') {
-				<span class="orc-error-color" animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Payment failed</span>
+				<span class="orc-error-color" animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+					{{ pay_method().titles.failed }}
+				</span>
 			} @else if (short()) {
 				<span class="orc-error-color" animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
 					Not enough at this mint
@@ -32,21 +40,19 @@
 		}
 		@if (step() === 'paid') {
 			@if (paid_fee() > 0) {
-				<orc-ecash-general-fact label="Fee">
+				<orc-ecash-general-fact [label]="pay_method().fee_label">
 					<span [innerHTML]="paid_fee() | localAmount: unit() : 'mint'"></span>
 				</orc-ecash-general-fact>
 				<orc-ecash-general-fact label="Total">
 					<span class="font-weight-semi-bold" [innerHTML]="current().amount + paid_fee() | localAmount: unit() : 'mint'"></span>
 				</orc-ecash-general-fact>
 			}
-		} @else if (step() !== 'failed') {
+		} @else if (step() !== 'failed' && !speed_list()) {
 			@if (way().fee > 0) {
 				<orc-ecash-general-fact label="Max fee">
 					Up to <span [innerHTML]="way().fee | localAmount: unit() : 'mint'"></span>
 				</orc-ecash-general-fact>
-				<orc-ecash-general-fact label="Total">
-					<span class="font-weight-semi-bold">Up to <span [innerHTML]="way().total | localAmount: unit() : 'mint'"></span></span>
-				</orc-ecash-general-fact>
+				<ng-container *ngTemplateOutlet="most_total"></ng-container>
 			} @else {
 				<orc-ecash-general-fact label="Fee">No fee</orc-ecash-general-fact>
 			}
@@ -57,12 +63,55 @@
 				· <span [innerHTML]="current().balance | localAmount: unit() : 'mint'"></span>
 			}
 		</orc-ecash-general-fact>
+		@if (txid(); as txid) {
+			<orc-ecash-general-fact label="Transaction">
+				<span class="flex flex-items-center flex-justify-end flex-gap-0-25">
+					<span class="font-family-mono">{{ txid | dataTruncate: 14 : 10 : 4 }}</span>
+					<button
+						mat-icon-button
+						type="button"
+						class="ecash-pay-review-copy orc-icon-button"
+						[attr.aria-label]="copied() ? 'Copied' : 'Copy transaction ID'"
+						(click)="onCopyTxid()"
+					>
+						@if (copied()) {
+							<mat-icon animate.enter="orc-motion-pop">check</mat-icon>
+						} @else {
+							<mat-icon>content_copy</mat-icon>
+						}
+					</button>
+				</span>
+			</orc-ecash-general-fact>
+		}
 		@if (short()) {
 			<div class="flex flex-justify-end">
 				<button matButton type="button" (click)="change.emit()">Change mint</button>
 			</div>
 		}
 	</div>
+	@if (speed_list()) {
+		<div class="flex flex-column flex-gap-0-25 w-full">
+			<span id="ecash-pay-review-speed" class="font-size-s orc-outline-color">Speed</span>
+			<div role="radiogroup" aria-labelledby="ecash-pay-review-speed" class="flex flex-column">
+				@for (option of speeds(); track option.fee.fee_index) {
+					<orc-form-panel-picker-option
+						[selected]="option.fee === way()"
+						[disabled]="!option.fee.sufficient || requoting()"
+						(pick)="onSpeed(option)"
+					>
+						<span option-title>{{ option.name }}</span>
+						@if (option.time) {
+							<span option-detail>{{ option.time }}</span>
+						}
+						<span option-end>Up to <span [innerHTML]="option.fee.fee | localAmount: unit() : 'mint'"></span></span>
+					</orc-form-panel-picker-option>
+				}
+			</div>
+		</div>
+		<div class="flex flex-column w-full">
+			<ng-container *ngTemplateOutlet="most_total"></ng-container>
+		</div>
+	}
 	@if (failure(); as failure) {
 		@if (step() === 'failed') {
 			<div class="ecash-pay-review-error flex flex-column flex-gap-0-25 w-full" role="alert">
@@ -74,7 +123,7 @@
 		}
 	}
 	<div panel-footer class="flex w-full">
-		@if (step() === 'paid') {
+		@if (step() === 'paid' || step() === 'sent') {
 			<button matButton="filled" type="button" class="ecash-pay-review-submit" (click)="onDone()">Done</button>
 		} @else if (step() === 'failed') {
 			<button matButton="filled" type="button" class="ecash-pay-review-submit" [disabled]="requoting()" (click)="onRetry()">
@@ -93,10 +142,12 @@
 					}
 					<span class="orc-motion-roll">
 						@if (step() === 'paying') {
-							<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Paying…</span>
+							<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
+								{{ pay_method().titles.open }}…
+							</span>
 						} @else {
 							<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">
-								Pay <span [innerHTML]="current().amount | localAmount: unit() : 'mint'"></span>
+								{{ pay_method().verb }} <span [innerHTML]="current().amount | localAmount: unit() : 'mint'"></span>
 							</span>
 						}
 					</span>
@@ -105,3 +156,9 @@
 		}
 	</div>
 </orc-form-panel-layout>
+
+<ng-template #most_total>
+	<orc-ecash-general-fact label="Total">
+		<span class="font-weight-semi-bold">Up to <span [innerHTML]="way().total | localAmount: unit() : 'mint'"></span></span>
+	</orc-ecash-general-fact>
+</ng-template>

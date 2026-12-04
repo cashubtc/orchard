@@ -90,7 +90,7 @@ describe('EcashService', () => {
 		expect(seen).toEqual([WalletOperationState.Finalized, WalletOperationState.Pending]);
 	});
 
-	it('finishes an operation as it came when it already ended, else watches it past executing and pending until it does', () => {
+	it('follows an operation as it came when it already ended, else through each change its watch sees until it does', () => {
 		const operation = (state: WalletOperationState): OrchardEcashOperation => ({
 			id: 'op-1',
 			mint_id: 'mint-1',
@@ -106,15 +106,19 @@ describe('EcashService', () => {
 				{ecash_operation_watch: operation(WalletOperationState.Executing)},
 				{ecash_operation_watch: operation(WalletOperationState.Pending)},
 				{ecash_operation_watch: operation(WalletOperationState.Failed)},
-				{ecash_operation_watch: operation(WalletOperationState.Finalized)},
 			),
 		);
 		const seen: WalletOperationState[] = [];
-		service.finish(new EcashOperation(operation(WalletOperationState.Finalized))).subscribe((ended) => seen.push(ended.state));
+		service.follow(new EcashOperation(operation(WalletOperationState.Finalized))).subscribe((update) => seen.push(update.state));
 		expect(subscribe_spy).not.toHaveBeenCalled();
 
-		service.finish(new EcashOperation(operation(WalletOperationState.Executing))).subscribe((ended) => seen.push(ended.state));
+		service.follow(new EcashOperation(operation(WalletOperationState.Executing))).subscribe((update) => seen.push(update.state));
 		expect(subscribe_spy).toHaveBeenCalledTimes(1);
-		expect(seen).toEqual([WalletOperationState.Finalized, WalletOperationState.Failed]);
+		expect(seen).toEqual([
+			WalletOperationState.Finalized,
+			WalletOperationState.Executing,
+			WalletOperationState.Pending,
+			WalletOperationState.Failed,
+		]);
 	});
 });
