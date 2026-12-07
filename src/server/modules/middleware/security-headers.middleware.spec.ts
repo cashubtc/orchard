@@ -111,10 +111,19 @@ describe('securityHeaders', () => {
 		expect(csp).toContain("img-src 'self' data: https: http:");
 		expect(csp).toContain("connect-src 'self'");
 		expect(csp).toContain("font-src 'self'");
+		expect(csp).toContain("worker-src 'self'");
 		expect(csp).toContain("object-src 'none'");
 		expect(csp).toContain("frame-ancestors 'none'");
 		expect(csp).toContain("base-uri 'self'");
 		expect(csp).toContain("form-action 'self'");
+	});
+
+	it('should let pages and workers compile WebAssembly, without allowing eval', () => {
+		invoke(true);
+		expect(headerValue('Content-Security-Policy')).toMatch(/script-src [^;]*'wasm-unsafe-eval'/);
+		expect(headerValue('Content-Security-Policy')).not.toContain("'unsafe-eval'");
+		invoke(false);
+		expect(headerValue('Content-Security-Policy-Report-Only')).toMatch(/script-src [^;]*'wasm-unsafe-eval'/);
 	});
 
 	it('should call next()', () => {
