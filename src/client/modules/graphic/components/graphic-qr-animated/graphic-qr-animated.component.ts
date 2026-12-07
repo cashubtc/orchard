@@ -1,5 +1,5 @@
 /* Core Dependencies */
-import {ChangeDetectionStrategy, Component, computed, input} from '@angular/core';
+import {ChangeDetectionStrategy, Component, input} from '@angular/core';
 import {toObservable, toSignal} from '@angular/core/rxjs-interop';
 /* Vendor Dependencies */
 import {EMPTY, interval, map, startWith, switchMap} from 'rxjs';
@@ -23,7 +23,6 @@ const FRAME_MS = 150;
 	selector: 'orc-graphic-qr-animated',
 	standalone: false,
 	templateUrl: './graphic-qr-animated.component.html',
-	styleUrl: './graphic-qr-animated.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class GraphicQrAnimatedComponent {
@@ -45,11 +44,6 @@ export class GraphicQrAnimatedComponent {
 		),
 		{initialValue: null},
 	);
-
-	/** One segment per part, for the bar under the code */
-	public readonly segments = computed(() => Array.from({length: this.parts()}, (_, index) => index));
-
-	private readonly parts = computed(() => this.frame()?.parts ?? 0);
 
 	private readonly paused$ = toObservable(this.paused);
 }

@@ -18,6 +18,7 @@ import {GraphicQrDialogComponent} from './components/graphic-qr-dialog/graphic-q
 import {GraphicQrAnimatedComponent} from './components/graphic-qr-animated/graphic-qr-animated.component';
 import {GraphicCoinStackComponent} from './components/graphic-coin-stack/graphic-coin-stack.component';
 import {GraphicAddressComponent} from './components/graphic-address/graphic-address.component';
+import {GraphicSegmentsComponent} from './components/graphic-segments/graphic-segments.component';
 
 @NgModule({
 	declarations: [
@@ -32,6 +33,7 @@ import {GraphicAddressComponent} from './components/graphic-address/graphic-addr
 		GraphicQrAnimatedComponent,
 		GraphicCoinStackComponent,
 		GraphicAddressComponent,
+		GraphicSegmentsComponent,
 	],
 	imports: [CommonModule, MatIconModule, MatDialogModule, MatButtonModule, MatSliderModule],
 	exports: [
@@ -45,6 +47,7 @@ import {GraphicAddressComponent} from './components/graphic-address/graphic-addr
 		GraphicQrAnimatedComponent,
 		GraphicCoinStackComponent,
 		GraphicAddressComponent,
+		GraphicSegmentsComponent,
 	],
 })
 export class OrcGraphicModule {}

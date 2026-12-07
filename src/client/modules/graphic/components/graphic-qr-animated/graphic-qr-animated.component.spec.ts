@@ -53,14 +53,14 @@ describe('GraphicQrAnimatedComponent', () => {
 
 	it('marks which part shows in a bar inside the tile, only when there is more than one', fakeAsync(() => {
 		const current = (): number =>
-			Array.from<Element>(fixture.nativeElement.querySelectorAll('.graphic-qr-animated-part')).findIndex((part) =>
-				part.classList.contains('current'),
+			Array.from<Element>(fixture.nativeElement.querySelectorAll('.graphic-segments-part')).findIndex((part) =>
+				part.classList.contains('lit'),
 			);
-		expect(fixture.nativeElement.querySelector('.graphic-qr-animated-parts')).toBeNull();
+		expect(fixture.nativeElement.querySelector('orc-graphic-segments')).toBeNull();
 
 		fixture.componentRef.setInput('data', 'cashuB'.padEnd(400, 'x'));
 		fixture.detectChanges();
-		expect(fixture.nativeElement.querySelectorAll('orc-graphic-qr .graphic-qr-animated-part').length).toBe(3);
+		expect(fixture.nativeElement.querySelectorAll('orc-graphic-qr .graphic-segments-part').length).toBe(3);
 		expect(current()).toBe(0);
 		tick(150);
 		fixture.detectChanges();

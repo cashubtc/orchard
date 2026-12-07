@@ -1,18 +1,18 @@
 @use 'molecule/molecule';
 @use 'nucleus/nucleus';
 
-.graphic-qr-animated-parts {
+:host {
 	@extend %flex;
 	@extend %flex-gap-0-25;
 }
 
-.graphic-qr-animated-part {
+.graphic-segments-part {
 	@extend %flex-1;
 	@extend %orc-corner-full;
 	@extend %orc-outline-variant-bg;
 	height: 0.1875rem;
 
-	&.current {
+	&.lit {
 		@extend %orc-primary-bg;
 	}
 }

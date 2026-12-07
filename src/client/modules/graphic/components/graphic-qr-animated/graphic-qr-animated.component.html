@@ -2,11 +2,7 @@
 @if (frame(); as frame) {
 	<orc-graphic-qr [data]="frame.data" [size]="size()" ecc="low">
 		@if (frame.parts > 1) {
-			<div qr-footer class="graphic-qr-animated-parts" aria-hidden="true">
-				@for (segment of segments(); track segment) {
-					<span class="graphic-qr-animated-part" [class.current]="segment === frame.part"></span>
-				}
-			</div>
+			<orc-graphic-segments qr-footer [count]="frame.parts" [lit]="[frame.part]" aria-hidden="true" />
 		}
 	</orc-graphic-qr>
 }
