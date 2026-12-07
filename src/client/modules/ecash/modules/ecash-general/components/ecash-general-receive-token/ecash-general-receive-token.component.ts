@@ -56,6 +56,9 @@ const ALREADY_CLAIMED = 'This token was already claimed.';
 	templateUrl: './ecash-general-receive-token.component.html',
 	styleUrl: './ecash-general-receive-token.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
+	host: {
+		class: 'orc-panel-stack',
+	},
 })
 export class EcashGeneralReceiveTokenComponent implements OnInit {
 	private readonly ecashService = inject(EcashService);
@@ -85,6 +88,8 @@ export class EcashGeneralReceiveTokenComponent implements OnInit {
 	/** A receive whose watch dropped still runs, so it isn't offered again until another token is pasted */
 	public readonly lost = signal<boolean>(false);
 	public readonly operation = signal<EcashOperation | null>(null);
+	/** The camera is open over the field, one level deeper */
+	public readonly scanning = signal<boolean>(false);
 
 	/** The token is the user's own unclaimed send, so receiving it takes it back */
 	public readonly own = computed(() => !!this.preview()?.send_id);
@@ -207,6 +212,27 @@ export class EcashGeneralReceiveTokenComponent implements OnInit {
 	/** Returns to the review of a token already checked */
 	public onContinue(): void {
 		if (this.preview() !== null) this.motion.go('forward', () => this.step.set('review'));
+	}
+
+	/* *******************************************************
+		Scan
+	******************************************************** */
+
+	/** Opens the camera over the field */
+	public onScan(): void {
+		this.motion.go('forward', () => this.scanning.set(true));
+	}
+
+	/** Closes the camera, back to the field as it was, focus on the scan button that opened it */
+	public onScanBack(): void {
+		this.motion.go('back', () => this.scanning.set(false));
+		afterNextRender(() => this.payment_input()?.focusScan(), {injector: this.injector});
+	}
+
+	/** Fills the field with what was scanned, back on it, where it's checked as if pasted */
+	public onScanned(text: string): void {
+		this.onScanBack();
+		this.form.controls.token.setValue(text);
 	}
 
 	/* *******************************************************

@@ -21,6 +21,7 @@ import {OrcNetworkModule} from '@client/modules/network/network.module';
 import {OrcButtonModule} from '@client/modules/button/button.module';
 import {OrcCashuModule} from '@client/modules/cashu/cashu.module';
 import {OrcAuthGeneralModule} from '@client/modules/auth/modules/auth-general/auth-general.module';
+import {OrcScanModule} from '@client/modules/scan/scan.module';
 /* Local Dependencies */
 import {EcashGeneralNoteComponent} from './components/ecash-general-note/ecash-general-note.component';
 import {EcashGeneralBalanceComponent} from './components/ecash-general-balance/ecash-general-balance.component';
@@ -61,6 +62,7 @@ import {EcashGeneralOfferNewComponent} from './components/ecash-general-offer-ne
 import {EcashGeneralPayToComponent} from './components/ecash-general-pay-to/ecash-general-pay-to.component';
 import {EcashGeneralPayReviewComponent} from './components/ecash-general-pay-review/ecash-general-pay-review.component';
 import {EcashGeneralMaxButtonComponent} from './components/ecash-general-max-button/ecash-general-max-button.component';
+import {EcashGeneralScanComponent} from './components/ecash-general-scan/ecash-general-scan.component';
 
 @NgModule({
 	declarations: [
@@ -103,6 +105,7 @@ import {EcashGeneralMaxButtonComponent} from './components/ecash-general-max-but
 		EcashGeneralPayToComponent,
 		EcashGeneralPayReviewComponent,
 		EcashGeneralMaxButtonComponent,
+		EcashGeneralScanComponent,
 	],
 	imports: [
 		CommonModule,
@@ -124,6 +127,7 @@ import {EcashGeneralMaxButtonComponent} from './components/ecash-general-max-but
 		OrcButtonModule,
 		OrcCashuModule,
 		OrcAuthGeneralModule,
+		OrcScanModule,
 	],
 	exports: [
 		EcashGeneralNoteComponent,

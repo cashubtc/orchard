@@ -114,7 +114,8 @@
     "typeorm": "^0.3.28",
     "uuid": "^14.0.2",
     "ws": "^8.21.3",
-    "zone.js": "~0.16.0"
+    "zone.js": "~0.16.0",
+    "zxing-wasm": "^3.1.8"
   },
   "devDependencies": {
     "@angular/build": "^21.2.26",

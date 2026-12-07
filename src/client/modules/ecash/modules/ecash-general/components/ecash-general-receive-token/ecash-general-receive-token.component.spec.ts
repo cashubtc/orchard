@@ -7,6 +7,7 @@ import {of, throwError} from 'rxjs';
 import {FormPanelRef} from '@client/modules/form/services/form-panel/form-panel-ref';
 import {FormPanelMotionService} from '@client/modules/form/services/form-panel-motion/form-panel-motion.service';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
+import {ScanService} from '@client/modules/scan/services/scan/scan.service';
 /* Native Dependencies */
 import {OrcEcashGeneralModule} from '@client/modules/ecash/modules/ecash-general/ecash-general.module';
 import {EcashService} from '@client/modules/ecash/services/ecash/ecash.service';
@@ -86,6 +87,7 @@ describe('EcashGeneralReceiveTokenComponent', () => {
 				{provide: EcashService, useValue: ecash_service},
 				{provide: FormPanelRef, useValue: panel_ref},
 				{provide: FormPanelMotionService, useValue: motion},
+				{provide: ScanService, useValue: {available: () => Promise.resolve(false), open: () => new Promise(() => undefined)}},
 			],
 		}).compileComponents();
 
@@ -129,6 +131,23 @@ describe('EcashGeneralReceiveTokenComponent', () => {
 		tick(300);
 		expect(ecash_service.previewReceiveToken).toHaveBeenCalledWith(TOKEN);
 		expect(handed.componentInstance.step()).toBe('review');
+	}));
+
+	it('scans a token into the field one level deeper, checking it as if pasted', fakeAsync(() => {
+		component.onScan();
+		fixture.detectChanges();
+		expect(motion.go).toHaveBeenCalledWith('forward', jasmine.any(Function));
+		expect(fixture.nativeElement.querySelector('orc-ecash-general-scan')?.textContent).toContain(
+			'Point the camera at a token’s QR code',
+		);
+		expect(fixture.nativeElement.querySelector('orc-form-panel-layout').inert).toBeTrue();
+
+		component.onScanned(TOKEN);
+		fixture.detectChanges();
+		expect(fixture.nativeElement.querySelector('orc-ecash-general-scan')).toBeNull();
+		tick(300);
+		expect(ecash_service.previewReceiveToken).toHaveBeenCalledWith(TOKEN);
+		expect(component.step()).toBe('review');
 	}));
 
 	it('checks a pasted token once typing settles, then reviews it', fakeAsync(() => {

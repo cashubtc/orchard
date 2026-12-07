@@ -1,11 +1,24 @@
 /* Core Dependencies */
-import {ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, inject, input, signal, viewChild} from '@angular/core';
+import {
+	ChangeDetectionStrategy,
+	Component,
+	ElementRef,
+	afterRenderEffect,
+	computed,
+	inject,
+	input,
+	output,
+	signal,
+	viewChild,
+} from '@angular/core';
 import {toObservable, toSignal} from '@angular/core/rxjs-interop';
 import {FormControl} from '@angular/forms';
 /* Vendor Dependencies */
 import {MatBottomSheetRef} from '@angular/material/bottom-sheet';
 import {ErrorStateMatcher} from '@angular/material/core';
 import {startWith, switchMap} from 'rxjs';
+/* Application Dependencies */
+import {ScanService} from '@client/modules/scan/services/scan/scan.service';
 
 /** Rows the field grows to before the text scrolls inside it, more on phones */
 const MAX_ROWS = 4;
@@ -19,6 +32,8 @@ const MAX_ROWS_SHEET = 5;
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class EcashGeneralPaymentInputComponent {
+	private readonly scanService = inject(ScanService);
+
 	/** The browser shares the clipboard only in secure contexts */
 	public readonly can_paste: boolean = typeof navigator.clipboard?.readText === 'function';
 	/** The field shows red whenever it's given an error, whether or not the control holds one */
@@ -31,7 +46,12 @@ export class EcashGeneralPaymentInputComponent {
 	/** One unbroken line, for screens with more to fit below; the whole string stays in the field */
 	public readonly compact = input<boolean>(false);
 
+	/** Asks to scan a code into the field */
+	public readonly scan = output<void>();
+
 	public readonly focused = signal<boolean>(false);
+	/** Phones scan into the field, where the browser has a camera to scan with */
+	public readonly can_scan = signal<boolean>(false);
 	public readonly fade_top = signal<boolean>(false);
 	public readonly fade_bottom = signal<boolean>(false);
 	public readonly fade_start = signal<boolean>(false);
@@ -48,8 +68,10 @@ export class EcashGeneralPaymentInputComponent {
 	private readonly sheet: boolean = inject(MatBottomSheetRef, {optional: true}) !== null;
 
 	private readonly text_area = viewChild.required<ElementRef<HTMLTextAreaElement>>('text_area');
+	private readonly scan_button = viewChild('scan_button', {read: ElementRef<HTMLButtonElement>});
 
 	constructor() {
+		if (this.sheet) this.scanService.available().then((available) => this.can_scan.set(available));
 		afterRenderEffect(() => {
 			this.value();
 			this.max_rows();
@@ -87,6 +109,11 @@ export class EcashGeneralPaymentInputComponent {
 	/** Focuses the field without scrolling the page to it */
 	public focus(): void {
 		this.text_area().nativeElement.focus({preventScroll: true});
+	}
+
+	/** Focuses the scan button again as the camera closes, without popping a phone's keyboard */
+	public focusScan(): void {
+		this.scan_button()?.nativeElement.focus({preventScroll: true});
 	}
 
 	/* *******************************************************

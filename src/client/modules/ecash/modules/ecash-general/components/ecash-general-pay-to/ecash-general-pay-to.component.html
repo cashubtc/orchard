@@ -1,4 +1,4 @@
-<orc-form-panel-layout title="Send" [inert]="mints_picker.covering() || review() !== null">
+<orc-form-panel-layout title="Send" [inert]="mints_picker.covering() || review() !== null || scanning()">
 	<div class="flex flex-items-center flex-wrap flex-gap-0-5 w-full">
 		<orc-ecash-general-method-chip
 			[method]="detected() ?? method()"
@@ -55,6 +55,7 @@
 			[control]="form.controls.request"
 			[error]="pick()?.reason ?? failure()"
 			[compact]="sheet && types_amount()"
+			(scan)="onScan()"
 		>
 			<span payment-input-hint>
 				@if (token()) {
@@ -126,6 +127,16 @@
 		(change)="onChange()"
 		(moved)="onMoved($event)"
 	></orc-ecash-general-pay-review>
+}
+
+@if (scanning()) {
+	<orc-ecash-general-scan
+		animate.enter="orc-panel-screen-in"
+		animate.leave="orc-panel-screen-out"
+		hint="Point the camera at an invoice, offer or address"
+		(scanned)="onScanned($event)"
+		(back)="onScanBack()"
+	></orc-ecash-general-scan>
 }
 
 <orc-form-panel-picker #mints_picker title="Pay from" [open]="picking()" (close)="onCloseMints()">

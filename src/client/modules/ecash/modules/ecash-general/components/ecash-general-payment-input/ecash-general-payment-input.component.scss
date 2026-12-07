@@ -55,7 +55,7 @@ $fade-end: linear-gradient(to left, transparent 0, #000 2rem);
 	}
 }
 
-.ecash-payment-input-paste {
+.ecash-payment-input-actions {
 	@extend %flex;
 	@extend %flex-items-center;
 	@extend %p-r-0-5;

@@ -1,4 +1,4 @@
-<orc-form-panel-layout title="Receive" [can_back]="step() === 'review' && !receiving()" (back)="onBack()">
+<orc-form-panel-layout title="Receive" [can_back]="step() === 'review' && !receiving()" [inert]="scanning()" (back)="onBack()">
 	<div class="orc-panel-stack w-full">
 		@switch (step()) {
 			@case ('paste') {
@@ -11,6 +11,7 @@
 						placeholder="cashuB…"
 						[control]="form.controls.token"
 						[error]="error()"
+						(scan)="onScan()"
 					>
 						<span payment-input-hint>
 							@if (checking()) {
@@ -131,3 +132,13 @@
 		}
 	</div>
 </orc-form-panel-layout>
+
+@if (scanning()) {
+	<orc-ecash-general-scan
+		animate.enter="orc-panel-screen-in"
+		animate.leave="orc-panel-screen-out"
+		hint="Point the camera at a token’s QR code"
+		(scanned)="onScanned($event)"
+		(back)="onScanBack()"
+	></orc-ecash-general-scan>
+}

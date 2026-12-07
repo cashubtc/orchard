@@ -1,0 +1,14 @@
+<orc-form-panel-layout title="Scan QR code" [can_back]="true" (back)="back.emit()">
+	<div class="flex flex-column flex-items-center flex-gap-1 w-full">
+		<orc-scan-view #view (read)="scanned.emit($event)"></orc-scan-view>
+		@if (!view.problem()) {
+			<span class="font-size-s orc-outline-color text-center">{{ hint() }}</span>
+		}
+	</div>
+	<div panel-footer class="flex w-full">
+		<button matButton="filled" type="button" class="ecash-scan-paste" (click)="onPaste()">
+			<mat-icon>content_paste</mat-icon>
+			Paste instead
+		</button>
+	</div>
+</orc-form-panel-layout>

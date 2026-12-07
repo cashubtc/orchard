@@ -36,12 +36,27 @@
 			(scroll)="measure()"
 			(keydown.enter)="onEnter($event)"
 		></textarea>
-		@if (can_paste && !value()) {
-			<div matSuffix class="ecash-payment-input-paste">
-				<button matButton type="button" (click)="onPaste()">
-					<mat-icon>content_paste</mat-icon>
-					Paste
-				</button>
+		@let paste = can_paste && !value();
+		@if (paste || can_scan()) {
+			<div matSuffix class="ecash-payment-input-actions">
+				@if (paste) {
+					<button matButton type="button" (click)="onPaste()">
+						<mat-icon>content_paste</mat-icon>
+						Paste
+					</button>
+				}
+				@if (can_scan()) {
+					<button
+						#scan_button
+						mat-icon-button
+						type="button"
+						class="orc-icon-button"
+						aria-label="Scan QR code"
+						(click)="scan.emit()"
+					>
+						<mat-icon>qr_code_scanner</mat-icon>
+					</button>
+				}
 			</div>
 		}
 		<mat-hint class="font-size-xs orc-outline-color"><ng-content select="[payment-input-hint]"></ng-content></mat-hint>

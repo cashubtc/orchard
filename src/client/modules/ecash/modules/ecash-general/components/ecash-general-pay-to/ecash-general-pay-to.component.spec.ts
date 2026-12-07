@@ -8,6 +8,7 @@ import {NEVER, Subject, throwError} from 'rxjs';
 import {FormPanelRef} from '@client/modules/form/services/form-panel/form-panel-ref';
 import {FormPanelMotionService} from '@client/modules/form/services/form-panel-motion/form-panel-motion.service';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
+import {ScanService} from '@client/modules/scan/services/scan/scan.service';
 /* Native Dependencies */
 import {OrcEcashGeneralModule} from '@client/modules/ecash/modules/ecash-general/ecash-general.module';
 import {EcashService} from '@client/modules/ecash/services/ecash/ecash.service';
@@ -96,6 +97,7 @@ describe('EcashGeneralPayToComponent', () => {
 				{provide: EcashService, useValue: ecash_service},
 				{provide: FormPanelRef, useValue: {close: jasmine.createSpy('close'), setResult: jasmine.createSpy('setResult')}},
 				{provide: FormPanelMotionService, useValue: {go: (_nav: string, change: () => void) => change()}},
+				{provide: ScanService, useValue: {available: () => Promise.resolve(true), open: () => new Promise(() => undefined)}},
 				...(sheet ? [{provide: MatBottomSheetRef, useValue: {}}] : []),
 			],
 		}).compileComponents();
@@ -394,6 +396,25 @@ describe('EcashGeneralPayToComponent', () => {
 	describe('in a bottom sheet', () => {
 		beforeAll(() => (in_sheet = true));
 		afterAll(() => (in_sheet = false));
+
+		it('scans a code into the field one level deeper, then reads it as if pasted', async () => {
+			await fixture.whenStable();
+			fixture.detectChanges();
+			const scan: HTMLButtonElement = fixture.nativeElement.querySelector('button[aria-label="Scan QR code"]');
+			scan.click();
+			fixture.detectChanges();
+			expect(fixture.nativeElement.querySelector('orc-ecash-general-scan')?.textContent).toContain(
+				'Point the camera at an invoice, offer or address',
+			);
+			expect(fixture.nativeElement.querySelector('orc-form-panel-layout').inert).toBeTrue();
+
+			component.onScanned(INVOICE);
+			fixture.detectChanges();
+			expect(fixture.nativeElement.querySelector('orc-ecash-general-scan')).toBeNull();
+			expect(component.form.controls.request.value).toBe(INVOICE);
+			expect(component.pick()?.option?.kind).toBe('bolt11');
+			expect(document.activeElement).toBe(scan);
+		});
 
 		it('keeps the method and mint on one row while the mint pays in one unit', () => {
 			expect(fixture.nativeElement.querySelector('orc-ecash-general-unit-picker')).toBeNull();

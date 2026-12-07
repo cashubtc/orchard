@@ -35,5 +35,6 @@
     "strictInputAccessModifiers": true,
     "strictTemplates": true
   },
-  "include": ["src/client/**/*", "src/shared/**/*"]
+  "include": ["src/client/**/*", "src/shared/**/*"],
+  "exclude": ["src/client/**/*.worker.ts"]
 }

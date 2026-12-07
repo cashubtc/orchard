@@ -1,6 +1,10 @@
 /* Core Dependencies */
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {FormControl} from '@angular/forms';
+/* Vendor Dependencies */
+import {MatBottomSheetRef} from '@angular/material/bottom-sheet';
+/* Application Dependencies */
+import {ScanService} from '@client/modules/scan/services/scan/scan.service';
 /* Native Dependencies */
 import {OrcEcashGeneralModule} from '@client/modules/ecash/modules/ecash-general/ecash-general.module';
 /* Local Dependencies */
@@ -12,11 +16,17 @@ describe('EcashGeneralPaymentInputComponent', () => {
 	let control: FormControl<string>;
 
 	const text_area = (): HTMLTextAreaElement => fixture.nativeElement.querySelector('textarea');
+	const scan_button = (): HTMLButtonElement | null => fixture.nativeElement.querySelector('button[aria-label="Scan QR code"]');
 
-	beforeEach(async () => {
+	/** Renders the field in a side panel, or in a bottom sheet on a browser that can scan or not */
+	const configure = async (sheet: boolean): Promise<void> => {
 		control = new FormControl<string>('', {nonNullable: true});
 		await TestBed.configureTestingModule({
 			imports: [OrcEcashGeneralModule],
+			providers: [
+				{provide: ScanService, useValue: {available: () => Promise.resolve(camera)}},
+				...(sheet ? [{provide: MatBottomSheetRef, useValue: {}}] : []),
+			],
 		}).compileComponents();
 
 		fixture = TestBed.createComponent(EcashGeneralPaymentInputComponent);
@@ -24,7 +34,14 @@ describe('EcashGeneralPaymentInputComponent', () => {
 		fixture.componentRef.setInput('control', control);
 		fixture.componentRef.setInput('label', 'Ecash token');
 		fixture.detectChanges();
-	});
+		await fixture.whenStable();
+		fixture.detectChanges();
+	};
+
+	let in_sheet = false;
+	let camera = true;
+
+	beforeEach(() => configure(in_sheet));
 
 	it('should create', () => {
 		expect(component).toBeTruthy();
@@ -101,5 +118,39 @@ describe('EcashGeneralPaymentInputComponent', () => {
 		control.setValue('cashuB');
 		component.onCancel(new Event('click'));
 		expect(control.value).toBe('');
+	});
+
+	it('leaves scanning to phones, offering no scan in a side panel', () => {
+		expect(scan_button()).toBeNull();
+	});
+
+	describe('in a bottom sheet', () => {
+		beforeAll(() => (in_sheet = true));
+		afterAll(() => (in_sheet = false));
+
+		it('asks to scan a code into the field, filled or not', () => {
+			const scans = jasmine.createSpy('scan');
+			component.scan.subscribe(scans);
+			scan_button()!.click();
+			expect(scans).toHaveBeenCalledTimes(1);
+
+			control.setValue('cashuB');
+			fixture.detectChanges();
+			expect(scan_button()).not.toBeNull();
+		});
+
+		it('takes focus back on its scan button as the camera closes', () => {
+			component.focusScan();
+			expect(document.activeElement).toBe(scan_button());
+		});
+
+		describe('on a browser that can’t scan', () => {
+			beforeAll(() => (camera = false));
+			afterAll(() => (camera = true));
+
+			it('offers no scan', () => {
+				expect(scan_button()).toBeNull();
+			});
+		});
 	});
 });

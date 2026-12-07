@@ -1,5 +1,18 @@
 /* Core Dependencies */
-import {ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, linkedSignal, output, signal} from '@angular/core';
+import {
+	ChangeDetectionStrategy,
+	Component,
+	DestroyRef,
+	Injector,
+	afterNextRender,
+	computed,
+	inject,
+	input,
+	linkedSignal,
+	output,
+	signal,
+	viewChild,
+} from '@angular/core';
 import {takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {FormControl, FormGroup} from '@angular/forms';
 /* Vendor Dependencies */
@@ -22,6 +35,7 @@ import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.clas
 import {findEcashToken, getEcashRequestPrice, pickEcashSendOption} from '@client/modules/ecash/helpers/ecash-send.helpers';
 import type {EcashSendPick} from '@client/modules/ecash/types/ecash-send.types';
 import {EcashPayMethod} from '@client/modules/ecash/modules/ecash-general/classes/ecash-pay-method.class';
+import {EcashGeneralPaymentInputComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-payment-input/ecash-general-payment-input.component';
 import {ECASH_METHOD_DISPLAY} from '@client/modules/ecash/modules/ecash-general/constants/ecash-general.constants';
 import {getEcashMintBalance, getEcashMintUnitChips} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
 import {EcashAmountLimits, EcashMethod, EcashSendSource} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
@@ -46,6 +60,7 @@ export class EcashGeneralPayToComponent {
 	private readonly ecashService = inject(EcashService);
 	private readonly motion = inject(FormPanelMotionService);
 	private readonly destroyRef = inject(DestroyRef);
+	private readonly injector = inject(Injector);
 
 	public readonly form = new FormGroup({
 		request: new FormControl<string>('', {nonNullable: true}),
@@ -76,6 +91,8 @@ export class EcashGeneralPayToComponent {
 	public readonly failure = signal<string | null>(null);
 	/** The quote under review, one level deeper */
 	public readonly review = signal<EcashPayReview | null>(null);
+	/** The camera is open over the form, one level deeper */
+	public readonly scanning = signal<boolean>(false);
 	public readonly text = toSignal(this.form.controls.request.valueChanges, {initialValue: ''});
 	public readonly amount = toSignal(this.form.controls.amount.valueChanges, {initialValue: null});
 	public readonly amount_status = toSignal(this.form.controls.amount.statusChanges, {initialValue: 'VALID'});
@@ -159,6 +176,8 @@ export class EcashGeneralPayToComponent {
 	/** The last quote reviewed or found by Max, offered again while it's for the same request, amount, mint and unit and still open */
 	private parked: EcashPayParked | null = null;
 
+	private readonly payment_input = viewChild(EcashGeneralPaymentInputComponent);
+
 	/** Editing the field or the amount clears a refusal; an amount belongs to what was pasted, so editing the field clears it too */
 	constructor() {
 		merge(this.form.controls.request.valueChanges, this.form.controls.amount.valueChanges)
@@ -202,6 +221,27 @@ export class EcashGeneralPayToComponent {
 					this.failure.set(getRequestErrorDescription(error));
 				},
 			});
+	}
+
+	/* *******************************************************
+		Scan
+	******************************************************** */
+
+	/** Opens the camera over the form, unless a quote is being made */
+	public onScan(): void {
+		if (!this.busy()) this.motion.go('forward', () => this.scanning.set(true));
+	}
+
+	/** Closes the camera, back to the form as it was, focus on the scan button that opened it */
+	public onScanBack(): void {
+		this.motion.go('back', () => this.scanning.set(false));
+		afterNextRender(() => this.payment_input()?.focusScan(), {injector: this.injector});
+	}
+
+	/** Fills the field with what was scanned, back on the form, where it's read as if pasted */
+	public onScanned(text: string): void {
+		this.onScanBack();
+		this.form.controls.request.setValue(text);
 	}
 
 	/* *******************************************************
