@@ -16,6 +16,7 @@ import {EcashBalance} from '@client/modules/ecash/classes/ecash-balance.class';
 import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
 import {EcashMintStatus} from '@client/modules/ecash/classes/ecash-mint-status.class';
 import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
+import {EcashSeed} from '@client/modules/ecash/classes/ecash-seed.class';
 import {EcashPayMethod} from '@client/modules/ecash/modules/ecash-general/classes/ecash-pay-method.class';
 import {ECASH_METHOD_DISPLAY, ECASH_PAY_TITLES} from '@client/modules/ecash/modules/ecash-general/constants/ecash-general.constants';
 import {
@@ -276,6 +277,25 @@ export function getEcashPageUnit(balances: EcashBalance[], selected: string | nu
 		balances.filter((balance) => balance.balance > 0),
 	).map((chip) => chip.unit);
 	return held.find((unit) => unit === selected) ?? held[0] ?? 'sat';
+}
+
+/**
+ * The Orchard mint among the wallet's mints, the only one ecash is issued from
+ * @param {EcashMint[]} mints - The wallet's mints
+ * @returns {EcashMint | null} The Orchard mint, or null when the wallet has none
+ */
+export function findEcashOrchardMint(mints: EcashMint[]): EcashMint | null {
+	return mints.find((mint) => mint.is_orchard) ?? null;
+}
+
+/**
+ * Whether the wallet holds ecash its recovery words were never written down for
+ * @param {EcashSeed | null} seed - The wallet's seed, null before the wallet's first use or when it failed to load
+ * @param {EcashBalance[]} balances - Wallet balances per mint and unit
+ * @returns {boolean} A backup is due
+ */
+export function isEcashBackupDue(seed: EcashSeed | null, balances: EcashBalance[]): boolean {
+	return !!seed && !seed.backed_up_at && balances.some((balance) => balance.balance > 0);
 }
 
 /**

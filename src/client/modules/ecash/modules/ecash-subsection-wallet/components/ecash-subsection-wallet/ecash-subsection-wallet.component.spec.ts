@@ -1,5 +1,6 @@
 /* Core Dependencies */
 import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {Location} from '@angular/common';
 import {Router} from '@angular/router';
 /* Vendor Dependencies */
 import {Subject, of} from 'rxjs';
@@ -26,6 +27,7 @@ import {EcashGeneralIssueComponent} from '@client/modules/ecash/modules/ecash-ge
 import {EcashGeneralMintAddComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-mint-add/ecash-general-mint-add.component';
 import {EcashGeneralMintViewComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-mint-view/ecash-general-mint-view.component';
 import {EcashGeneralSendReceiveComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-send-receive/ecash-general-send-receive.component';
+import {EcashWalletIntent} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
 /* Shared Dependencies */
 import {UserRole, WalletOperationState, WalletOperationType} from '@shared/generated.types';
 /* Local Dependencies */
@@ -82,7 +84,8 @@ describe('EcashSubsectionWalletComponent', () => {
 	const price = new BitcoinOraclePrice({date: 0, price: 100_000});
 	const bitcoin_service = {loadBitcoinOraclePrice: jasmine.createSpy('loadBitcoinOraclePrice').and.returnValue(of(price))};
 
-	const create = async () => {
+	/** Renders the page, arriving with what a linking page asked it to open, if anything */
+	const create = async (intent: EcashWalletIntent | null = null) => {
 		await TestBed.configureTestingModule({
 			imports: [OrcEcashSubsectionWalletModule],
 			providers: [
@@ -100,6 +103,10 @@ describe('EcashSubsectionWalletComponent', () => {
 				},
 			],
 		}).compileComponents();
+		if (intent) {
+			spyOn(TestBed.inject(Location), 'getState').and.returnValue({navigationId: 2, ecash: intent});
+			spyOn(TestBed.inject(Location), 'replaceState');
+		}
 
 		fixture = TestBed.createComponent(EcashSubsectionWalletComponent);
 		component = fixture.componentInstance;
@@ -546,6 +553,37 @@ describe('EcashSubsectionWalletComponent', () => {
 		component.onBackup();
 		expect(component.seed()?.backed_up_at).toBe(2);
 		expect(component.backup_due()).toBeFalse();
+	});
+
+	it('opens what a linking page asked for in its unit once the mints and balances are in, dropping it from history', async () => {
+		form_panel_service.open.calls.reset();
+		form_panel_service.open.and.returnValue({afterClosed: () => of(undefined)});
+		ecash_service.loadBalances.and.returnValue(of([...balances, new EcashBalance({mint_id: 'mint-1', unit: 'usd', balance: 500})]));
+		ecash_service.loadSeed.and.returnValue(new Subject<EcashSeed | null>());
+		await create({open: 'receive', unit: 'usd'});
+		const location = TestBed.inject(Location);
+		expect(location.replaceState).toHaveBeenCalledWith(location.path(true), '', {navigationId: 2});
+		expect(component.page_unit()).toBe('usd');
+		expect(form_panel_service.open).toHaveBeenCalledTimes(1);
+		const [panel, {data}] = form_panel_service.open.calls.mostRecent().args;
+		expect(panel).toBe(EcashGeneralSendReceiveComponent);
+		expect([data.direction, data.unit]).toEqual(['receive', 'usd']);
+
+		fixture.detectChanges();
+		expect(form_panel_service.open).toHaveBeenCalledTimes(1);
+	});
+
+	it('waits for the seed before opening the backup a linking page asked for', async () => {
+		const seed = new Subject<EcashSeed | null>();
+		ecash_service.loadSeed.and.returnValue(seed);
+		form_panel_service.open.calls.reset();
+		form_panel_service.open.and.returnValue({afterClosed: () => of(undefined)});
+		await create({open: 'backup', unit: 'sat'});
+		expect(form_panel_service.open).not.toHaveBeenCalled();
+
+		seed.next(new EcashSeed({created_at: 1, backed_up_at: null}));
+		fixture.detectChanges();
+		expect(form_panel_service.open.calls.mostRecent().args[0]).toBe(EcashGeneralBackupComponent);
 	});
 
 	it('opens the issue panel in the unit the balance card has selected', async () => {

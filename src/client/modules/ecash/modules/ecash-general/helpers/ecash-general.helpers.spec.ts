@@ -7,6 +7,7 @@ import {EcashBalance} from '@client/modules/ecash/classes/ecash-balance.class';
 import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
 import {EcashMintStatus} from '@client/modules/ecash/classes/ecash-mint-status.class';
 import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
+import {EcashSeed} from '@client/modules/ecash/classes/ecash-seed.class';
 import {ECASH_METHOD_DISPLAY} from '@client/modules/ecash/modules/ecash-general/constants/ecash-general.constants';
 /* Shared Dependencies */
 import {OrchardEcashOperation, WalletOperationState, WalletOperationType} from '@shared/generated.types';
@@ -17,6 +18,7 @@ import {
 	buildBalanceCells,
 	buildMintFeatures,
 	buildUnitChips,
+	findEcashOrchardMint,
 	getBalanceCellsWidth,
 	getEcashAmountText,
 	getEcashCountdown,
@@ -30,6 +32,7 @@ import {
 	getMintStatusPill,
 	getMintSubtitle,
 	getTimeOffsetLabel,
+	isEcashBackupDue,
 	isEcashOperationSettled,
 	pickEcashPaySource,
 	pickEcashReceiveTarget,
@@ -244,6 +247,29 @@ describe('getEcashPageUnit', () => {
 
 	it('shows sat while the wallet holds nothing', () => {
 		expect(getEcashPageUnit([], 'usd')).toBe('sat');
+	});
+});
+
+describe('findEcashOrchardMint', () => {
+	it('finds the Orchard mint, or none', () => {
+		const kelp = new EcashMint({id: 'kelp', urls: [], is_orchard: false, created_at: 0, info: null});
+		const orchard = new EcashMint({id: 'orchard', urls: [], is_orchard: true, created_at: 0, info: null});
+		expect(findEcashOrchardMint([kelp, orchard])).toBe(orchard);
+		expect(findEcashOrchardMint([kelp])).toBeNull();
+	});
+});
+
+describe('isEcashBackupDue', () => {
+	const held = [new EcashBalance({mint_id: 'a', unit: 'sat', balance: 0}), new EcashBalance({mint_id: 'b', unit: 'usd', balance: 5})];
+
+	it('is due once the wallet holds ecash its words were never written down for', () => {
+		expect(isEcashBackupDue(new EcashSeed({created_at: 0, backed_up_at: null}), held)).toBeTrue();
+	});
+
+	it('is not due once backed up, while the wallet holds nothing, or without a seed', () => {
+		expect(isEcashBackupDue(new EcashSeed({created_at: 0, backed_up_at: 1700000000}), held)).toBeFalse();
+		expect(isEcashBackupDue(new EcashSeed({created_at: 0, backed_up_at: null}), [held[0]])).toBeFalse();
+		expect(isEcashBackupDue(null, held)).toBeFalse();
 	});
 });
 

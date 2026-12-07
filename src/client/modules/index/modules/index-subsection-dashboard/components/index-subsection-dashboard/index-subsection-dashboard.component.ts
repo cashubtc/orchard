@@ -1,10 +1,10 @@
 /* Core Dependencies */
-import {ChangeDetectionStrategy, Component, OnInit, ChangeDetectorRef, OnDestroy, signal, inject} from '@angular/core';
+import {ChangeDetectionStrategy, Component, OnInit, ChangeDetectorRef, OnDestroy, WritableSignal, signal, inject} from '@angular/core';
 import {Router} from '@angular/router';
 import {FormGroup, FormControl} from '@angular/forms';
 import {BreakpointObserver, Breakpoints} from '@angular/cdk/layout';
 /* Vendor Dependencies */
-import {tap, catchError, finalize, EMPTY, forkJoin, Subscription, firstValueFrom, timer, switchMap, takeWhile} from 'rxjs';
+import {tap, catchError, finalize, EMPTY, forkJoin, Observable, Subscription, firstValueFrom, timer, switchMap, takeWhile} from 'rxjs';
 /* Application Dependencies */
 import {ConfigService} from '@client/modules/config/services/config.service';
 import {SettingAppService} from '@client/modules/settings/services/setting-app/setting-app.service';
@@ -39,6 +39,12 @@ import {PublicUrl} from '@client/modules/public/classes/public-url.class';
 import {EventService} from '@client/modules/event/services/event/event.service';
 import {EventData} from '@client/modules/event/classes/event-data.class';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
+import {CrewService} from '@client/modules/crew/services/crew/crew.service';
+import {EcashService} from '@client/modules/ecash/services/ecash/ecash.service';
+import {EcashBalance} from '@client/modules/ecash/classes/ecash-balance.class';
+import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
+import {EcashSeed} from '@client/modules/ecash/classes/ecash-seed.class';
+import {EcashWalletIntent} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
 /* Shared Dependencies */
 import {MintActivityPeriod, MintReserveSource, SettingKey} from '@shared/generated.types';
 
@@ -51,6 +57,8 @@ import {MintActivityPeriod, MintReserveSource, SettingKey} from '@shared/generat
 })
 export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 	private readonly eventService = inject(EventService);
+	private readonly ecashService = inject(EcashService);
+	private readonly crewService = inject(CrewService);
 
 	public enabled_bitcoin: boolean;
 	public enabled_bitcoin_oracle: boolean;
@@ -58,7 +66,6 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 	public enabled_taproot_assets: boolean;
 	public version: string;
 	public enabled_mint: boolean;
-	public enabled_ecash = false;
 	public device_type = signal<DeviceType>('desktop');
 	public bitcoin_oracle_price = signal<BitcoinOraclePrice | null>(null);
 
@@ -99,6 +106,14 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 	public mint_activity_summary = signal<MintActivitySummary | null>(null);
 	public mint_icon_data!: string | null;
 	public mint_connections = signal<PublicUrl[]>([]);
+
+	public readonly ecash_balances = signal<EcashBalance[]>([]);
+	public readonly ecash_mints = signal<EcashMint[]>([]);
+	public readonly ecash_seed = signal<EcashSeed | null>(null);
+	public readonly loading_ecash_balances = signal<boolean>(true);
+	public readonly loading_ecash_mints = signal<boolean>(true);
+	public readonly loading_ecash_seed = signal<boolean>(true);
+	public readonly is_admin = signal<boolean>(false);
 
 	public bitcoin_txfee_form: FormGroup = new FormGroup({
 		target: new FormControl(1),
@@ -157,6 +172,7 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 		this.initLightning();
 		this.initTaprootAssets();
 		this.initMint();
+		this.initEcash();
 	}
 	private initBitcoin(): void {
 		this.loading_bitcoin = this.enabled_bitcoin ? true : false;
@@ -190,10 +206,36 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 		}
 		this.cdr.detectChanges();
 	}
+	/** Every user has a wallet: its balances, mints and seed each load on their own, so one failing leaves the others, and whether the user is the admin who issues */
+	private initEcash(): void {
+		this.subscriptions.add(this.getUserSubscription());
+		this.subscriptions.add(this.loadEcash(this.ecashService.loadBalances(), this.ecash_balances, this.loading_ecash_balances));
+		this.subscriptions.add(this.loadEcash(this.ecashService.loadMints(), this.ecash_mints, this.loading_ecash_mints));
+		this.subscriptions.add(this.loadEcash(this.ecashService.loadSeed(), this.ecash_seed, this.loading_ecash_seed));
+	}
+
+	/** Loads one part of the wallet into its signal */
+	private loadEcash<T>(source: Observable<T>, value: WritableSignal<T>, loading: WritableSignal<boolean>): Subscription {
+		return source.subscribe({
+			next: (data) => {
+				value.set(data);
+				loading.set(false);
+			},
+			error: (error) => {
+				console.error(error);
+				loading.set(false);
+			},
+		});
+	}
 
 	/* *******************************************************
-		Subscriptions                      
+		Subscriptions
 	******************************************************** */
+
+	/** Tracks whether the current user is an admin */
+	private getUserSubscription(): Subscription {
+		return this.crewService.user$.subscribe((user) => this.is_admin.set(user?.is_admin ?? false));
+	}
 
 	private getBitcoinBlockSubscription(): Subscription {
 		return this.bitcoinService.bitcoin_blockcount$.subscribe((blockcount: BitcoinBlockCount | null) => {
@@ -500,6 +542,11 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 
 	public onNavigate(route: string): void {
 		this.router.navigate([`/${route}`]);
+	}
+
+	/** Goes to the wallet page, which opens what was picked here in the same unit */
+	public onEcashOpen(intent: EcashWalletIntent): void {
+		this.router.navigate(['/ecash'], {state: {ecash: intent}});
 	}
 
 	public onTargetChange(): void {

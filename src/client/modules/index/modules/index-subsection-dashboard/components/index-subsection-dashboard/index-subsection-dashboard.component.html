@@ -147,10 +147,18 @@
 	</div>
 
 	<div class="relative index-block">
-		@if (enabled_ecash) {
-			<orc-index-subsection-dashboard-ecash-enabled></orc-index-subsection-dashboard-ecash-enabled>
-		} @else {
-			<orc-index-subsection-dashboard-ecash-disabled></orc-index-subsection-dashboard-ecash-disabled>
-		}
+		<orc-index-subsection-dashboard-ecash-enabled
+			[balances]="ecash_balances()"
+			[mints]="ecash_mints()"
+			[seed]="ecash_seed()"
+			[loading_balances]="loading_ecash_balances()"
+			[loading_mints]="loading_ecash_mints()"
+			[loading_seed]="loading_ecash_seed()"
+			[is_admin]="is_admin()"
+			[bitcoin_oracle_enabled]="enabled_bitcoin_oracle"
+			[bitcoin_oracle_price]="bitcoin_oracle_price()"
+			[device_type]="device_type()"
+			(open)="onEcashOpen($event)"
+		></orc-index-subsection-dashboard-ecash-enabled>
 	</div>
 </div>

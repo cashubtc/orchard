@@ -131,6 +131,12 @@ export type EcashBackupPanelData = {
 	mints: EcashMint[];
 };
 
+/** What a page linking to the wallet asks it to open on arrival, and in which unit */
+export type EcashWalletIntent = {
+	open: EcashDirection | 'issue' | 'backup';
+	unit: string;
+};
+
 /** A protocol feature and whether a mint offers it */
 export type EcashMintFeature = {
 	label: string;

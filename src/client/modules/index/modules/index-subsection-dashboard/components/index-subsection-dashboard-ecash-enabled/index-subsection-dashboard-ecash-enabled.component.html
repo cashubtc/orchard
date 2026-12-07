@@ -1,1 +1,25 @@
-todo
+<div class="ecash-enabled-container" [class.desktop]="device_type() === 'desktop'">
+	<orc-ecash-general-balance
+		class="ecash-enabled-balance"
+		[balances]="balances()"
+		[mints]="mints()"
+		[loading]="loading_balances()"
+		[bitcoin_oracle_enabled]="bitcoin_oracle_enabled()"
+		[bitcoin_oracle_price]="bitcoin_oracle_price()"
+		[device_type]="device_type()"
+		[selected]="unit()"
+		[backup_due]="backup_due()"
+		(select)="selected.set($event)"
+		(backup)="onOpen('backup')"
+	></orc-ecash-general-balance>
+	<orc-ecash-general-actions
+		class="ecash-enabled-actions"
+		[can_issue]="can_issue()"
+		[issue_blocked]="issue_blocked()"
+		[can_send]="can_send()"
+		[device_type]="device_type()"
+		(issue)="onOpen('issue')"
+		(send)="onOpen('send')"
+		(receive)="onOpen('receive')"
+	></orc-ecash-general-actions>
+</div>

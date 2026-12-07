@@ -1,6 +1,6 @@
 /* Core Dependencies */
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-import {provideRouter} from '@angular/router';
+import {Router, provideRouter} from '@angular/router';
 /* Vendor Dependencies */
 import {MatIconTestingModule} from '@angular/material/icon/testing';
 /* Native Dependencies */
@@ -25,5 +25,11 @@ describe('IndexSubsectionDashboardComponent', () => {
 
 	it('should create', () => {
 		expect(component).toBeTruthy();
+	});
+
+	it('goes to the wallet page with what the ecash section asked it to open', () => {
+		const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+		component.onEcashOpen({open: 'send', unit: 'usd'});
+		expect(navigate).toHaveBeenCalledWith(['/ecash'], {state: {ecash: {open: 'send', unit: 'usd'}}});
 	});
 });

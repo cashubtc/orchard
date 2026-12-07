@@ -1,6 +1,21 @@
 /* Core Dependencies */
-import {ChangeDetectionStrategy, Component, DestroyRef, OnDestroy, OnInit, Signal, computed, inject, signal} from '@angular/core';
+import {
+	ChangeDetectionStrategy,
+	Component,
+	DestroyRef,
+	Injector,
+	OnDestroy,
+	OnInit,
+	Signal,
+	afterNextRender,
+	computed,
+	effect,
+	inject,
+	signal,
+	untracked,
+} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {Location} from '@angular/common';
 import {Router} from '@angular/router';
 import {BreakpointObserver, Breakpoints} from '@angular/cdk/layout';
 /* Vendor Dependencies */
@@ -25,8 +40,10 @@ import {EcashMintQuote} from '@client/modules/ecash/classes/ecash-mint-quote.cla
 import {EcashSeed} from '@client/modules/ecash/classes/ecash-seed.class';
 import {EcashGeneralIssueComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-issue/ecash-general-issue.component';
 import {
+	findEcashOrchardMint,
 	getEcashPageUnit,
 	getMintStatusPill,
+	isEcashBackupDue,
 	isEcashOperationSettled,
 } from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
 import {EcashGeneralMintAddComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-mint-add/ecash-general-mint-add.component';
@@ -42,6 +59,7 @@ import {
 	EcashMintViewPanelData,
 	EcashSendReceivePanelData,
 	EcashSendReceivePanelResult,
+	EcashWalletIntent,
 } from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
 /* Shared Dependencies */
 import {WalletOperationState, WalletOperationType} from '@shared/generated.types';
@@ -64,7 +82,9 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 	private readonly formPanelService = inject(FormPanelService);
 	private readonly breakpointObserver = inject(BreakpointObserver);
 	private readonly router = inject(Router);
+	private readonly location = inject(Location);
 	private readonly destroyRef = inject(DestroyRef);
+	private readonly injector = inject(Injector);
 
 	public readonly bitcoin_oracle_enabled: boolean = this.settingAppService.getSetting('bitcoin_oracle').value;
 
@@ -85,7 +105,7 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 	public readonly loading_seed = signal<boolean>(true);
 
 	/** Ecash is only issued from the Orchard mint, by an admin */
-	public readonly orchard_mint = computed(() => this.mints().find((mint) => mint.is_orchard) ?? null);
+	public readonly orchard_mint = computed(() => findEcashOrchardMint(this.mints()));
 	public readonly can_issue = computed(() => this.is_admin() && this.orchard_mint() !== null);
 
 	public readonly issue_blocked = computed(() => this.orchard_mint()?.issue_blocked ?? null);
@@ -95,14 +115,25 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 	public readonly page_unit = computed(() => getEcashPageUnit(this.balances(), this.selected_unit()));
 
 	/** The wallet holds ecash and its recovery words were never written down */
-	public readonly backup_due = computed(
-		() => !this.loading_seed() && !this.seed()?.backed_up_at && this.balances().some((balance) => balance.balance > 0),
-	);
+	public readonly backup_due = computed(() => !this.loading_seed() && isEcashBackupDue(this.seed(), this.balances()));
 
 	/** Ids of operations and quotes already followed, so each is watched once */
 	private readonly following = new Set<string>();
 
 	private subscriptions: Subscription = new Subscription();
+
+	/** Arrives on what a linking page asked for: its unit at once, its panel once what the panel reads is in (the backup also needs the seed) */
+	constructor() {
+		const intent = this.takeIntent();
+		if (!intent) return;
+		this.selected_unit.set(intent.unit);
+		const opener = effect(() => {
+			if (!this.can_send() || (intent.open === 'backup' && this.loading_seed())) return;
+			opener.destroy();
+			// The section registers its panel host once rendered, which is after this page's first check
+			untracked(() => afterNextRender(() => this.openIntent(intent.open), {injector: this.injector}));
+		});
+	}
 
 	ngOnInit(): void {
 		this.subscriptions.add(this.getUserSubscription());
@@ -237,7 +268,7 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 			});
 	}
 
-	/** Whether the wallet's recovery words were backed up; without it the reminder still shows once the wallet holds ecash */
+	/** Whether the wallet's recovery words were backed up; without it the reminder stays hidden */
 	private loadSeed(): void {
 		this.ecashService
 			.loadSeed()
@@ -280,6 +311,21 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 	/** Shows the picked unit's balance, and opens forms in it */
 	public onSelectUnit(unit: string): void {
 		this.selected_unit.set(unit);
+	}
+
+	/** Opens what a page linking here asked for, as if picked on this page */
+	private openIntent(open: EcashWalletIntent['open']): void {
+		if (open === 'issue') return this.onIssue();
+		if (open === 'backup') return this.onBackup();
+		this.openSendReceive(open);
+	}
+
+	/** The hand-off a linking page left in this page's history entry, taken out of it so a reload or Back doesn't open its panel again; read from history since a child route can activate after its navigation ends */
+	private takeIntent(): EcashWalletIntent | null {
+		const {ecash, ...state} = (this.location.getState() ?? {}) as {ecash?: EcashWalletIntent};
+		if (!ecash) return null;
+		this.location.replaceState(this.location.path(true), '', state);
+		return ecash;
 	}
 
 	/** Opens the issue panel in the selected unit; an issued operation switches the balance to its unit and refreshes what it changed, activity included */
