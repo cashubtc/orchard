@@ -1,5 +1,5 @@
 /* Local Dependencies */
-import {encodeUrBytewords} from './bytewords.helpers';
+import {decodeUrBytewords, encodeUrBytewords} from './bytewords.helpers';
 
 describe('UR Bytewords', () => {
 	it('encodes bytes as minimal Bytewords with their checksum, like the UR reference', () => {
@@ -14,5 +14,15 @@ describe('UR Bytewords', () => {
 			'yktsbbswwnwmfefrttsnonbgmtnnjyltvwtybwnebydawswtzcbdjnrsdawzdsksurdtnsrywzzemusffwottppersfdptencxfnmhvatdldroskcljshdba' +
 				'ntctpadmadjksnfevymtfpwmftmhfpwtlpfejsylfhecwzonnbmhcybtgwwelpflgmfezeonledtgocsfzhycypf',
 		);
+	});
+
+	it('decodes minimal Bytewords in any case, refusing a bad word or checksum', () => {
+		expect(decodeUrBytewords('aeadaolazmjendeoti')).toEqual(Uint8Array.of(0, 1, 2, 128, 255));
+		expect(decodeUrBytewords('AEADAOLAZMJENDEOTI')).toEqual(Uint8Array.of(0, 1, 2, 128, 255));
+		expect([decodeUrBytewords('aeadaolazmjendeotx'), decodeUrBytewords('aeadaolazmjendeoty'), decodeUrBytewords('aead')]).toEqual([
+			null,
+			null,
+			null,
+		]);
 	});
 });

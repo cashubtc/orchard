@@ -1,4 +1,5 @@
 /* Native Dependencies */
+import {UR_BYTES_PREFIX} from '@client/modules/ur/constants/ur.constants';
 import {encodeUrBytewords} from '@client/modules/ur/helpers/bytewords.helpers';
 import {encodeUrCborBytes, encodeUrCborPart} from '@client/modules/ur/helpers/cbor.helpers';
 import {getUrCrc32} from '@client/modules/ur/helpers/crc32.helpers';
@@ -38,7 +39,7 @@ export class UrEncoder {
 	public nextPart(): string {
 		this.seq_num += 1;
 		const seq_len = this.fragments.length;
-		if (seq_len === 1) return `ur:bytes/${encodeUrBytewords(this.message)}`;
+		if (seq_len === 1) return `${UR_BYTES_PREFIX}${encodeUrBytewords(this.message)}`;
 		const part = encodeUrCborPart({
 			seq_num: this.seq_num,
 			seq_len,
@@ -46,6 +47,6 @@ export class UrEncoder {
 			checksum: this.checksum,
 			data: mixUrFragments(this.fragments, chooseUrFragments(this.seq_num, seq_len, this.checksum)),
 		});
-		return `ur:bytes/${this.seq_num}-${seq_len}/${encodeUrBytewords(part)}`;
+		return `${UR_BYTES_PREFIX}${this.seq_num}-${seq_len}/${encodeUrBytewords(part)}`;
 	}
 }
