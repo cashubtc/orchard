@@ -17,7 +17,7 @@ const SIGNATURE_WORDS = 104;
 const MAX_EXPIRY_WORDS = 10;
 const DEFAULT_EXPIRY = 3600;
 const TAG = {payment_hash: 1, expiry: 6, description: 13, payment_secret: 16, payee: 19, description_hash: 23};
-/** Fields whose data length is fixed; any other length fails the invoice */
+/** Fields whose data length is fixed; BOLT 11 has a reader skip one of any other length */
 const FIXED_LENGTHS = new Map([
 	[TAG.payment_hash, 52],
 	[TAG.payment_secret, 52],
@@ -64,17 +64,18 @@ function readAmount(digits: string, multiplier: string): number {
 	return toSafeNumber(pico_btc / PICO_BTC_PER_MSAT);
 }
 
-/** Tagged fields by type, each a list of its occurrences in 5-bit words; exactly one payment hash and one payment secret */
+/** Tagged fields by type, each a list of its occurrences in 5-bit words, skipping a fixed-length one of another length; exactly one payment hash and one payment secret */
 function readFields(words: number[]): Map<number, number[][]> {
 	const fields = new Map<number, number[][]>();
 	for (let offset = 0; offset < words.length;) {
 		const [type, high, low] = words.slice(offset, offset + 3);
 		const length = high * 32 + low;
 		const data = words.slice(offset + 3, offset + 3 + length);
-		if (data.length !== length || (FIXED_LENGTHS.get(type) ?? length) !== length) throw new Error('Field of the wrong length');
+		if (data.length !== length) throw new Error('Field runs past the invoice');
+		offset += 3 + length;
+		if ((FIXED_LENGTHS.get(type) ?? length) !== length) continue;
 		if (!fields.has(type)) fields.set(type, []);
 		fields.get(type)!.push(data);
-		offset += 3 + length;
 	}
 	if (fields.get(TAG.payment_hash)?.length !== 1 || fields.get(TAG.payment_secret)?.length !== 1) {
 		throw new Error('Needs one payment hash and one payment secret');
@@ -94,7 +95,7 @@ function readDescription(fields: Map<number, number[][]>): string | null {
 function readExpiry(fields: Map<number, number[][]>): number {
 	const [expiry] = fields.get(TAG.expiry) ?? [];
 	if (!expiry) return DEFAULT_EXPIRY;
-	if (expiry[0] === 0 || expiry.length > MAX_EXPIRY_WORDS) throw new Error('Expiry not minimally encoded');
+	if (expiry.length > MAX_EXPIRY_WORDS) throw new Error('Expiry too long');
 	return toNumber(expiry);
 }
 
