@@ -5,6 +5,8 @@ import {InjectRepository} from '@nestjs/typeorm';
 import {In, Repository, type EntityManager} from 'typeorm';
 import {DateTime} from 'luxon';
 import {Amount, JSONInt, type Proof} from '@cashu/cashu-ts';
+/* Native Dependencies */
+import {CashuWalletKeyedQueue} from '#server/modules/cashu/wallet/classes/cashu-wallet-keyed-queue.class';
 /* Local Dependencies */
 import {CashuWalletProof} from './cashuwalletproof.entity.js';
 import {WalletProofState} from '../cashuwallet.enums.js';
@@ -13,8 +15,8 @@ import type {CashuWalletBalance} from '../cashuwallet.types.js';
 
 @Injectable()
 export class CashuWalletProofService {
-	/** Selections in flight per wallet, mint and unit, so concurrent operations never pick the same proofs */
-	private readonly selecting = new Map<string, Promise<unknown>>();
+	/** Selections per wallet, mint and unit, run one at a time so concurrent operations never pick the same proofs */
+	private readonly selecting = new CashuWalletKeyedQueue();
 
 	constructor(
 		@InjectRepository(CashuWalletProof)
@@ -114,15 +116,7 @@ export class CashuWalletProofService {
 
 	/** Run a selection over a user's ready proofs at one mint and unit, one selection at a time per wallet, mint and unit */
 	public withReadyProofs<T>(user_id: string, mint_id: string, unit: string, select: (ready: Proof[]) => Promise<T>): Promise<T> {
-		const key = `${user_id}:${mint_id}:${unit}`;
-		const previous = this.selecting.get(key) ?? Promise.resolve();
-		const run = previous.catch(() => undefined).then(async () => select(await this.getReadyProofs(user_id, mint_id, unit)));
-		const settled = run.catch(() => undefined);
-		this.selecting.set(key, settled);
-		void settled.then(() => {
-			if (this.selecting.get(key) === settled) this.selecting.delete(key);
-		});
-		return run;
+		return this.selecting.run(`${user_id}:${mint_id}:${unit}`, async () => select(await this.getReadyProofs(user_id, mint_id, unit)));
 	}
 
 	/** Lock an operation's inputs in the caller's transaction; false when another operation took one first */

@@ -22,6 +22,7 @@ import {
 	CASHU_WALLET_MINT_QUOTE_UPDATED,
 } from '#server/modules/cashu/wallet/constants/cashuwallet.constants';
 import {CashuWalletMintQuoteMethod} from '#server/modules/cashu/wallet/classes/cashu-wallet-mint-quote-method.class';
+import {CashuWalletKeyedQueue} from '#server/modules/cashu/wallet/classes/cashu-wallet-keyed-queue.class';
 import type {
 	CashuWalletChainDeposit,
 	CashuWalletDepositRules,
@@ -41,8 +42,8 @@ const BATCH_SIZE = 100;
 @Injectable()
 export class CashuWalletMintQuoteService {
 	private readonly logger = new Logger(CashuWalletMintQuoteService.name);
-	/** Work running now by key, so creates per wallet mint, method and unit, and settles per quote, run one at a time */
-	private readonly running = new Map<string, Promise<unknown>>();
+	/** Creates per wallet mint, method and unit, and settles per quote, run one at a time */
+	private readonly queue = new CashuWalletKeyedQueue();
 	/** The run following onchain deposits, while one reads the chain */
 	private following: Promise<void> | null = null;
 
@@ -74,7 +75,7 @@ export class CashuWalletMintQuoteService {
 		if (method.amount === 'required' && request.amount === null) throw walletError(`An amount is required for ${request.method}`);
 		if (method.amount === 'none' && request.amount !== null) throw walletError(`${request.method} takes no amount`);
 		await this.cashuWalletMintService.findWalletMint(request.user_id, request.mint_id);
-		return this.serially(this.createKey(request), async () => this.toRecord(await this.provide(request, method)));
+		return this.queue.run(this.createKey(request), async () => this.toRecord(await this.provide(request, method)));
 	}
 
 	/** The bolt12 offer or onchain address a user's wallet receives on at a mint: its latest while that can be handed out, else a new any-amount one */
@@ -83,7 +84,7 @@ export class CashuWalletMintQuoteService {
 		if (!method.reusable) throw walletError(`${method_name} mint quotes are one-off; create a new one`);
 		await this.cashuWalletMintService.findWalletMint(user_id, mint_id);
 		const request: CashuWalletMintQuoteRequest = {user_id, mint_id, method: method_name, unit, amount: null, description: null};
-		return this.serially(this.createKey(request), async () => {
+		return this.queue.run(this.createKey(request), async () => {
 			const latest = await this.walletMintQuoteRepository.findOneBy({user_id, mint_id, method: method_name, unit, latest: true});
 			const checked = latest ? await this.check(latest, method) : null;
 			const current = checked && method.canHandOut(checked, DateTime.now().toUnixInteger());
@@ -190,7 +191,7 @@ export class CashuWalletMintQuoteService {
 	private async recordFinished(mint_id: string, quote_id: string): Promise<void> {
 		const quote = await this.walletMintQuoteRepository.findOneBy({mint_id, quote_id});
 		if (!quote) return;
-		await this.serially(this.settleKey(quote.id), async () => {
+		await this.queue.run(this.settleKey(quote.id), async () => {
 			const current = await this.walletMintQuoteRepository.findOneByOrFail({id: quote.id});
 			await this.recordMinted(current, this.findMethod(current.method));
 		});
@@ -345,7 +346,7 @@ export class CashuWalletMintQuoteService {
 		remote: CashuWalletMintQuoteResponse,
 		method: CashuWalletMintQuoteMethod,
 	): Promise<CashuWalletMintQuote> {
-		return this.serially(this.settleKey(quote.id), async () => {
+		return this.queue.run(this.settleKey(quote.id), async () => {
 			const current = await this.walletMintQuoteRepository.findOneByOrFail({id: quote.id});
 			return this.claim(await this.observe(current, remote, method), method);
 		});
@@ -479,7 +480,7 @@ export class CashuWalletMintQuoteService {
 	private async writeDeposits(quote: CashuWalletMintQuote, {chain_height, deposits}: CashuWalletDepositUpdate): Promise<void> {
 		const stored = deposits.length > 0 ? JSON.stringify(deposits) : null;
 		if (quote.chain_height === chain_height && quote.deposits === stored) return;
-		await this.serially(this.settleKey(quote.id), async () => {
+		await this.queue.run(this.settleKey(quote.id), async () => {
 			const current = await this.walletMintQuoteRepository.findOneByOrFail({id: quote.id});
 			const changes = {chain_height, deposits: stored};
 			const unseen = JSON.stringify(this.showDeposits(current)) === JSON.stringify(this.showDeposits({...current, ...changes}));
@@ -519,17 +520,5 @@ export class CashuWalletMintQuoteService {
 	/** Key that serializes settling one quote */
 	private settleKey(id: string): string {
 		return `settle:${id}`;
-	}
-
-	/** Run work one at a time per key; a caller waits for the work before it, whether that succeeded or failed */
-	private serially<T>(key: string, work: () => Promise<T>): Promise<T> {
-		const previous = this.running.get(key) ?? Promise.resolve();
-		const run = previous.catch(() => undefined).then(work);
-		const settled = run.catch(() => undefined);
-		this.running.set(key, settled);
-		void settled.then(() => {
-			if (this.running.get(key) === settled) this.running.delete(key);
-		});
-		return run;
 	}
 }
