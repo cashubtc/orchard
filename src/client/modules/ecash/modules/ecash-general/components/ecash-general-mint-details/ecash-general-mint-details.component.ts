@@ -7,6 +7,7 @@ import {MINT_CONTACT_METHODS} from '@client/modules/mint/constants/mint.constant
 import {getMintUri} from '@client/modules/mint/helpers/mint-uri.helpers';
 import {getMintMethods} from '@client/modules/mint/helpers/mint-method.helpers';
 /* Native Dependencies */
+import {getEcashCountText} from '@client/modules/ecash/helpers/ecash-send.helpers';
 import {buildMintFeatures, getTimeOffsetLabel} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
 
 @Component({
@@ -31,10 +32,11 @@ export class EcashGeneralMintDetailsComponent {
 	public readonly feature_rows = computed(() => Math.ceil(this.features().length / 2));
 	public readonly time_label = computed(() => getTimeOffsetLabel(this.time_offset()));
 
-	/** The confirmations onchain deposits need before they mint, when the mint sets any */
-	public readonly confirmations = computed(
-		() => this.info().nuts.nut4.methods.find((method) => method.options?.confirmations)?.options?.confirmations ?? null,
-	);
+	/** The confirmations onchain deposits need before they mint, as words, when the mint sets any */
+	public readonly confirmations = computed(() => {
+		const count = this.info().nuts.nut4.methods.find((method) => method.options?.confirmations)?.options?.confirmations;
+		return count ? getEcashCountText(count, 'confirmation') : null;
+	});
 
 	/** The mint's contacts with each method's icon; unknown methods show a link */
 	public readonly contacts = computed(() =>

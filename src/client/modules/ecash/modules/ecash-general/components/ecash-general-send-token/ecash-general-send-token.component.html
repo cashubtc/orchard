@@ -24,7 +24,7 @@
 		[control]="form.controls.amount"
 		[unit]="unit()"
 		[chips]="chips()"
-		[disabled]="creating()"
+		[disabled]="creating() || maxing()"
 		(pick)="onUnit($event)"
 	>
 		<span amount-note>

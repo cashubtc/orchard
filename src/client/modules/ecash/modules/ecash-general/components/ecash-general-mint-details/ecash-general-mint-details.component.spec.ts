@@ -57,7 +57,7 @@ describe('EcashGeneralMintDetailsComponent', () => {
 	});
 
 	it('lists connections, onchain confirmations and contacts', () => {
-		expect(component.confirmations()).toBe(3);
+		expect(component.confirmations()).toBe('3 confirmations');
 		expect(component.connections().map((connection) => connection.type)).toEqual(['clearnet', 'tor']);
 		expect(component.contacts()).toEqual([
 			{info: 'ops@cedar.example', icon: 'mail', svg: ''},

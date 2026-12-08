@@ -15,6 +15,7 @@ import {EcashService} from '@client/modules/ecash/services/ecash/ecash.service';
 import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
 import {EcashBalance} from '@client/modules/ecash/classes/ecash-balance.class';
 import {EcashMintQuote} from '@client/modules/ecash/classes/ecash-mint-quote.class';
+import {getEcashCountText} from '@client/modules/ecash/helpers/ecash-send.helpers';
 import {ECASH_METHOD_DISPLAY} from '@client/modules/ecash/modules/ecash-general/constants/ecash-general.constants';
 import {getEcashCountdown, getEcashMintBalance} from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
 import {EcashMethod, EcashReceived} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
@@ -203,7 +204,7 @@ export class EcashGeneralMintQuoteComponent {
 	/** How far a deposit is toward the mint's confirmation count, and that it waits on the mint once there */
 	private depositProgress(seen: number): string {
 		const required = this.mint_method()?.options?.confirmations ?? null;
-		if (required === null) return `${seen} confirmations`;
+		if (required === null) return getEcashCountText(seen, 'confirmation');
 		return seen >= required ? 'confirmed, waiting for the mint' : `${seen} of ${required} confirmations`;
 	}
 

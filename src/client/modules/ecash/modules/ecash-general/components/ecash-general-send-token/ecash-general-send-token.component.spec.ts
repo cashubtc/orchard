@@ -226,6 +226,16 @@ describe('EcashGeneralSendTokenComponent', () => {
 		expect(component.failure()).toBeNull();
 	}));
 
+	it('holds the amount still on desktop while Max finds the most, so what was typed isn’t overwritten', () => {
+		const amount = component.form.controls.amount.value;
+		ecash_service.previewSendToken.and.returnValue(NEVER);
+		component.onMax();
+		fixture.detectChanges();
+		const input: HTMLInputElement = fixture.nativeElement.querySelector('input[aria-label="Amount"]');
+		input.dispatchEvent(new InputEvent('beforeinput', {inputType: 'insertText', data: '5', cancelable: true}));
+		expect(component.form.controls.amount.value).toBe(amount);
+	});
+
 	it('puts Max in the mint chip on desktop, and opens the mint list from the chip', () => {
 		expect(fixture.nativeElement.querySelector('.ecash-mint-chip [aria-label="Use the full balance"]')).not.toBeNull();
 		fixture.nativeElement.querySelector('button[aria-label="Mint: Kelp Mint"]').click();

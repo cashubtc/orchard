@@ -90,6 +90,13 @@ describe('EcashGeneralAmountComponent', () => {
 		expect(note()).toContain('Mustbeatleast');
 	});
 
+	it('shows a small amount the parent sets in plain notation, never as 9.9e-7', () => {
+		fixture.componentRef.setInput('unit', 'btc');
+		fixture.detectChanges();
+		control.setValue(0.00000099);
+		expect(component.text()).toBe('0.00000099');
+	});
+
 	it('ignores keys while disabled', () => {
 		fixture.componentRef.setInput('disabled', true);
 		component.onKey('5');

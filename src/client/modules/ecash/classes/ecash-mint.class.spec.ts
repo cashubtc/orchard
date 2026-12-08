@@ -20,6 +20,17 @@ describe('EcashMint', () => {
 		expect(mint.icon_url).toBeNull();
 	});
 
+	it('falls back to its host when its info names it nothing', () => {
+		const mint = new EcashMint({
+			id: 'mint-1',
+			urls: ['https://mint.orchard.example:3338'],
+			is_orchard: false,
+			created_at: 0,
+			info: {name: '', nuts: {nut4: NO_NUT4, nut5: {disabled: false, methods: []}}},
+		});
+		expect(mint.display_name).toBe('mint.orchard.example:3338');
+	});
+
 	it('issues over bolt11 only, in each unit once, carrying the limits', () => {
 		const mint = withNut4({
 			disabled: false,

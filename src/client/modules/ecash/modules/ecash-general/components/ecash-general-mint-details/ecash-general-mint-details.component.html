@@ -22,7 +22,7 @@
 	<div class="ecash-mint-details-section">
 		<orc-cashu-limits [nuts]="info().nuts" [stacked]="mobile()"></orc-cashu-limits>
 		@if (confirmations(); as confirmations) {
-			<span class="font-size-xs orc-outline-color">Onchain deposits need {{ confirmations }} confirmations.</span>
+			<span class="font-size-xs orc-outline-color">Onchain deposits need {{ confirmations }}.</span>
 		}
 	</div>
 }

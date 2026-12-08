@@ -27,7 +27,7 @@ export class EcashMint implements OrchardEcashMint {
 
 	/** The mint's own name, falling back to its host */
 	public get display_name(): string {
-		return this.info?.name ?? this.host ?? '';
+		return this.info?.name || this.host || '';
 	}
 
 	/** The mint's icon, from its info */

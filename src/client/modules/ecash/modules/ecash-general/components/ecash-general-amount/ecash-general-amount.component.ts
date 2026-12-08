@@ -89,7 +89,7 @@ export class EcashGeneralAmountComponent {
 	private followValue(value: number | null): void {
 		const text = this.text();
 		if (value === (text === '' ? null : Number(text))) return;
-		this.text.set(value === null ? '' : String(value));
+		this.text.set(value === null ? '' : value.toLocaleString('en-US', {useGrouping: false, maximumFractionDigits: this.decimals()}));
 	}
 
 	/** Holds the amount, entered in display units, to the unit's precision and the limits */
