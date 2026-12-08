@@ -187,12 +187,6 @@ mutation ecash_seed_backup {
     }
 }`;
 
-export const ECASH_OPERATION_QUERY = `
-query EcashOperation($id: ID!) {
-    ecash_operation(id: $id) {${ECASH_OPERATION_FIELDS}
-    }
-}`;
-
 export const ECASH_OPERATION_TOKEN_QUERY = `
 query EcashOperationToken($id: ID!) {
     ecash_operation_token(id: $id)

@@ -34,7 +34,6 @@ import {
 	EcashMintRefreshResponse,
 	EcashSeedRevealResponse,
 	EcashSeedBackupResponse,
-	EcashOperationResponse,
 	EcashOperationTokenResponse,
 	EcashSendTokenPreviewResponse,
 	EcashSendTokenResponse,
@@ -62,7 +61,6 @@ import {
 	ECASH_MINT_REFRESH_MUTATION,
 	ECASH_SEED_REVEAL_MUTATION,
 	ECASH_SEED_BACKUP_MUTATION,
-	ECASH_OPERATION_QUERY,
 	ECASH_OPERATION_TOKEN_QUERY,
 	ECASH_SEND_TOKEN_PREVIEW_QUERY,
 	ECASH_SEND_TOKEN_MUTATION,
@@ -412,18 +410,6 @@ export class EcashService {
 	/* *******************************************************
 		Operations
 	******************************************************** */
-
-	/** One wallet operation as it's stored */
-	public loadOperation(id: string): Observable<EcashOperation> {
-		const query = getApiQuery(ECASH_OPERATION_QUERY, {id});
-		return this.http.post<OrchardRes<EcashOperationResponse>>(this.apiService.api, query).pipe(
-			map((response) => {
-				if (response.errors) throw new OrchardErrors(response.errors);
-				return new EcashOperation(response.data.ecash_operation);
-			}),
-			catchError((error) => throwError(() => error)),
-		);
-	}
 
 	/** The token a send carries; only this call hands it out */
 	public loadOperationToken(id: string): Observable<string> {
