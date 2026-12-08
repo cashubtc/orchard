@@ -100,4 +100,18 @@ describe('UrDecoder', () => {
 		expect(decoder.receive('lnbc1fake')).toBeFalse();
 		expect(decoder.known).toEqual([0]);
 	});
+
+	it('refuses a part claiming more parts than a real code would, or than its message splits into', () => {
+		const part = (seq_len: number, message_length: number): string => {
+			const data = new Uint8Array(30);
+			const cbor = encodeUrCborPart({seq_num: 1, seq_len, message_length, checksum: 1, data});
+			return `ur:bytes/1-${seq_len}/${encodeUrBytewords(cbor)}`;
+		};
+		const decoder = new UrDecoder();
+		expect(decoder.receive(part(1_001, 30 * 1_001))).toBeFalse();
+		expect(decoder.receive(part(2, 300))).toBeFalse();
+		expect(decoder.parts).toBe(0);
+		expect(decoder.receive(part(10, 300))).toBeTrue();
+		expect(decoder.parts).toBe(10);
+	});
 });

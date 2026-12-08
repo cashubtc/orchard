@@ -9,6 +9,8 @@ import {chooseUrFragments, mixUrFragments} from '@client/modules/ur/helpers/foun
 import {UrMixedPart, UrRun} from '@client/modules/ur/types/ur.types';
 
 const UR_SEQUENCE = /^(\d+)-(\d+)$/;
+/** Most parts a real code splits into; 150 KB at the 150-byte fragments animated codes here use */
+const UR_MAX_PARTS = 1000;
 
 /** A `bytes` UR read back part by part (BCR-2020-005): a single part at once, a multipart one once its fountain gives every fragment */
 export class UrDecoder {
@@ -54,14 +56,15 @@ export class UrDecoder {
 		return true;
 	}
 
-	/** One part of a run, checked against the parts before it, then fed to the fountain */
+	/** One part of a run, checked on its own (no more parts than a real code or its message splits into) and against the parts before it, then fed to the fountain */
 	private receiveMultipart(sequence: string, body: string): boolean {
 		const match = UR_SEQUENCE.exec(sequence);
 		const cbor = decodeUrBytewords(body);
 		const part = cbor && decodeUrCborPart(cbor);
-		if (!match || !part || part.seq_num < 1 || part.seq_len < 1) return false;
+		if (!match || !part || part.seq_num < 1 || part.seq_len < 1 || part.seq_len > UR_MAX_PARTS) return false;
 		if (part.seq_num !== Number(match[1]) || part.seq_len !== Number(match[2])) return false;
 		const {seq_len, message_length, checksum, data} = part;
+		if (seq_len !== Math.ceil(message_length / data.length)) return false;
 		const run = this.run;
 		const other_run =
 			run !== null &&
