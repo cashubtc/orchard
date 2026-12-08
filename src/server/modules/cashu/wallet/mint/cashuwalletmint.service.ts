@@ -534,7 +534,7 @@ export class CashuWalletMintService {
 		return this.memoize(this.lookups, `${allow_local}:${mint_url}`, STATUS_TTL_MS, () => this.fetchMint(mint_url, allow_local));
 	}
 
-	/** Time a fresh /v1/info against Orchard's clock; a redirect is followed to the mint behind it, which is then known by the first URL it publishes */
+	/** Time a fresh /v1/info against Orchard's clock; a redirect is followed to the mint behind it, which may then be known by the first URL it publishes */
 	private async fetchMint(mint_url: string, allow_local: boolean): Promise<CashuWalletMintFetch> {
 		const request = this.cashuWalletMintTransportService.guardedRequest(allow_local);
 		let url = mint_url;
@@ -551,13 +551,22 @@ export class CashuWalletMintService {
 				continue;
 			}
 			const mint_time = info.cache.time;
-			return {
-				url: hops === 0 ? url : (this.normalizeUrls(info.cache.urls ?? [])[0] ?? url),
+			const fetched: CashuWalletMintFetch = {
+				url,
 				info,
 				latency_ms: DateTime.now().toMillis() - started_at,
 				time_offset: mint_time ? mint_time - DateTime.now().toUnixInteger() : null,
 			};
+			return hops === 0 ? fetched : this.adoptPublishedUrl(fetched, request);
 		}
+	}
+
+	/** Know a redirected mint by the first URL it publishes once that URL answers with the same pubkey; else by where the redirects ended, which served its info */
+	private async adoptPublishedUrl(fetched: CashuWalletMintFetch, request: RequestFn): Promise<CashuWalletMintFetch> {
+		const published = this.normalizeUrls(fetched.info.cache.urls ?? [])[0];
+		if (!published || published === fetched.url || !fetched.info.pubkey) return fetched;
+		const info = await this.requestMintInfo(published, request).catch(() => null);
+		return info?.pubkey === fetched.info.pubkey ? {...fetched, url: published, info} : fetched;
 	}
 
 	/** Refuse a URL that claims the Orchard mint's pubkey without being one the Orchard mint publishes */

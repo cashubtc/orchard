@@ -434,14 +434,28 @@ describe('CashuWalletMintService', () => {
 			expect(await service.lookupMint('user-1', ' 203.0.113.10 ')).toMatchObject({url: 'https://203.0.113.10'});
 		});
 
-		it('follows a redirect to the mint behind it, known by the first URL it publishes', async () => {
+		it('follows a redirect to the mint behind it, known by the first URL it publishes once that URL answers as the same mint', async () => {
+			const published = {...cedar_info, urls: ['https://203.0.113.14/', 'http://cedar.onion']};
 			route('http://203.0.113.10', async () => response('', 301, {location: 'https://203.0.113.11/v1/info'}));
-			route('https://203.0.113.11', async () =>
-				response({...cedar_info, urls: ['https://Mint.Cedar.example/', 'http://cedar.onion']}),
-			);
+			route('https://203.0.113.11', async () => response(published));
+			route('https://203.0.113.14', async () => response(published));
 			const lookup = await service.lookupMint('user-1', 'http://203.0.113.10');
-			expect(lookup).toMatchObject({url: 'https://mint.cedar.example', match: null});
+			expect(lookup).toMatchObject({url: 'https://203.0.113.14', match: null});
 			expect(JSON.parse(lookup.info!)).toMatchObject({name: 'Cedar Mint'});
+		});
+
+		it('keeps where the redirects ended when the URL the mint publishes is another mint or unreachable', async () => {
+			route('http://203.0.113.10', async () => response('', 301, {location: 'https://203.0.113.11/v1/info'}));
+			route('https://203.0.113.11', async () => response({...cedar_info, urls: ['https://203.0.113.15']}));
+			route('https://203.0.113.15', async () => response({...cedar_info, name: 'Kelp Mint', pubkey: '02kelp'}));
+			expect(await service.lookupMint('user-1', 'http://203.0.113.10')).toMatchObject({url: 'https://203.0.113.11'});
+
+			route('http://203.0.113.12', async () => response('', 301, {location: 'https://203.0.113.13/v1/info'}));
+			route('https://203.0.113.13', async () => response({...cedar_info, urls: ['https://203.0.113.16']}));
+			const lookup = await service.lookupMint('user-1', 'http://203.0.113.12');
+			expect(lookup).toMatchObject({url: 'https://203.0.113.13'});
+			expect(JSON.parse(lookup.info!)).toMatchObject({name: 'Cedar Mint'});
+			expect(lookedUp()).toEqual(expect.arrayContaining(['https://203.0.113.15/v1/info', 'https://203.0.113.16/v1/info']));
 		});
 
 		it('keeps where the redirects ended when the mint publishes no URLs, and matches it against the wallet', async () => {
