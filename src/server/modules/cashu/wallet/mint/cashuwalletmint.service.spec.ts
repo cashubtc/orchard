@@ -76,7 +76,7 @@ describe('CashuWalletMintService', () => {
 	const operation_repository = {count: jest.fn()};
 	const mint_quote_repository = {count: jest.fn(), update: jest.fn()};
 	const fetch_service = {
-		fetchWithProxy: jest.fn((url: string, options?: any) =>
+		fetchWithProxy: jest.fn((url: string, options?: any, _public_only?: boolean) =>
 			routes[url] ? routes[url](options) : Promise.reject(new Error(`no route for ${url}`)),
 		),
 	};
@@ -320,12 +320,13 @@ describe('CashuWalletMintService', () => {
 			});
 		});
 
-		it('looks up a public mint through the transport with a timeout, size cap and no redirects', async () => {
+		it('looks up a public mint through the transport with a timeout, size cap, no redirects and only public addresses', async () => {
 			route('https://203.0.113.10', async () => response(cedar_info));
 			const mint = await service.addMint('user-1', 'https://203.0.113.10/');
 			expect(fetch_service.fetchWithProxy).toHaveBeenCalledWith(
 				'https://203.0.113.10/v1/info',
 				expect.objectContaining({method: 'GET', redirect: 'manual', signal: expect.any(AbortSignal), size: 262144}),
+				true,
 			);
 			expect(mint).toMatchObject({name: 'Cedar Mint', pubkey: '02cedar', urls: ['https://203.0.113.10'], is_orchard: false});
 		});

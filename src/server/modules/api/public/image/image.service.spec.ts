@@ -56,6 +56,7 @@ describe('PublicImageService', () => {
 		expect(fetchService.fetchWithProxy).toHaveBeenCalledWith(
 			'https://example.com/i.png',
 			expect.objectContaining({redirect: 'manual', signal: expect.any(AbortSignal), size: 1024 * 1024}),
+			true,
 		);
 	});
 

@@ -87,11 +87,14 @@ export class CashuWalletMintTransportService implements OnModuleInit {
 	private async requestAddedMint<T>(options: RequestOptions, allow_local: boolean): Promise<T> {
 		const refusal = await this.refuseMintUrl(options.endpoint, allow_local);
 		if (refusal) throw new CashuWalletUnsentError(`${options.endpoint}: ${refusal}`);
-		return this.requestMint<T>(options);
+		return this.requestMint<T>(options, !allow_local);
 	}
 
-	/** cashu-ts RequestFn over FetchService (Tor proxy, timeout, size cap, no redirects), paced per mint host */
-	private async requestMint<T>({endpoint, requestBody, headers, method, requestTimeout, signal}: RequestOptions): Promise<T> {
+	/** cashu-ts RequestFn over FetchService (Tor proxy, timeout, size cap, no redirects), paced per mint host; `public_only` dials only public addresses */
+	private async requestMint<T>(
+		{endpoint, requestBody, headers, method, requestTimeout, signal}: RequestOptions,
+		public_only = false,
+	): Promise<T> {
 		const url = new URL(endpoint);
 		if (!(await this.pacer.acquire(url.host))) throw new CashuWalletUnsentError(`${endpoint}: too many requests; try again shortly`);
 		const timeout_ms = requestTimeout ?? (MELT_PATH.test(url.pathname) ? MELT_TIMEOUT_MS : MINT_TIMEOUT_MS);
@@ -101,14 +104,18 @@ export class CashuWalletMintTransportService implements OnModuleInit {
 			throw new NetworkError(`${endpoint}: ${reason}`, {cause: error});
 		};
 		const response = await this.fetchService
-			.fetchWithProxy(endpoint, {
-				method: method ?? (requestBody ? 'POST' : 'GET'),
-				headers: {Accept: 'application/json', ...(requestBody && {'Content-Type': 'application/json'}), ...headers},
-				body: requestBody ? JSONInt.stringify(requestBody) : undefined,
-				redirect: 'manual',
-				signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-				size: CASHU_WALLET_MINT_MAX_BYTES,
-			})
+			.fetchWithProxy(
+				endpoint,
+				{
+					method: method ?? (requestBody ? 'POST' : 'GET'),
+					headers: {Accept: 'application/json', ...(requestBody && {'Content-Type': 'application/json'}), ...headers},
+					body: requestBody ? JSONInt.stringify(requestBody) : undefined,
+					redirect: 'manual',
+					signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+					size: CASHU_WALLET_MINT_MAX_BYTES,
+				},
+				public_only,
+			)
 			.catch(toNetworkError);
 		if (response.status >= 300 && response.status < 400) {
 			const location = response.headers.get('location');

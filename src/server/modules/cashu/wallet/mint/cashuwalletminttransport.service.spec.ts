@@ -104,6 +104,14 @@ describe('CashuWalletMintTransportService', () => {
 		);
 		expect(fetch_service.fetchWithProxy).not.toHaveBeenCalled();
 		await expect(service.guardedRequest(true)({endpoint})).resolves.toEqual({name: 'LAN Mint'});
+		expect(fetch_service.fetchWithProxy).toHaveBeenLastCalledWith(endpoint, expect.anything(), false);
+	});
+
+	it("dials a user's mint only at public addresses, checked on the address it connects to", async () => {
+		fetch_service.fetchWithProxy.mockResolvedValue(response({name: 'Cedar Mint'}));
+		const endpoint = 'https://203.0.113.13/v1/info';
+		await expect(service.guardedRequest(false)({endpoint})).resolves.toEqual({name: 'Cedar Mint'});
+		expect(fetch_service.fetchWithProxy).toHaveBeenLastCalledWith(endpoint, expect.anything(), true);
 	});
 
 	it('resolves no mint host outside Tor, still refusing a local mint', async () => {

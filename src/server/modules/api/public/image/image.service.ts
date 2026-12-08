@@ -63,11 +63,11 @@ export class PublicImageService {
 		for (let hops = 0; ; hops++) {
 			if (!(await assertPublicDestination(target, via_tor)))
 				throw new Error(`Could not resolve image host ${new URL(target).hostname}`);
-			const response = await this.fetchService.fetchWithProxy(target, {
-				redirect: 'manual',
-				signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS),
-				size: IMAGE_MAX_BYTES,
-			});
+			const response = await this.fetchService.fetchWithProxy(
+				target,
+				{redirect: 'manual', signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS), size: IMAGE_MAX_BYTES},
+				true,
+			);
 			const location = response.status >= 300 && response.status < 400 ? response.headers.get('location') : null;
 			if (location && hops < IMAGE_REDIRECTS_MAX) {
 				target = new URL(location, target).href;
