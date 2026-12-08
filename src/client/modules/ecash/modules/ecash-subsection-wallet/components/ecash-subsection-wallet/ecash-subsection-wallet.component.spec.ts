@@ -458,6 +458,38 @@ describe('EcashSubsectionWalletComponent', () => {
 		expect(ecash_service.watchSettled).toHaveBeenCalledTimes(1);
 	});
 
+	it('follows a payment already waiting on blocks in the activity until it ends, reloading balances and activity then', async () => {
+		const pending = new EcashOperation({...operation, type: WalletOperationType.Melt, state: WalletOperationState.Pending});
+		const ended = new Subject<EcashOperation>();
+		ecash_service.getOperationsData.and.returnValue(of({operations: [pending], count: 1}));
+		ecash_service.watchEnded.and.returnValue(ended);
+		await create();
+		expect(ecash_service.watchEnded).toHaveBeenCalledOnceWith('op-1');
+
+		ecash_service.loadBalances.calls.reset();
+		ecash_service.getOperationsData.calls.reset();
+		ended.next(new EcashOperation({...pending, state: WalletOperationState.Finalized}));
+		expect(ecash_service.loadBalances).toHaveBeenCalled();
+		expect(ecash_service.getOperationsData).toHaveBeenCalled();
+	});
+
+	it('follows an operation again once its earlier watch finished, so a reclaim the panel left running still reloads', async () => {
+		const executing = new EcashOperation({...operation, type: WalletOperationType.Send, state: WalletOperationState.Executing});
+		const settled = new Subject<EcashOperation>();
+		ecash_service.getOperationsData.and.returnValue(of({operations: [executing], count: 1}));
+		ecash_service.watchSettled.calls.reset();
+		ecash_service.watchSettled.and.returnValue(settled);
+		await create();
+		ecash_service.getOperationsData.and.returnValue(of({operations: [], count: 0}));
+		settled.next(new EcashOperation({...executing, state: WalletOperationState.Pending}));
+		settled.complete();
+
+		ecash_service.watchEnded.and.returnValue(new Subject<EcashOperation>());
+		form_panel_service.open.and.returnValue({afterClosed: () => of({operation_id: 'op-1'})});
+		component.onSend();
+		expect(ecash_service.watchEnded).toHaveBeenCalledOnceWith('op-1');
+	});
+
 	it('opens the add-mint panel with the wallet mints, refreshing mints and checking only the added mint once one is added', async () => {
 		await create();
 		ecash_service.loadMints.calls.reset();

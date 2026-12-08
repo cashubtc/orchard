@@ -244,19 +244,20 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 			});
 	}
 
-	/** Watches each executing operation, even one a closed panel started; one that settles reloads what it changed */
+	/** Watches each operation still moving, even one a closed panel started: a payment until it ends, as it can wait on blocks, anything else executing until it settles; either reloads what it changed */
 	private followExecuting(operations: EcashOperation[]): void {
 		for (const operation of operations) {
-			if (operation.state !== WalletOperationState.Executing) continue;
+			const paying = operation.type === WalletOperationType.Melt && !operation.ended;
+			if (!paying && operation.state !== WalletOperationState.Executing) continue;
 			this.follow(
 				operation.id,
-				() => this.ecashService.watchSettled(operation.id),
-				(settled) => this.onEcashMoved(settled),
+				() => (paying ? this.ecashService.watchEnded(operation.id) : this.ecashService.watchSettled(operation.id)),
+				(moved) => this.onEcashMoved(moved),
 			);
 		}
 	}
 
-	/** Watches something left running once per id, acting on each emission until it ends; a lost watch is retried on the next reload */
+	/** Watches something left running once per id, acting on each emission until it ends; a finished or lost watch can be followed again */
 	private follow<T>(id: string, done: () => Observable<T>, then: (item: T) => void): void {
 		if (this.following.has(id)) return;
 		this.following.add(id);
@@ -265,6 +266,7 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 			.subscribe({
 				next: then,
 				error: () => this.following.delete(id),
+				complete: () => this.following.delete(id),
 			});
 	}
 
