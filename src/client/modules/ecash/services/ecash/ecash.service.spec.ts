@@ -1,9 +1,10 @@
 /* Core Dependencies */
-import {TestBed} from '@angular/core/testing';
+import {TestBed, fakeAsync, tick} from '@angular/core/testing';
 /* Vendor Dependencies */
-import {of} from 'rxjs';
+import {Observable, defer, of, throwError} from 'rxjs';
 /* Application Dependencies */
 import {ApiSocketService} from '@client/modules/api/services/api-socket/api-socket.service';
+import {OrchardErrors} from '@client/modules/error/classes/error.class';
 /* Native Dependencies */
 import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
 /* Shared Dependencies */
@@ -41,6 +42,38 @@ describe('EcashService', () => {
 		expect(subscribe_spy).toHaveBeenCalledWith(ECASH_OPERATION_WATCH_SUBSCRIPTION, {id: 'op-1'});
 		expect(seen).toEqual([new EcashOperation(operation)]);
 	});
+
+	it('picks a watch back up after its socket drops, backing off, and ends it on a refusal', fakeAsync(() => {
+		const operation: OrchardEcashOperation = {
+			id: 'op-1',
+			mint_id: 'mint-1',
+			type: WalletOperationType.Receive,
+			state: WalletOperationState.Executing,
+			unit: 'sat',
+			amount: 2100,
+			created_at: 0,
+			updated_at: 0,
+		};
+		const refused = new OrchardErrors([{message: 'EcashWalletError', extensions: {code: 120001, details: 'Operation not found'}}]);
+		let replies: Observable<unknown>[] = [throwError(() => new Error('socket closed')), of({ecash_operation_watch: operation})];
+		let opened = 0;
+		spyOn(TestBed.inject(ApiSocketService), 'subscribe').and.returnValue(defer(() => replies[opened++]));
+		const seen: EcashOperation[] = [];
+		service.watchOperation('op-1').subscribe((watched) => seen.push(watched));
+		tick(999);
+		expect(opened).toBe(1);
+		tick(1);
+		expect(opened).toBe(2);
+		expect(seen).toEqual([new EcashOperation(operation)]);
+
+		replies = [throwError(() => refused)];
+		opened = 0;
+		let failure: unknown;
+		service.watchOperation('op-1').subscribe({error: (error) => (failure = error)});
+		tick(30_000);
+		expect(opened).toBe(1);
+		expect(failure).toBe(refused);
+	}));
 
 	it('watches an operation until it stops executing, once', () => {
 		const operation = (state: WalletOperationState): {ecash_operation_watch: OrchardEcashOperation} => ({

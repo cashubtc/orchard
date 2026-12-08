@@ -1,5 +1,6 @@
 /* Core Dependencies */
 import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {HttpErrorResponse} from '@angular/common/http';
 import {Clipboard} from '@angular/cdk/clipboard';
 /* Vendor Dependencies */
 import {Subject, of, throwError} from 'rxjs';
@@ -237,6 +238,16 @@ describe('EcashGeneralPayReviewComponent', () => {
 		expect(component.step()).toBe('review');
 		expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain(details);
 		expect(panel_ref.setResult).toHaveBeenCalledWith(false);
+	});
+
+	it('holds Pay when the payment request is lost on its way, having the page reload once the panel closes', () => {
+		ecash_service.payMeltQuote.and.returnValue(throwError(() => new HttpErrorResponse({status: 504, statusText: 'Gateway Timeout'})));
+		submit().click();
+		fixture.detectChanges();
+		expect(component.step()).toBe('review');
+		expect(submit().disabled).toBeTrue();
+		expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain('Lost the connection');
+		expect(panel_ref.setResult).toHaveBeenCalledWith(true);
 	});
 
 	describe('to an address', () => {

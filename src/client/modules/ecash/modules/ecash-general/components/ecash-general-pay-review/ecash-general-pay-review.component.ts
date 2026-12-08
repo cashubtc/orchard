@@ -131,7 +131,8 @@ export class EcashGeneralPayReviewComponent {
 			})
 			.pipe(
 				catchError((error: unknown) => {
-					this.onRefused(getRequestErrorDescription(error));
+					if (error instanceof OrchardErrors) this.onRefused(getRequestErrorDescription(error));
+					else this.onLost();
 					return EMPTY;
 				}),
 				switchMap((operation) => {
@@ -177,8 +178,9 @@ export class EcashGeneralPayReviewComponent {
 		this.failure.set(message);
 	}
 
-	/** Says the payment finishes on its own, holding Pay so it isn't paid twice */
+	/** Says the payment finishes on its own, holding Pay so it isn't paid twice, and has the page reload its activity once the panel closes */
 	private onLost(): void {
+		this.panelRef.setResult(true);
 		this.lost.set(true);
 		this.motion.go('inplace', () => this.step.set('review'));
 		this.failure.set(WATCH_LOST);

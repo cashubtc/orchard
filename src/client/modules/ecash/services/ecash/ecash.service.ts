@@ -2,7 +2,7 @@
 import {Injectable, inject} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 /* Vendor Dependencies */
-import {BehaviorSubject, catchError, filter, map, Observable, of, take, tap, throwError} from 'rxjs';
+import {BehaviorSubject, catchError, filter, map, Observable, of, retry, take, tap, throwError, timer} from 'rxjs';
 /* Application Dependencies */
 import {getApiQuery} from '@client/modules/api/helpers/api.helpers';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
@@ -88,6 +88,9 @@ import {
 	QueryEcash_Send_Token_PreviewArgs,
 	WalletOperationState,
 } from '@shared/generated.types';
+
+const WATCH_RETRY_MS = 1_000;
+const WATCH_RETRY_MAX_MS = 30_000;
 
 @Injectable({
 	providedIn: 'root',
@@ -440,9 +443,9 @@ export class EcashService {
 
 	/** An operation now, then each change until it's final; unsubscribing ends the watch */
 	public watchOperation(id: string): Observable<EcashOperation> {
-		return this.apiSocketService
-			.subscribe<EcashOperationWatchResponse>(ECASH_OPERATION_WATCH_SUBSCRIPTION, {id})
-			.pipe(map((data) => new EcashOperation(data.ecash_operation_watch)));
+		return this.watch<EcashOperationWatchResponse>(ECASH_OPERATION_WATCH_SUBSCRIPTION, {id}).pipe(
+			map((data) => new EcashOperation(data.ecash_operation_watch)),
+		);
 	}
 
 	/** An operation once it stops executing: finalized, failed, or a sent token waiting to be claimed */
@@ -473,8 +476,21 @@ export class EcashService {
 
 	/** A mint quote now, then each change until it takes no more payments; unsubscribing ends the watch */
 	public watchMintQuote(id: string): Observable<EcashMintQuote> {
-		return this.apiSocketService
-			.subscribe<EcashMintQuoteWatchResponse>(ECASH_MINT_QUOTE_WATCH_SUBSCRIPTION, {id})
-			.pipe(map((data) => new EcashMintQuote(data.ecash_mint_quote_watch)));
+		return this.watch<EcashMintQuoteWatchResponse>(ECASH_MINT_QUOTE_WATCH_SUBSCRIPTION, {id}).pipe(
+			map((data) => new EcashMintQuote(data.ecash_mint_quote_watch)),
+		);
+	}
+
+	/** A watch that resubscribes after its socket drops, backing off until a message arrives; the server sends the current state first, so nothing is missed, and a refusal ends it */
+	private watch<T>(query: string, variables: Record<string, unknown>): Observable<T> {
+		return this.apiSocketService.subscribe<T>(query, variables).pipe(
+			retry({
+				delay: (error: unknown, attempt: number) =>
+					error instanceof OrchardErrors
+						? throwError(() => error)
+						: timer(Math.min(WATCH_RETRY_MS * 2 ** (attempt - 1), WATCH_RETRY_MAX_MS)),
+				resetOnSuccess: true,
+			}),
+		);
 	}
 }
