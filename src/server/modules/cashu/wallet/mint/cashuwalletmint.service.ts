@@ -4,7 +4,7 @@ import {InjectRepository} from '@nestjs/typeorm';
 import {ConfigService} from '@nestjs/config';
 import {OnEvent} from '@nestjs/event-emitter';
 /* Vendor Dependencies */
-import {In, Raw, Repository} from 'typeorm';
+import {In, IsNull, Not, Raw, Repository} from 'typeorm';
 import {DateTime} from 'luxon';
 import {
 	JSONInt,
@@ -28,6 +28,7 @@ import {CashuWalletCounterSource} from '#server/modules/cashu/wallet/classes/cas
 import {CashuWalletMintQuote} from '#server/modules/cashu/wallet/mintquote/cashuwalletmintquote.entity';
 import {describeMintError, walletError} from '#server/modules/cashu/wallet/helpers/cashuwalleterror.helpers';
 import {assertMintNuts} from '#server/modules/cashu/wallet/helpers/cashuwalletmethod.helpers';
+import {hasDepositAwaitingCredit} from '#server/modules/cashu/wallet/helpers/cashuwalletchain.helpers';
 /* Local Dependencies */
 import {CashuWalletMint} from './cashuwalletmint.entity.js';
 import {CashuWalletMintCacheService} from './cashuwalletmintcache.service.js';
@@ -192,7 +193,7 @@ export class CashuWalletMintService {
 		});
 	}
 
-	/** Remove a mint from a user's wallet, retiring its mint quotes; refused for the Orchard mint or while it holds or is owed funds */
+	/** Remove a mint from a user's wallet, retiring its mint quotes; refused for the Orchard mint or while it holds or is owed funds, deposits still confirming included */
 	public async removeMint(user_id: string, mint_id: string): Promise<void> {
 		const mint = await this.findWalletMint(user_id, mint_id);
 		if (this.isOrchardMint(mint, await this.getOrchardIdentity())) {
@@ -209,6 +210,10 @@ export class CashuWalletMintService {
 		const owed = Raw((paid) => `${paid} > amount_issued`);
 		if (await this.walletMintQuoteRepository.count({where: {user_id, mint_id, amount_paid: owed}})) {
 			throw walletError('This mint has a payment not yet in the wallet; refresh it first');
+		}
+		const depositing = await this.walletMintQuoteRepository.find({where: {user_id, mint_id, deposits: Not(IsNull())}});
+		if (depositing.some(hasDepositAwaitingCredit)) {
+			throw walletError('This mint has an onchain deposit still confirming; remove it once it lands');
 		}
 		await this.walletMintQuoteRepository.update({user_id, mint_id}, {latest: false, check_until: DateTime.now().toUnixInteger()});
 		await this.walletMintRepository.delete({id: mint.id});

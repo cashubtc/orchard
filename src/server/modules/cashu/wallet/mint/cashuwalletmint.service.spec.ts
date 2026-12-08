@@ -74,7 +74,7 @@ describe('CashuWalletMintService', () => {
 	};
 	const proof_repository = {count: jest.fn()};
 	const operation_repository = {count: jest.fn()};
-	const mint_quote_repository = {count: jest.fn(), update: jest.fn()};
+	const mint_quote_repository = {count: jest.fn(), find: jest.fn(async () => [] as object[]), update: jest.fn()};
 	const fetch_service = {
 		fetchWithProxy: jest.fn((url: string, options?: any, _public_only?: boolean) =>
 			routes[url] ? routes[url](options) : Promise.reject(new Error(`no route for ${url}`)),
@@ -677,6 +677,15 @@ describe('CashuWalletMintService', () => {
 			});
 			expect(rows.map((row) => row.id)).toEqual(['mint-1', 'mint-2']);
 			expect(mint_quote_repository.update).not.toHaveBeenCalled();
+		});
+
+		it('refuses a mint with an onchain deposit it has yet to credit', async () => {
+			const deposit = {txid: 'ab'.repeat(32), amount: 5_000, height: 100, paid_when_credited: 5_000};
+			mint_quote_repository.find.mockResolvedValueOnce([{amount_paid: 0, deposits: JSON.stringify([deposit])}]);
+			await expect(service.removeMint('user-1', 'mint-2')).rejects.toMatchObject({
+				details: 'This mint has an onchain deposit still confirming; remove it once it lands',
+			});
+			expect(rows.map((row) => row.id)).toEqual(['mint-1', 'mint-2']);
 		});
 
 		it("removes an empty mint and retires its quotes, never another user's", async () => {

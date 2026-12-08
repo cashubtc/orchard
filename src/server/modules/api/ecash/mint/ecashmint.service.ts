@@ -83,9 +83,11 @@ export class EcashMintService {
 		}
 	}
 
-	/** Remove a mint from a user's wallet */
+	/** Remove a mint from a user's wallet, settling what it was paid first when it answers; an offline mint is removed without waiting, as nothing can be minted from it */
 	async removeEcashMint(tag: string, user_id: string, mint_id: string): Promise<boolean> {
 		try {
+			const [status] = await this.cashuWalletMintService.checkMints(user_id, mint_id);
+			if (status?.online) await this.cashuWalletRecoveryService.reconcileMint(user_id, mint_id);
 			await this.cashuWalletMintService.removeMint(user_id, mint_id);
 			return true;
 		} catch (error) {

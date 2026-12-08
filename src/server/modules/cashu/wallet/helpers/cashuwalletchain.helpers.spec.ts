@@ -1,7 +1,7 @@
 /* Core Dependencies */
 import {expect} from '@jest/globals';
 /* Local Dependencies */
-import {chainConfirmations, isDepositCredited, parseOutpoint} from './cashuwalletchain.helpers.js';
+import {chainConfirmations, hasDepositAwaitingCredit, isDepositCredited, parseOutpoint} from './cashuwalletchain.helpers.js';
 
 describe('parseOutpoint', () => {
 	it('splits an outpoint into its txid and output index', () => {
@@ -23,5 +23,21 @@ describe('isDepositCredited', () => {
 	it('counts a deposit credited once the paid total reaches the one it brings the quote to, and one under the minimum never', () => {
 		expect([4_999, 5_000].map((amount_paid) => isDepositCredited({paid_when_credited: 5_000}, amount_paid))).toEqual([false, true]);
 		expect(isDepositCredited({paid_when_credited: null}, 10_000)).toBe(false);
+	});
+});
+
+describe('hasDepositAwaitingCredit', () => {
+	const quote = (amount_paid: number, ...paid_when_credited: (number | null)[]) => ({
+		amount_paid,
+		deposits: JSON.stringify(
+			paid_when_credited.map((paid) => ({txid: 'ab'.repeat(32), amount: 5_000, height: 100, paid_when_credited: paid})),
+		),
+	});
+
+	it('finds a deposit the mint will credit but has not yet, never one already credited or under the minimum', () => {
+		expect(hasDepositAwaitingCredit(quote(0, 5_000))).toBe(true);
+		expect(hasDepositAwaitingCredit(quote(5_000, 5_000))).toBe(false);
+		expect(hasDepositAwaitingCredit(quote(0, null))).toBe(false);
+		expect(hasDepositAwaitingCredit({amount_paid: 0, deposits: null})).toBe(false);
 	});
 });

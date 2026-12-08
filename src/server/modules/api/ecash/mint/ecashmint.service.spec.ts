@@ -146,8 +146,20 @@ describe('EcashMintService', () => {
 		expect(result).toMatchObject({is_orchard: false, info: null});
 	});
 
-	it('removeEcashMint returns true once removed', async () => {
+	it('removeEcashMint settles what an online mint was paid before removing it, and removes an offline one without waiting', async () => {
+		const status = {mint_id: 'mint-2', online: true, latency_ms: 84, error: null, checked_at: 5};
+		cashuWalletMintService.checkMints.mockResolvedValue([status]);
 		await expect(ecashMintService.removeEcashMint('TAG', 'user-1', 'mint-2')).resolves.toBe(true);
+		expect(cashuWalletMintService.checkMints).toHaveBeenCalledWith('user-1', 'mint-2');
+		expect(cashuWalletRecoveryService.reconcileMint).toHaveBeenCalledWith('user-1', 'mint-2');
+		expect(cashuWalletRecoveryService.reconcileMint.mock.invocationCallOrder[0]).toBeLessThan(
+			cashuWalletMintService.removeMint.mock.invocationCallOrder[0],
+		);
+
+		cashuWalletRecoveryService.reconcileMint.mockClear();
+		cashuWalletMintService.checkMints.mockResolvedValue([{...status, online: false, latency_ms: null, error: 'socket hang up'}]);
+		await expect(ecashMintService.removeEcashMint('TAG', 'user-1', 'mint-2')).resolves.toBe(true);
+		expect(cashuWalletRecoveryService.reconcileMint).not.toHaveBeenCalled();
 	});
 
 	it('wraps wallet errors as OrchardApiError, keeping details', async () => {
