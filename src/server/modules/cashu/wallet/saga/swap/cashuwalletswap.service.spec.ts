@@ -53,14 +53,11 @@ describe('CashuWalletSwapService', () => {
 	let mints: Map<string, FakeMint>;
 	let offline: boolean;
 
-	const fetch_service = {
-		fetchWithProxy: jest.fn(
-			fakeMintFetch(
-				(origin) => mints.get(origin)!,
-				() => offline,
-			),
-		),
-	};
+	const fetchMints = fakeMintFetch(
+		(origin) => mints.get(origin)!,
+		() => offline,
+	);
+	const fetch_service = {fetchWithProxy: jest.fn(fetchMints)};
 	const seeds: Record<string, Uint8Array> = {'user-1': new Uint8Array(64).fill(7), 'user-2': new Uint8Array(64).fill(9)};
 
 	const orchard = () => mints.get(ORCHARD_API)!;
@@ -117,6 +114,7 @@ describe('CashuWalletSwapService', () => {
 
 	beforeEach(async () => {
 		jest.clearAllMocks();
+		fetch_service.fetchWithProxy.mockImplementation(fetchMints);
 		mints = new Map([
 			[ORCHARD_API, createFakeMint({urls: [ORCHARD_URL]})],
 			[CEDAR, createFakeMint({pubkey: '02cedar', input_fee_ppk: 1000})],
@@ -218,6 +216,31 @@ describe('CashuWalletSwapService', () => {
 			const settled = await reload(sent.id);
 			expect(settled).toMatchObject({state: WalletOperationState.PENDING, error: null});
 			expect(tokenAmount(settled.token)).toBe(30);
+		});
+
+		it('leaves a swap still on its way to the mint alone while recovery runs', async () => {
+			const mint_id = await funded();
+			let sent!: () => void;
+			let arrive!: () => void;
+			const swap_sent = new Promise<void>((resolve) => (sent = resolve));
+			const on_its_way = new Promise<void>((resolve) => (arrive = resolve));
+			fetch_service.fetchWithProxy.mockImplementation(async (url, options) => {
+				if (url.endsWith('/v1/swap')) {
+					sent();
+					await on_its_way;
+				}
+				return fetchMints(url, options);
+			});
+			const sending = send(mint_id, 30);
+			await swap_sent;
+			await recovery.reconcileOperations();
+			expect(await data_source.getRepository(CashuWalletOperation).findOneByOrFail({type: WalletOperationType.SEND})).toMatchObject({
+				state: WalletOperationState.EXECUTING,
+				error: null,
+			});
+			arrive();
+			expect(tokenAmount((await sending).token)).toBe(30);
+			expect(await balance()).toBe(70);
 		});
 
 		it('restores the token and change of a swap whose response was lost', async () => {
@@ -402,6 +425,22 @@ describe('CashuWalletSwapService', () => {
 			await expect(receive(sent.token!)).rejects.toEqual(walletError('Mint error 11001: Token already spent'));
 			expect(await balance('user-2')).toBe(0);
 			expect(await operationsOf('user-2')).toEqual([]);
+		});
+
+		it('fails a resumed receive the mint refuses, keeping it in activity with the token unclaimed, since its saved swap holds the only copy', async () => {
+			const sent = await send(await funded(), 30);
+			offline = true;
+			const receiving = await receive(sent.token!);
+			expect(receiving).toMatchObject({state: WalletOperationState.EXECUTING});
+			offline = false;
+			orchard().failures.push({code: 12002, detail: 'Keyset is inactive'});
+			expect(await service.resume(receiving)).toMatchObject({
+				state: WalletOperationState.FAILED,
+				error: expect.stringContaining('Keyset is inactive'),
+			});
+			expect(await operationsOf('user-2')).toEqual([expect.objectContaining({id: receiving.id, state: WalletOperationState.FAILED})]);
+			expect(await checkClaim(sent.id)).toMatchObject({state: WalletOperationState.PENDING});
+			expect(await balance('user-2')).toBe(0);
 		});
 
 		it('drops a receive left waiting once recovery finds its token claimed elsewhere', async () => {

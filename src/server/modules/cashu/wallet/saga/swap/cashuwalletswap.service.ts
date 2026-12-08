@@ -42,6 +42,9 @@ import type {
 
 @Injectable()
 export class CashuWalletSwapService {
+	/** Swaps whose first attempt is still on its way to the mint, which a resume leaves alone */
+	private readonly attempting = new Set<string>();
+
 	constructor(
 		@InjectRepository(CashuWalletOperation)
 		private walletOperationRepository: Repository<CashuWalletOperation>,
@@ -262,8 +265,9 @@ export class CashuWalletSwapService {
 		Execution
 	******************************************************** */
 
-	/** Resume an open swap: a sent token waiting to be claimed is checked, an executing swap replays or restores */
+	/** Resume an open swap: a sent token waiting to be claimed is checked, an executing swap replays or restores, one still on its first attempt is left alone */
 	public resume(operation: CashuWalletOperation): Promise<CashuWalletOperation> {
+		if (this.attempting.has(operation.id)) return Promise.resolve(operation);
 		if (operation.state === WalletOperationState.PENDING) return this.checkClaims([operation]).then(([checked]) => checked);
 		return this.cashuWalletMintService.getUserWallet(operation.user_id, operation.mint_id, operation.unit).then(
 			(wallet) => this.attemptSwap(operation, wallet, false),
@@ -307,41 +311,53 @@ export class CashuWalletSwapService {
 
 	/** Send the saved swap to the mint and settle it, applying the spec-driven action if it fails; `fresh` marks its first attempt */
 	private attemptSwap(operation: CashuWalletOperation, wallet: Wallet, fresh: boolean): Promise<CashuWalletOperation> {
-		return wallet.completeSwap(this.readPreview(operation)).then(
-			({keep, send}) => this.settle(operation, keep, send),
-			(error) => this.handleFailure(operation, wallet, error, fresh),
-		);
+		if (fresh) this.attempting.add(operation.id);
+		return wallet
+			.completeSwap(this.readPreview(operation))
+			.then(
+				({keep, send}) => this.settle(operation, keep, send),
+				(error) => this.handleFailure(operation, wallet, error, fresh),
+			)
+			.finally(() => this.attempting.delete(operation.id));
 	}
 
 	/** Route a failed swap: a first attempt never sent is refused, transport failures wait, refusals check the inputs, anything else restores first */
 	private handleFailure(operation: CashuWalletOperation, wallet: Wallet, error: unknown, fresh: boolean): Promise<CashuWalletOperation> {
 		const action = classifyMintError(error, fresh);
-		if (action === WalletErrorAction.UNSENT) return this.refuse(operation, [], error);
+		if (action === WalletErrorAction.UNSENT) return this.refuse(operation, [], error, fresh);
 		if (action === WalletErrorAction.WAIT) return this.cashuWalletJournalService.wait(operation, error);
-		if (action === WalletErrorAction.FAIL) return this.checkInputs(operation, wallet, error);
+		if (action === WalletErrorAction.FAIL) return this.checkInputs(operation, wallet, error, fresh);
 		return this.cashuWalletJournalService.restoreOr(
 			operation,
 			wallet,
 			(proofs) => this.settleRestored(operation, proofs),
-			() => this.checkInputs(operation, wallet, error),
+			() => this.checkInputs(operation, wallet, error, fresh),
 		);
 	}
 
 	/** Nothing was restored, so the inputs' state decides: unspent means the swap never happened */
-	private async checkInputs(operation: CashuWalletOperation, wallet: Wallet, error: unknown): Promise<CashuWalletOperation> {
+	private async checkInputs(
+		operation: CashuWalletOperation,
+		wallet: Wallet,
+		error: unknown,
+		fresh: boolean,
+	): Promise<CashuWalletOperation> {
 		const states = await this.cashuWalletJournalService.checkInputs(wallet, this.readPreview(operation).inputs);
 		if (!states || states.pending.length > 0) return this.cashuWalletJournalService.wait(operation, error);
-		if (states.unspent.length > 0) return this.refuse(operation, states.spent, error);
+		if (states.unspent.length > 0) return this.refuse(operation, states.spent, error, fresh);
 		return this.spentElsewhere(operation, states.spent, error);
 	}
 
-	/** The mint didn't take the swap: a reclaim waits to be tried again, a send gives its inputs back, a receive leaves nothing behind */
-	private refuse(operation: CashuWalletOperation, spent: Proof[], error: unknown): Promise<CashuWalletOperation> {
+	/**
+	 * The mint didn't take the swap: a reclaim waits to be tried again, a send gives its inputs back.
+	 * A first receive leaves nothing behind, since the user still holds the token; a resumed one fails instead, as its saved swap holds the only copy
+	 */
+	private refuse(operation: CashuWalletOperation, spent: Proof[], error: unknown, fresh: boolean): Promise<CashuWalletOperation> {
 		const reason = describeMintError(error);
 		if (this.isReclaim(operation)) {
 			return this.cashuWalletJournalService.transition(operation, WalletOperationState.PENDING, {error: reason});
 		}
-		if (operation.type === WalletOperationType.RECEIVE) return this.discardReceive(operation, reason);
+		if (operation.type === WalletOperationType.RECEIVE && fresh) return this.discardReceive(operation, reason);
 		return this.cashuWalletJournalService.fail(operation, reason, spent);
 	}
 
