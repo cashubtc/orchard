@@ -17,7 +17,7 @@ import {
 import {FetchService} from '#server/modules/fetch/fetch.service';
 import {assertPublicDestination} from '#server/modules/fetch/network-guard';
 /* Native Dependencies */
-import {MintRedirectError} from '#server/modules/cashu/wallet/classes/mint-redirect-error.class';
+import {CashuWalletMintRedirectError} from '#server/modules/cashu/wallet/classes/cashu-wallet-mint-redirect-error.class';
 import {CashuWalletUnsentError} from '#server/modules/cashu/wallet/classes/cashu-wallet-unsent-error.class';
 import {CashuWalletRequestPacer} from '#server/modules/cashu/wallet/classes/cashu-wallet-request-pacer.class';
 import {createCashuWalletSocket} from '#server/modules/cashu/wallet/factories/cashuwalletsocket.factory';
@@ -119,7 +119,7 @@ export class CashuWalletMintTransportService implements OnModuleInit {
 			.catch(toNetworkError);
 		if (response.status >= 300 && response.status < 400) {
 			const location = response.headers.get('location');
-			throw new MintRedirectError(endpoint, location ? new URL(location, endpoint).href : null);
+			throw new CashuWalletMintRedirectError(endpoint, location ? new URL(location, endpoint).href : null);
 		}
 		const text = await response.text().catch(toNetworkError);
 		if (response.status === 429) {

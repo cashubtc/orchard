@@ -23,7 +23,7 @@ import {UserService} from '#server/modules/user/user.service';
 import {UserRole} from '#server/modules/user/user.enums';
 import {CASHU_MINT_URLS_UPDATED} from '#server/modules/cashu/mintrpc/cashumintrpc.constants';
 /* Native Dependencies */
-import {MintRedirectError} from '#server/modules/cashu/wallet/classes/mint-redirect-error.class';
+import {CashuWalletMintRedirectError} from '#server/modules/cashu/wallet/classes/cashu-wallet-mint-redirect-error.class';
 import {CashuWalletCounterSource} from '#server/modules/cashu/wallet/classes/cashu-wallet-counter-source.class';
 import {CashuWalletMintQuote} from '#server/modules/cashu/wallet/mintquote/cashuwalletmintquote.entity';
 import {describeMintError, walletError} from '#server/modules/cashu/wallet/helpers/cashuwalleterror.helpers';
@@ -45,7 +45,7 @@ import type {
 	CashuWalletMintRecord,
 	CashuWalletMintResolution,
 	CashuWalletMintStatus,
-	OrchardMintIdentity,
+	CashuWalletOrchardIdentity,
 } from '../cashuwallet.types.js';
 
 const ORCHARD_RETRY_MS = 30_000;
@@ -59,10 +59,10 @@ type Memo<T> = {value: Promise<T>; loaded_at: number; expires_at: number};
 @Injectable()
 export class CashuWalletMintService {
 	private readonly logger = new Logger(CashuWalletMintService.name);
-	private orchard_live: OrchardMintIdentity | null = null;
+	private orchard_live: CashuWalletOrchardIdentity | null = null;
 	private orchard_stale = false;
-	private orchard_cached: OrchardMintIdentity | null | undefined = undefined;
-	private orchard_lookup: Promise<OrchardMintIdentity | null> | null = null;
+	private orchard_cached: CashuWalletOrchardIdentity | null | undefined = undefined;
+	private orchard_lookup: Promise<CashuWalletOrchardIdentity | null> | null = null;
 	private orchard_failed_at = 0;
 	private wallets = new Map<string, Memo<Wallet>>();
 	private statuses = new Map<string, Memo<CashuWalletMintProbe>>();
@@ -97,7 +97,7 @@ export class CashuWalletMintService {
 	}
 
 	/** A user's wallet mints with the Orchard identity, adding the Orchard mint if it's missing once its live identity is known */
-	private async loadMints(user_id: string): Promise<[OrchardMintIdentity | null, CashuWalletMint[]]> {
+	private async loadMints(user_id: string): Promise<[CashuWalletOrchardIdentity | null, CashuWalletMint[]]> {
 		const [identity, mints] = await Promise.all([
 			this.getOrchardIdentity(),
 			this.walletMintRepository.find({where: {user_id}, order: {created_at: 'ASC'}}),
@@ -161,7 +161,7 @@ export class CashuWalletMintService {
 		user_id: string,
 		url: string,
 		allow_local: boolean,
-		identity: OrchardMintIdentity | null,
+		identity: CashuWalletOrchardIdentity | null,
 	): Promise<CashuWalletMintResolution> {
 		const mint_url = this.parseMintUrl(url);
 		const known = await this.findKnownMint(user_id, mint_url, identity);
@@ -176,14 +176,14 @@ export class CashuWalletMintService {
 	}
 
 	/** The wallet mint a URL already reaches: the Orchard mint for the URLs it publishes, else any wallet mint listing it */
-	private findKnownMint(user_id: string, mint_url: string, identity: OrchardMintIdentity | null): Promise<CashuWalletMint | null> {
+	private findKnownMint(user_id: string, mint_url: string, identity: CashuWalletOrchardIdentity | null): Promise<CashuWalletMint | null> {
 		return identity && this.isOrchardUrl(mint_url, identity)
 			? this.getOrchardMint(user_id)
 			: this.findByIdentity(user_id, null, [mint_url]);
 	}
 
 	/** Wallet mints with the Orchard flag and the cached info of the URL each is reached at; the Orchard mint lists only the URLs it publishes now */
-	private async toRecords(mints: CashuWalletMint[], identity: OrchardMintIdentity | null): Promise<CashuWalletMintRecord[]> {
+	private async toRecords(mints: CashuWalletMint[], identity: CashuWalletOrchardIdentity | null): Promise<CashuWalletMintRecord[]> {
 		const infos = await this.cashuWalletMintCacheService.getInfos(mints.map((mint) => this.sourceUrl(mint, identity)));
 		return mints.map((mint) => {
 			const info = infos.get(this.sourceUrl(mint, identity));
@@ -339,7 +339,7 @@ export class CashuWalletMintService {
 	}
 
 	/** URL a wallet mint is reached at, which also keys its shared cache: MINT_API for the Orchard mint, else its first URL */
-	private sourceUrl(mint: CashuWalletMint, identity: OrchardMintIdentity | null): string {
+	private sourceUrl(mint: CashuWalletMint, identity: CashuWalletOrchardIdentity | null): string {
 		return identity && this.isOrchardMint(mint, identity) ? identity.api_url : mint.urls[0];
 	}
 
@@ -398,14 +398,14 @@ export class CashuWalletMintService {
 	******************************************************** */
 
 	/** Identity of the mint Orchard manages, for recognizing and reaching it: the live one, else its cached /v1/info while a lookup runs */
-	public async getOrchardIdentity(): Promise<OrchardMintIdentity | null> {
+	public async getOrchardIdentity(): Promise<CashuWalletOrchardIdentity | null> {
 		if (this.orchard_live) return this.orchard_live;
 		const live = this.getLiveOrchardIdentity();
 		return (await this.getCachedOrchardIdentity()) ?? live;
 	}
 
 	/** Identity from the mint itself, for anything that writes, looked up again once the mint changes its URLs; one lookup at a time, keeping the last one known while the mint can't be reached, and a failed lookup is retried after ORCHARD_RETRY_MS */
-	private getLiveOrchardIdentity(): Promise<OrchardMintIdentity | null> {
+	private getLiveOrchardIdentity(): Promise<CashuWalletOrchardIdentity | null> {
 		if (this.orchard_live && !this.orchard_stale) return Promise.resolve(this.orchard_live);
 		if (DateTime.now().toMillis() - this.orchard_failed_at < ORCHARD_RETRY_MS) return Promise.resolve(this.orchard_live);
 		this.orchard_lookup ??= this.loadOrchardIdentity().then((identity) => {
@@ -418,7 +418,7 @@ export class CashuWalletMintService {
 	}
 
 	/** Keep an identity fresh from the mint as the live one */
-	private renewOrchardLive(identity: OrchardMintIdentity): void {
+	private renewOrchardLive(identity: CashuWalletOrchardIdentity): void {
 		this.orchard_live = identity;
 		this.orchard_stale = false;
 	}
@@ -432,7 +432,7 @@ export class CashuWalletMintService {
 	}
 
 	/** The Orchard mint's identity from the /v1/info last saved for MINT_API, read once until a probe saves fresh info */
-	private async getCachedOrchardIdentity(): Promise<OrchardMintIdentity | null> {
+	private async getCachedOrchardIdentity(): Promise<CashuWalletOrchardIdentity | null> {
 		if (this.orchard_cached !== undefined) return this.orchard_cached;
 		try {
 			const api_mint_url = this.getApiMintUrl();
@@ -453,7 +453,7 @@ export class CashuWalletMintService {
 	}
 
 	/** Return the Orchard mint from a user's wallet, adding it under MINT_API if it's not there yet, a key that holds while its public URLs change */
-	private async ensureOrchardMint(user_id: string, identity: OrchardMintIdentity): Promise<CashuWalletMint> {
+	private async ensureOrchardMint(user_id: string, identity: CashuWalletOrchardIdentity): Promise<CashuWalletMint> {
 		const existing = await this.findOrchardMint(user_id, identity);
 		if (existing) return existing;
 		try {
@@ -473,7 +473,7 @@ export class CashuWalletMintService {
 	}
 
 	/** Look up the Orchard mint through MINT_API; its public URLs come from its own /v1/info */
-	private async loadOrchardIdentity(): Promise<OrchardMintIdentity | null> {
+	private async loadOrchardIdentity(): Promise<CashuWalletOrchardIdentity | null> {
 		try {
 			const api_mint_url = this.getApiMintUrl();
 			if (!api_mint_url) return null;
@@ -498,25 +498,25 @@ export class CashuWalletMintService {
 	}
 
 	/** The Orchard mint's identity from its /v1/info: its pubkey and public URLs */
-	private toOrchardIdentity(api_mint_url: string, info: Pick<GetInfoResponse, 'pubkey' | 'urls'>): OrchardMintIdentity {
+	private toOrchardIdentity(api_mint_url: string, info: Pick<GetInfoResponse, 'pubkey' | 'urls'>): CashuWalletOrchardIdentity {
 		return {pubkey: info.pubkey || null, urls: this.normalizeUrls(info.urls ?? []), api_url: api_mint_url};
 	}
 
 	/** The Orchard mint in a user's wallet, by the same rule that flags it */
-	private async findOrchardMint(user_id: string, identity: OrchardMintIdentity): Promise<CashuWalletMint | null> {
+	private async findOrchardMint(user_id: string, identity: CashuWalletOrchardIdentity): Promise<CashuWalletMint | null> {
 		const mints = await this.walletMintRepository.find({where: {user_id}});
 		return mints.find((mint) => this.isOrchardMint(mint, identity)) ?? null;
 	}
 
 	/** Whether a wallet mint is the Orchard mint: by pubkey, or by URL only when the mint publishes no pubkey */
-	private isOrchardMint(mint: CashuWalletMint, identity: OrchardMintIdentity | null): boolean {
+	private isOrchardMint(mint: CashuWalletMint, identity: CashuWalletOrchardIdentity | null): boolean {
 		if (!identity) return false;
 		if (identity.pubkey) return mint.pubkey === identity.pubkey;
 		return mint.urls.some((url) => this.isOrchardUrl(url, identity));
 	}
 
 	/** Whether the Orchard mint vouches for a URL: MINT_API or one it publishes */
-	private isOrchardUrl(mint_url: string, identity: OrchardMintIdentity): boolean {
+	private isOrchardUrl(mint_url: string, identity: CashuWalletOrchardIdentity): boolean {
 		return mint_url === identity.api_url || identity.urls.includes(mint_url);
 	}
 
@@ -550,7 +550,7 @@ export class CashuWalletMintService {
 			try {
 				info = await this.requestMintInfo(url, request);
 			} catch (error) {
-				if (!(error instanceof MintRedirectError) || !error.location || hops >= MINT_REDIRECTS_MAX) {
+				if (!(error instanceof CashuWalletMintRedirectError) || !error.location || hops >= MINT_REDIRECTS_MAX) {
 					throw this.toLookupError(url, error);
 				}
 				url = this.parseMintUrl(error.location.replace(/\/v1\/info\/?$/, ''));
@@ -576,7 +576,7 @@ export class CashuWalletMintService {
 	}
 
 	/** Refuse a URL that claims the Orchard mint's pubkey without being one the Orchard mint publishes */
-	private assertNotOrchardClaim(mint_url: string, pubkey: string | null, identity: OrchardMintIdentity | null): void {
+	private assertNotOrchardClaim(mint_url: string, pubkey: string | null, identity: CashuWalletOrchardIdentity | null): void {
 		if (identity?.pubkey && pubkey === identity.pubkey) {
 			throw walletError(`${mint_url} claims to be your Orchard mint but isn't one of the URLs it publishes`);
 		}

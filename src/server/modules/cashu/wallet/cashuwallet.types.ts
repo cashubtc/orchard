@@ -239,7 +239,7 @@ export type CashuWalletMintRecord = CashuWalletMint & {
 	info: string | null;
 };
 
-export type OrchardMintIdentity = {
+export type CashuWalletOrchardIdentity = {
 	pubkey: string | null;
 	/** The public URLs from its /v1/info; MINT_API is never one */
 	urls: string[];
