@@ -88,7 +88,7 @@ export class CashuWalletSwapService {
 		if (!request.max && request.amount === null) throw walletError('An amount is required');
 		await this.cashuWalletMintService.getTokenUrl(user_id, mint_id);
 		const [wallet, ready] = await Promise.all([
-			this.cashuWalletMintService.getUserWallet(user_id, mint_id, unit),
+			this.cashuWalletMintService.getWallet(mint_id, unit),
 			this.cashuWalletProofService.getReadyProofs(user_id, mint_id, unit),
 		]);
 		const amount = request.max ? this.maxSend(wallet, ready) : request.amount!;
