@@ -19,7 +19,7 @@ including a mint that has no SAT keyset.
 | `cln-nutshell-postgres` | core | cln | nutshell | postgres | — | ✓ (sat + usd + eur) |
 | `lnd-cdk-sqlite` | core | lnd | cdk | sqlite | ✓ | — |
 | `cln-cdk-postgres` | core | cln | cdk | postgres | — | — |
-| `fake-cdk-postgres` | — | — (fake) | cdk | postgres | — | ✓ (sat + usd) |
+| `fake-cdk-postgres` | — | — (fake) | cdk | postgres | — | ✓ (sat + msat + usd) |
 | `pecan-cdk-sqlite` | — | — (Pecan) | cdk | sqlite | — | ora only; branch method |
 
 ## Directory structure
@@ -91,9 +91,9 @@ have something to read.
 **fake config** (`fake-cdk-postgres`):
 
 No LN nodes, no bitcoind. cdk-mintd runs `fake_wallet` over one `[[payment_backend]]`
-entry per unit — `sat` and `usd`; Orchard boots without
+entry per unit — `sat`, `msat` and `usd`; Orchard boots without
 `LIGHTNING_TYPE` and without `BITCOIN_TYPE`. It exercises the absence of
-those services alongside SAT/USD and built-in payment methods.
+those services alongside SAT/MSAT/USD and built-in payment methods.
 
 **Pecan config** (`pecan-cdk-sqlite`):
 

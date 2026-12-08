@@ -69,6 +69,7 @@
     "@angular/router": "^21.2.25",
     "@apollo/server": "^5.5.1",
     "@as-integrations/express5": "^1.1.2",
+    "@cashu/cashu-ts": "^4.13.1",
     "@grpc/grpc-js": "^1.14.4",
     "@grpc/proto-loader": "^0.8.1",
     "@nestjs/apollo": "13.4.5",
@@ -84,6 +85,10 @@
     "@nestjs/serve-static": "^5.0.5",
     "@nestjs/throttler": "^6.5.0",
     "@nestjs/typeorm": "^11.0.3",
+    "@noble/hashes": "^2.4.0",
+    "@scure/base": "^2.4.0",
+    "@scure/bip32": "^2.4.0",
+    "@scure/bip39": "^2.4.0",
     "bcrypt": "^6.0.0",
     "better-sqlite3": "^12.8.0",
     "chart.js": "^4.5.1",
@@ -108,7 +113,9 @@
     "tslib": "^2.8.1",
     "typeorm": "^0.3.28",
     "uuid": "^14.0.2",
-    "zone.js": "~0.16.0"
+    "ws": "^8.21.3",
+    "zone.js": "~0.16.0",
+    "zxing-wasm": "^3.1.8"
   },
   "devDependencies": {
     "@angular/build": "^21.2.26",
@@ -133,6 +140,7 @@
     "@types/node": "^22.20.1",
     "@types/passport-jwt": "^4.0.1",
     "@types/supertest": "^7.2.1",
+    "@types/ws": "^8.18.2",
     "dotenv": "^17.4.2",
     "eslint": "^10.9.1",
     "eslint-config-prettier": "^10.1.8",

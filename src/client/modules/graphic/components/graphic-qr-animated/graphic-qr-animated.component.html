@@ -1,0 +1,8 @@
+<!-- Frames carry little and a scanner skips a missed one, so the sparsest error correction keeps the modules large -->
+@if (frame(); as frame) {
+	<orc-graphic-qr [data]="frame.data" [size]="size()" ecc="low">
+		@if (frame.parts > 1) {
+			<orc-graphic-segments qr-footer [count]="frame.parts" [lit]="[frame.part]" aria-hidden="true" />
+		}
+	</orc-graphic-qr>
+}

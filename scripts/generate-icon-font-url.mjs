@@ -60,6 +60,7 @@ const ICONS = [
   'payments',
   'person',
   'person_add',
+  'qr_code_2',
   'qr_code_2_add',
   'restore',
   'save',
@@ -111,7 +112,26 @@ const ICONS = [
   'merge',
   'home',
   'money_bag',
-  'zoom_in'
+  'zoom_in',
+  'call_made',
+  'call_received',
+  'backspace',
+  'unfold_more',
+  'sticky_note_2',
+  'check_circle',
+  'lock',
+  'shield',
+  'arrow_back',
+  'content_paste',
+  'auto_awesome',
+  'qr_code_scanner',
+  'ios_share',
+  'undo',
+  'no_photography',
+  'videocam_off',
+  'account_balance_wallet',
+  'link_off',
+  'edit_note'
 ];
 
 // Sort alphabetically and remove duplicates

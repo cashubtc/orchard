@@ -1,0 +1,10 @@
+@use 'molecule/molecule';
+
+:host {
+	@extend %font-weight-semi-bold;
+	@extend %flex;
+	@extend %flex-row;
+	@extend %flex-gap-0-25;
+	@extend %flex-items-center;
+	@extend %flex-justify-center;
+}

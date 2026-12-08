@@ -1,0 +1,48 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+// One label and value row in a list of facts, a rule between rows
+:host {
+	@extend %flex;
+	@extend %flex-items-center;
+	@extend %flex-justify-between;
+	@extend %flex-gap-1;
+	@extend %w-full;
+	@extend %border-top;
+	@extend %border-top-solid;
+	@extend %orc-outline-variant-border;
+	min-height: 2.75rem;
+}
+
+:host(:first-child) {
+	border-top-style: none;
+}
+
+.ecash-fact-value {
+	@extend %flex;
+	@extend %flex-items-center;
+	@extend %flex-gap-0-5;
+	@extend %w-min-0;
+	@extend %text-right;
+}
+
+// A long value wraps, its first line level with the label
+:host(.ecash-fact-wrap) {
+	@extend %flex-items-start;
+	padding-block: 0.75rem;
+	line-height: 1.75;
+}
+
+:host(.ecash-fact-wrap) .ecash-fact-value {
+	@extend %flex-grow;
+}
+
+:host(.ecash-fact-stacked) {
+	@extend %flex-column;
+	@extend %flex-gap-0-5;
+	align-items: stretch;
+}
+
+:host(.ecash-fact-stacked) .ecash-fact-value {
+	@extend %text-left;
+}

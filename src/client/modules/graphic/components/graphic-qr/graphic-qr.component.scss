@@ -1,27 +1,42 @@
 @use 'molecule/molecule';
 
+// Always dark modules on a light tile, the contrast every scanner reads
 :host {
-	@extend %orc-on-secondary-container-bg;
+	@extend %block;
+	@extend %relative;
+	@extend %overflow-hidden;
 	@extend %orc-corner-medium;
-	display: block;
-	position: relative;
 	max-width: 100%;
+	background-color: light-dark(var(--mat-sys-surface-container-lowest), var(--mat-sys-on-secondary-container));
+	box-shadow: inset 0 0 0 1px light-dark(var(--mat-sys-outline-variant), transparent);
+}
+
+.graphic-qr-code {
+	@extend %relative;
 	aspect-ratio: 1;
-	overflow: hidden;
 }
 
 svg {
-	display: block;
-	width: 100%;
-	height: 100%;
+	@extend %block;
+	@extend %w-full;
+	@extend %h-full;
 }
 
 .graphic-qr-modules {
-	fill: var(--mat-sys-surface);
+	fill: light-dark(var(--mat-sys-on-surface), var(--mat-sys-surface));
 }
 
 .graphic-qr-eyes {
-	fill: var(--mat-sys-surface-container-highest);
+	fill: light-dark(var(--mat-sys-on-surface), var(--mat-sys-surface-container-highest));
+}
+
+// Inset like the code's own side margins
+.graphic-qr-footer {
+	padding: 0 6.25% 6.25%;
+
+	&:empty {
+		@extend %hidden;
+	}
 }
 
 .graphic-qr-logo {

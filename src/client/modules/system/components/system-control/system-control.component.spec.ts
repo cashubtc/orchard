@@ -1,7 +1,6 @@
 /* Core Dependencies */
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 /* Vendor Dependencies */
-import {MatIconTestingModule} from '@angular/material/icon/testing';
 import {DateTime} from 'luxon';
 /* Native Dependencies */
 import {OrcSystemModule} from '@client/modules/system/system.module';
@@ -18,7 +17,7 @@ describe('SystemControlComponent', () => {
 
 	beforeEach(async () => {
 		await TestBed.configureTestingModule({
-			imports: [OrcSystemModule, MatIconTestingModule],
+			imports: [OrcSystemModule],
 		}).compileComponents();
 
 		fixture = TestBed.createComponent(SystemControlComponent);

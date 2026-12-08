@@ -1,0 +1,20 @@
+@use 'molecule/molecule';
+
+:host {
+	@extend %flex;
+	@extend %flex-shrink-0;
+}
+
+.ecash-memo-toggle {
+	--mat-icon-button-state-layer-size: 3rem;
+}
+
+.ecash-memo-toggle-dot {
+	@extend %absolute;
+	@extend %top-0-5;
+	@extend %right-0-5;
+	@extend %w-0-5;
+	@extend %h-0-5;
+	@extend %orc-corner-full;
+	@extend %orc-primary-bg;
+}

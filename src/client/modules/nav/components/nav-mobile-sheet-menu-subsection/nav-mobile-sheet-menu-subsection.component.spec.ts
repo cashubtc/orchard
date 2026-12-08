@@ -2,7 +2,6 @@
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 /* Vendor Dependencies */
 import {MatBottomSheetRef, MAT_BOTTOM_SHEET_DATA} from '@angular/material/bottom-sheet';
-import {MatIconTestingModule} from '@angular/material/icon/testing';
 /* Native Dependencies */
 import {OrcNavModule} from '@client/modules/nav/nav.module';
 /* Local Dependencies */
@@ -14,7 +13,7 @@ describe('NavMobileSheetMenuSubsectionComponent', () => {
 
 	beforeEach(async () => {
 		await TestBed.configureTestingModule({
-			imports: [MatIconTestingModule, OrcNavModule],
+			imports: [OrcNavModule],
 			providers: [
 				{
 					provide: MAT_BOTTOM_SHEET_DATA,

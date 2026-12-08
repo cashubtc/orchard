@@ -1,0 +1,143 @@
+@if (data.direction === 'receive' && method() === 'ecash') {
+	<orc-ecash-general-receive-token
+		animate.enter="orc-panel-screen-in"
+		[inert]="methods_picker.covering()"
+		[mints]="data.mints()"
+		[balances]="data.balances()"
+		[token]="data.token"
+		(methods)="onMethods()"
+		(received)="data.changed($event)"
+	></orc-ecash-general-receive-token>
+}
+
+@if (receive_target(); as target) {
+	@if (reusable()) {
+		<orc-ecash-general-mint-quote-latest
+			animate.enter="orc-panel-screen-in"
+			[inert]="methods_picker.covering()"
+			[method]="method()"
+			[target]="target"
+			[mints]="data.mints()"
+			[balances]="data.balances()"
+			(methods)="onMethods()"
+			(quoted)="data.quoted($event)"
+		></orc-ecash-general-mint-quote-latest>
+	} @else {
+		<orc-ecash-general-mint-quote-new
+			animate.enter="orc-panel-screen-in"
+			[inert]="methods_picker.covering() || quote() !== null"
+			[method]="method()"
+			[target]="target"
+			[mints]="data.mints()"
+			[balances]="data.balances()"
+			(methods)="onMethods()"
+			(quoted)="onQuoted($event)"
+		></orc-ecash-general-mint-quote-new>
+		@if (quote(); as quote) {
+			<orc-ecash-general-mint-quote
+				animate.enter="orc-panel-screen-in"
+				animate.leave="orc-panel-screen-out"
+				[quote]="quote"
+				[mints]="data.mints()"
+				[balances]="data.balances()"
+				(back)="onQuoteBack()"
+				(renewed)="data.quoted($event)"
+			></orc-ecash-general-mint-quote>
+		}
+	}
+}
+
+@if (data.direction === 'send') {
+	@if (sent(); as operation) {
+		<orc-ecash-general-sent-token
+			animate.enter="orc-panel-screen-in"
+			[operation]="operation"
+			[mints]="data.mints()"
+			[balances]="data.balances()"
+			(changed)="data.changed($event)"
+		></orc-ecash-general-sent-token>
+	} @else if (send_start; as start) {
+		@if (method() !== 'ecash') {
+			@if (pay_start; as pay) {
+				<orc-ecash-general-pay-to
+					animate.enter="orc-panel-screen-in"
+					[inert]="methods_picker.covering()"
+					[method]="method()"
+					[kinds]="pay_kinds()"
+					[start]="pay"
+					[mints]="data.mints()"
+					[balances]="data.balances()"
+					(methods)="onMethods()"
+					(receive)="data.receive($event)"
+					(moved)="data.changed($event)"
+				></orc-ecash-general-pay-to>
+			}
+		} @else if (start.mint.host) {
+			<orc-ecash-general-send-token
+				animate.leave="orc-panel-screen-out"
+				[inert]="methods_picker.covering()"
+				[start]="start"
+				[mints]="data.mints()"
+				[balances]="data.balances()"
+				(methods)="onMethods()"
+				(sent)="onSent($event)"
+				(failed)="data.failed()"
+			></orc-ecash-general-send-token>
+		} @else {
+			<orc-form-panel-layout title="Send" [inert]="methods_picker.covering()" [footer]="data.add_url !== null">
+				<div class="flex flex-gap-0-5 w-full">
+					<orc-ecash-general-method-chip method="ecash" (open)="onMethods()"></orc-ecash-general-method-chip>
+					<orc-ecash-general-mint-chip
+						class="flex-1"
+						[mint]="start.mint"
+						[balance]="start_balance()"
+						[unit]="start.unit"
+					></orc-ecash-general-mint-chip>
+				</div>
+				<orc-form-panel-empty icon="link_off" heading="Tokens need a public URL">
+					{{ start.mint.display_name }} has no public URL, so others can’t redeem its tokens.
+				</orc-form-panel-empty>
+				@if (data.add_url; as add_url) {
+					<div panel-footer class="flex w-full">
+						<button matButton="filled" type="button" class="ecash-send-receive-submit" (click)="add_url()">
+							<mat-icon>arrow_forward</mat-icon>
+							Add a URL in Mint info
+						</button>
+					</div>
+				}
+			</orc-form-panel-layout>
+		}
+	} @else {
+		<orc-form-panel-layout title="Send">
+			<orc-form-panel-empty icon="account_balance_wallet" heading="Nothing to send yet">
+				Receive some ecash first{{ data.issue ? ', or issue it from your mint' : '' }}.
+				@if (data.issue; as issue) {
+					<button matButton type="button" empty-action (click)="issue()">
+						<mat-icon>add_circle</mat-icon>
+						Issue ecash
+					</button>
+				}
+			</orc-form-panel-empty>
+			<div panel-footer class="flex w-full">
+				<button matButton="filled" type="button" class="ecash-send-receive-submit" (click)="data.receive()">
+					<mat-icon>call_received</mat-icon>
+					Receive ecash
+				</button>
+			</div>
+		</orc-form-panel-layout>
+	}
+}
+
+<orc-form-panel-picker #methods_picker [title]="methods_title" [open]="picking()" (close)="onCloseMethods()">
+	<ng-template>
+		@for (option of options(); track option.method) {
+			<orc-form-panel-picker-option [selected]="option.method === method()" (pick)="onPick(option.method)">
+				<span option-icon class="ecash-send-receive-method-icon">
+					<orc-cashu-method-icon [display]="option.display"></orc-cashu-method-icon>
+				</span>
+				<span option-title>{{ option.display.label }}</span>
+				<span option-detail>{{ option.description }}</span>
+			</orc-form-panel-picker-option>
+		}
+	</ng-template>
+</orc-form-panel-picker>

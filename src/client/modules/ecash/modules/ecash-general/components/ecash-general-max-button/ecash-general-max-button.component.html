@@ -1,0 +1,14 @@
+<button
+	type="button"
+	class="ecash-max-button orc-pill orc-pill-outlined orc-pill-small"
+	matRipple
+	aria-label="Use the full balance"
+	[disabled]="disabled() || busy()"
+	(click)="max.emit()"
+>
+	@if (busy()) {
+		<mat-spinner diameter="16"></mat-spinner>
+	} @else {
+		Max
+	}
+</button>

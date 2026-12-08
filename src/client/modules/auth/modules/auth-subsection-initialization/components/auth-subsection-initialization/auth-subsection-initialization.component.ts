@@ -9,11 +9,14 @@ import {Subscription} from 'rxjs';
 import {SettingDeviceService} from '@client/modules/settings/services/setting-device/setting-device.service';
 import {ThemeType} from '@client/modules/cache/services/local-storage/local-storage.types';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
+import {hasOrchardError} from '@client/modules/error/helpers/error.helpers';
 import {passwordMatch} from '@client/modules/form/validators/password-match';
 import {DeviceType} from '@client/modules/layout/types/device.types';
 /* Native Dependencies */
 import {AuthService} from '@client/modules/auth/services/auth/auth.service';
 import {InitializeControl} from '@client/modules/auth/modules/auth-subsection-initialization/types/initialize-control.type';
+/* Shared Dependencies */
+import {OrchardErrorCode} from '@shared/generated.types';
 
 @Component({
 	selector: 'orc-auth-subsection-initialization',
@@ -121,11 +124,11 @@ export class AuthSubsectionInitializationComponent implements OnInit, OnDestroy 
 	}
 
 	private errorControl(error: string | OrchardErrors): void {
-		const has_setup_key_error = (error as OrchardErrors)?.errors?.some((err) => err?.code === 10006);
+		const has_setup_key_error = hasOrchardError(error, OrchardErrorCode.InitializationKeyError);
 		if (has_setup_key_error) {
 			this.form_init.get('key')?.setErrors({setup_key: true});
 		}
-		const has_unique_username_error = (error as OrchardErrors)?.errors?.some((err) => err?.code === 10007);
+		const has_unique_username_error = hasOrchardError(error, OrchardErrorCode.UniqueUsernameError);
 		if (has_unique_username_error) {
 			this.form_init.get('name')?.setErrors({unique_username: true});
 		}

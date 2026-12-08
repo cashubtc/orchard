@@ -1,0 +1,14 @@
+<button
+	mat-icon-button
+	type="button"
+	class="ecash-memo-toggle orc-icon-button orc-pill orc-pill-outlined"
+	aria-label="Memo"
+	[class.orc-pill-selected]="open()"
+	[attr.aria-pressed]="open()"
+	(click)="toggle.emit()"
+>
+	<mat-icon>edit_note</mat-icon>
+	@if (written() && !open()) {
+		<span class="ecash-memo-toggle-dot" aria-hidden="true"></span>
+	}
+</button>

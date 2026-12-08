@@ -9,6 +9,7 @@ import {MatButtonModule} from '@angular/material/button';
 import {MatRippleModule} from '@angular/material/core';
 import {MatChipsModule} from '@angular/material/chips';
 import {MatMenuModule} from '@angular/material/menu';
+import {MatCheckboxModule} from '@angular/material/checkbox';
 import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
 import {BaseChartDirective as ChartJsBaseChartDirective} from 'ng2-charts';
 /* Application Dependencies */
@@ -19,6 +20,7 @@ import {OrcErrorModule} from '@client/modules/error/error.module';
 import {OrcTimeModule} from '@client/modules/time/time.module';
 import {OrcDataModule} from '@client/modules/data/data.module';
 import {OrcProgressModule} from '@client/modules/progress/progress.module';
+import {OrcCashuModule} from '@client/modules/cashu/cashu.module';
 /* Local Dependencies */
 import {MintGeneralIconComponent} from './components/mint-general-icon/mint-general-icon.component';
 import {MintGeneralNameComponent} from './components/mint-general-name/mint-general-name.component';
@@ -28,7 +30,6 @@ import {MintGeneralInfoComponent} from './components/mint-general-info/mint-gene
 import {MintGeneralBalanceStacksComponent} from './components/mint-general-balance-stacks/mint-general-balance-stacks.component';
 import {MintGeneralKeysetVersionComponent} from './components/mint-general-keyset-version/mint-general-keyset-version.component';
 import {MintGeneralConfigComponent} from './components/mint-general-config/mint-general-config.component';
-import {MintGeneralPaymentMethodComponent} from './components/mint-general-payment-method/mint-general-payment-method.component';
 import {MintGeneralKeysetsComponent} from './components/mint-general-keysets/mint-general-keysets.component';
 import {MintGeneralActivityComponent} from './components/mint-general-activity/mint-general-activity.component';
 
@@ -42,7 +43,6 @@ import {MintGeneralActivityComponent} from './components/mint-general-activity/m
 		MintGeneralBalanceStacksComponent,
 		MintGeneralKeysetVersionComponent,
 		MintGeneralConfigComponent,
-		MintGeneralPaymentMethodComponent,
 		MintGeneralKeysetsComponent,
 		MintGeneralActivityComponent,
 	],
@@ -55,6 +55,7 @@ import {MintGeneralActivityComponent} from './components/mint-general-activity/m
 		MatRippleModule,
 		MatChipsModule,
 		MatMenuModule,
+		MatCheckboxModule,
 		MatProgressSpinnerModule,
 		ChartJsBaseChartDirective,
 		OrcNetworkModule,
@@ -64,6 +65,7 @@ import {MintGeneralActivityComponent} from './components/mint-general-activity/m
 		OrcTimeModule,
 		OrcDataModule,
 		OrcProgressModule,
+		OrcCashuModule,
 	],
 	exports: [
 		MintGeneralIconComponent,
@@ -73,7 +75,6 @@ import {MintGeneralActivityComponent} from './components/mint-general-activity/m
 		MintGeneralInfoComponent,
 		MintGeneralKeysetVersionComponent,
 		MintGeneralConfigComponent,
-		MintGeneralPaymentMethodComponent,
 		MintGeneralKeysetsComponent,
 		MintGeneralActivityComponent,
 	],

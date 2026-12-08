@@ -31,11 +31,11 @@ describe('AuthSubsectionAuthenticationComponent', () => {
 	});
 
 	for (const scenario of [
-		{code: 10002, expected: 'Incorrect username or password'},
-		{code: 10005, expected: 'Too many attempts, please try again later'},
+		{name: 'AuthenticationError', code: 10002, expected: 'Incorrect username or password'},
+		{name: 'ThrottlerError', code: 10005, expected: 'Too many attempts, please try again later'},
 	]) {
-		it(`still routes error ${scenario.code} to the password field`, () => {
-			const errors = new OrchardErrors([{message: 'Authentication failed', extensions: {code: scenario.code}}]);
+		it(`still routes ${scenario.name} to the password field`, () => {
+			const errors = new OrchardErrors([{message: scenario.name, extensions: {code: scenario.code}}]);
 			const authenticate = spyOn(TestBed.inject(AuthService), 'authenticate').and.returnValue(throwError(() => errors));
 			component.form_auth.setValue({name: 'admin', password: 'tester'});
 			component.onSubmit();

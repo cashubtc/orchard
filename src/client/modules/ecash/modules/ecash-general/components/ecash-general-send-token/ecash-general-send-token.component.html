@@ -1,0 +1,108 @@
+<orc-form-panel-layout title="Send" [inert]="mints_picker.covering()">
+	<div class="flex flex-gap-0-5 w-full">
+		<orc-ecash-general-method-chip method="ecash" (open)="onMethods()"></orc-ecash-general-method-chip>
+		<orc-ecash-general-mint-chip
+			class="flex-1"
+			[mint]="mint()"
+			[balance]="balance()"
+			[unit]="unit()"
+			[selectable]="true"
+			(open)="onOpenMints()"
+		>
+			@if (!sheet) {
+				<orc-ecash-general-max-button
+					mint-chip-action
+					[busy]="maxing()"
+					[disabled]="creating()"
+					(max)="onMax()"
+				></orc-ecash-general-max-button>
+			}
+		</orc-ecash-general-mint-chip>
+	</div>
+	<orc-ecash-general-amount
+		#amount_entry
+		[control]="form.controls.amount"
+		[unit]="unit()"
+		[chips]="chips()"
+		[disabled]="creating() || maxing()"
+		(pick)="onUnit($event)"
+	>
+		<span amount-note>
+			@if (check(); as check) {
+				@if (check.preview; as preview) {
+					@if (!preview.sufficient) {
+						<span class="orc-error-color">Not enough at this mint</span>
+					} @else if (preview.fee > 0) {
+						<span class="orc-outline-color">+ <span [innerHTML]="preview.fee | localAmount: unit() : 'mint'"></span> fee</span>
+					}
+				} @else {
+					<span class="orc-error-color">{{ check.error }}</span>
+				}
+			}
+		</span>
+	</orc-ecash-general-amount>
+	@if (sheet) {
+		<div class="flex flex-items-center flex-justify-center flex-gap-0-5 w-full">
+			@if (chips().length > 1) {
+				<orc-ecash-general-unit-picker
+					[chips]="chips()"
+					[disabled]="creating()"
+					[selected]="unit()"
+					title="Send in"
+					[caption]="'Units ' + mint().display_name + ' holds'"
+					(select)="onUnit($event)"
+				></orc-ecash-general-unit-picker>
+			}
+			<orc-ecash-general-max-button [busy]="maxing()" [disabled]="creating()" (max)="onMax()"></orc-ecash-general-max-button>
+		</div>
+	}
+	@if (!sheet || memo_open()) {
+		<orc-ecash-general-memo-field [control]="form.controls.memo" label="Memo (optional)"></orc-ecash-general-memo-field>
+	}
+	@if (sheet && !memo_open()) {
+		<orc-form-keypad
+			class="w-full"
+			[decimal]="amount_entry.decimals() > 0"
+			[disabled]="creating() || maxing()"
+			(key)="amount_entry.onKey($event)"
+		></orc-form-keypad>
+	}
+	@if (failure(); as failure) {
+		<p class="m-0 font-size-xs orc-error-color text-center" role="alert">{{ failure }}</p>
+	}
+	<div panel-footer class="flex flex-gap-0-5 w-full">
+		@if (sheet) {
+			<orc-ecash-general-memo-toggle
+				[open]="memo_open()"
+				[written]="!!form.controls.memo.value"
+				(toggle)="onToggleMemo()"
+			></orc-ecash-general-memo-toggle>
+		}
+		<button matButton="filled" type="button" class="ecash-send-token-submit" [disabled]="!can_create()" (click)="onCreate()">
+			<span class="flex flex-items-center flex-gap-0-5">
+				@if (creating()) {
+					<mat-spinner diameter="18"></mat-spinner>
+				}
+				<span class="orc-motion-roll">
+					@if (creating()) {
+						<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Creating token…</span>
+					} @else {
+						<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Create token</span>
+					}
+				</span>
+			</span>
+		</button>
+	</div>
+</orc-form-panel-layout>
+
+<orc-form-panel-picker #mints_picker title="Send from" [open]="picking()" (close)="onCloseMints()">
+	<ng-template>
+		<orc-ecash-general-mint-picker
+			[mints]="mints()"
+			[balances]="balances()"
+			[unit]="unit()"
+			[selected]="mint().id"
+			(pick)="onPickMint($event)"
+		></orc-ecash-general-mint-picker>
+	</ng-template>
+</orc-form-panel-picker>

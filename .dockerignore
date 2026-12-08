@@ -6,6 +6,8 @@
 /node_modules
 /dist
 /.github
+/.claude
+/e2e/.mainchain
 .vscode
 CHANGELOG.md
 .env.example

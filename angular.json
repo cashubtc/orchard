@@ -31,11 +31,17 @@
               "zone.js"
             ],
             "tsConfig": "tsconfig.client.build.json",
+            "webWorkerTsConfig": "tsconfig.client.worker.json",
             "inlineStyleLanguage": "scss",
             "assets": [
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "zxing_reader.wasm",
+                "input": "node_modules/zxing-wasm/dist/reader",
+                "output": "zxing"
               }
             ],
             "styles": [
@@ -95,11 +101,17 @@
               "zone.js"
             ],
             "tsConfig": "tsconfig.client.spec.json",
+            "webWorkerTsConfig": "tsconfig.client.worker.json",
             "inlineStyleLanguage": "scss",
             "assets": [
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "zxing_reader.wasm",
+                "input": "node_modules/zxing-wasm/dist/reader",
+                "output": "zxing"
               }
             ],
             "styles": [
