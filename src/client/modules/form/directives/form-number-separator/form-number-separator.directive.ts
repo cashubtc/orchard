@@ -48,6 +48,7 @@ export class FormNumberSeparatorDirective {
 
 	private _onChange(_value: any): void {}
 
+	/** The locale's grouped format at the field's precision */
 	private buildFormatter(): Intl.NumberFormat {
 		return new Intl.NumberFormat(this.locale, {
 			useGrouping: true,
@@ -97,6 +98,7 @@ export class FormNumberSeparatorDirective {
 		return parts.join(this.group_separator);
 	}
 
+	/** How many amount characters come before a position, so the cursor can be put back after regrouping */
 	private countAmountCharsUpTo(str: string, pos: number): number {
 		let count = 0;
 		for (let i = 0; i < pos && i < str.length; i++) {
@@ -105,6 +107,7 @@ export class FormNumberSeparatorDirective {
 		return count;
 	}
 
+	/** The position just after the given number of amount characters */
 	private findPositionForAmountCharCount(str: string, char_count: number): number {
 		if (char_count <= 0) return 0;
 		let count = 0;

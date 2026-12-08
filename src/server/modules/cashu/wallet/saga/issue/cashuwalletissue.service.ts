@@ -17,19 +17,22 @@ import {
 import {assessMintQuote} from '#server/modules/cashu/wallet/helpers/cashuwalletquote.helpers';
 import {deriveMintQuoteKey} from '#server/modules/cashu/wallet/helpers/cashuwalletkey.helpers';
 import {CashuWalletMintQuoteMethod} from '#server/modules/cashu/wallet/classes/cashu-wallet-mint-quote-method.class';
-/* Local Dependencies */
-import {CashuWalletOperation} from '../cashuwalletoperation.entity.js';
-import {CashuWalletJournalService} from '../cashuwalletjournal.service.js';
-import {CashuWalletSeedService} from '../../seed/cashuwalletseed.service.js';
-import {CashuWalletMintService} from '../../mint/cashuwalletmint.service.js';
+import {CashuWalletOperation} from '#server/modules/cashu/wallet/saga/cashuwalletoperation.entity';
+import {CashuWalletJournalService} from '#server/modules/cashu/wallet/saga/cashuwalletjournal.service';
+import {CashuWalletSeedService} from '#server/modules/cashu/wallet/seed/cashuwalletseed.service';
+import {CashuWalletMintService} from '#server/modules/cashu/wallet/mint/cashuwalletmint.service';
 import {
 	CashuMintErrorCode,
 	MintQuoteProgress,
 	WalletErrorAction,
 	WalletOperationState,
 	WalletOperationType,
-} from '../../cashuwallet.enums.js';
-import type {CashuWalletIssueRequest, CashuWalletMintQuoteResponse, CashuWalletMintRequest} from '../../cashuwallet.types.js';
+} from '#server/modules/cashu/wallet/cashuwallet.enums';
+import type {
+	CashuWalletIssueRequest,
+	CashuWalletMintQuoteResponse,
+	CashuWalletMintRequest,
+} from '#server/modules/cashu/wallet/cashuwallet.types';
 
 const MINT_QUOTE_KEY_COUNTER = 'nut20';
 

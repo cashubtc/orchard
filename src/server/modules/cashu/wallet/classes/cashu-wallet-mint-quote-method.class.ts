@@ -78,7 +78,13 @@ export class CashuWalletBolt11MintQuoteMethod extends CashuWalletMintQuoteMethod
 	readonly reusable = false;
 	readonly socket_kind = 'bolt11_mint_quote';
 
-	create(wallet: Wallet, pubkey: string | null, amount: number | null, description?: string): Promise<CashuWalletMintQuoteResponse> {
+	/** An invoice for the amount, NUT-20 locked when given a pubkey */
+	public create(
+		wallet: Wallet,
+		pubkey: string | null,
+		amount: number | null,
+		description?: string,
+	): Promise<CashuWalletMintQuoteResponse> {
 		return pubkey ? wallet.createLockedMintQuote(amount!, pubkey, description) : wallet.createMintQuoteBolt11(amount!, description);
 	}
 
@@ -108,7 +114,13 @@ export class CashuWalletBolt12MintQuoteMethod extends CashuWalletMintQuoteMethod
 	readonly method = 'bolt12';
 	readonly amount = 'optional';
 
-	create(wallet: Wallet, pubkey: string | null, amount: number | null, description?: string): Promise<CashuWalletMintQuoteResponse> {
+	/** A locked offer, for the amount when one is given, else any */
+	public create(
+		wallet: Wallet,
+		pubkey: string | null,
+		amount: number | null,
+		description?: string,
+	): Promise<CashuWalletMintQuoteResponse> {
 		return wallet.createMintQuoteBolt12(pubkey!, {amount: amount ?? undefined, description});
 	}
 
@@ -124,7 +136,8 @@ export class CashuWalletOnchainMintQuoteMethod extends CashuWalletMintQuoteMetho
 	readonly amount = 'none';
 	protected readonly grace_seconds = 7 * DAY;
 
-	create(wallet: Wallet, pubkey: string | null): Promise<CashuWalletMintQuoteResponse> {
+	/** A locked address */
+	public create(wallet: Wallet, pubkey: string | null): Promise<CashuWalletMintQuoteResponse> {
 		return wallet.createMintQuoteOnchain(pubkey!);
 	}
 

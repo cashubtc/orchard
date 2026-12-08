@@ -29,15 +29,11 @@ import {CashuWalletMintQuote} from '#server/modules/cashu/wallet/mintquote/cashu
 import {describeMintError, walletError} from '#server/modules/cashu/wallet/helpers/cashuwalleterror.helpers';
 import {assertMintNuts} from '#server/modules/cashu/wallet/helpers/cashuwalletmethod.helpers';
 import {hasDepositAwaitingCredit} from '#server/modules/cashu/wallet/helpers/cashuwalletchain.helpers';
-/* Local Dependencies */
-import {CashuWalletMint} from './cashuwalletmint.entity.js';
-import {CashuWalletMintCacheService} from './cashuwalletmintcache.service.js';
-import {CashuWalletMintTransportService} from './cashuwalletminttransport.service.js';
-import {CashuWalletProof} from '../proof/cashuwalletproof.entity.js';
-import {CashuWalletOperation} from '../saga/cashuwalletoperation.entity.js';
-import {CashuWalletCounter} from '../saga/cashuwalletcounter.entity.js';
-import {CashuWalletSeedService} from '../seed/cashuwalletseed.service.js';
-import {WalletProofState, WalletOperationState, WalletMintMatch} from '../cashuwallet.enums.js';
+import {CashuWalletProof} from '#server/modules/cashu/wallet/proof/cashuwalletproof.entity';
+import {CashuWalletOperation} from '#server/modules/cashu/wallet/saga/cashuwalletoperation.entity';
+import {CashuWalletCounter} from '#server/modules/cashu/wallet/saga/cashuwalletcounter.entity';
+import {CashuWalletSeedService} from '#server/modules/cashu/wallet/seed/cashuwalletseed.service';
+import {WalletProofState, WalletOperationState, WalletMintMatch} from '#server/modules/cashu/wallet/cashuwallet.enums';
 import type {
 	CashuWalletMintFetch,
 	CashuWalletMintLookup,
@@ -46,7 +42,11 @@ import type {
 	CashuWalletMintResolution,
 	CashuWalletMintStatus,
 	CashuWalletOrchardIdentity,
-} from '../cashuwallet.types.js';
+} from '#server/modules/cashu/wallet/cashuwallet.types';
+/* Local Dependencies */
+import {CashuWalletMint} from './cashuwalletmint.entity.js';
+import {CashuWalletMintCacheService} from './cashuwalletmintcache.service.js';
+import {CashuWalletMintTransportService} from './cashuwalletminttransport.service.js';
 
 const ORCHARD_RETRY_MS = 30_000;
 const WALLET_TTL_MS = 5 * 60_000;

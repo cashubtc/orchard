@@ -1,7 +1,7 @@
 /* Vendor Dependencies */
 import {Entity, Column, PrimaryColumn, Index} from 'typeorm';
-/* Local Dependencies */
-import {WalletProofState} from '../cashuwallet.enums.js';
+/* Native Dependencies */
+import {WalletProofState} from '#server/modules/cashu/wallet/cashuwallet.enums';
 
 /**
  * Ecash proofs held by users' wallets.

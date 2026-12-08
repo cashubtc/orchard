@@ -12,9 +12,9 @@ import {wordlist} from '@scure/bip39/wordlists/english.js';
 import {deriveEncryptionKeyFromHex, encryptValue, decryptValue} from '#server/modules/setting/setting.helpers';
 /* Native Dependencies */
 import {walletError} from '#server/modules/cashu/wallet/helpers/cashuwalleterror.helpers';
+import type {CashuWalletSeedStatus} from '#server/modules/cashu/wallet/cashuwallet.types';
 /* Local Dependencies */
 import {CashuWalletSeed} from './cashuwalletseed.entity.js';
-import type {CashuWalletSeedStatus} from '../cashuwallet.types.js';
 
 @Injectable()
 export class CashuWalletSeedService {

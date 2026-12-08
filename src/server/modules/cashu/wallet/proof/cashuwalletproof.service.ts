@@ -7,11 +7,11 @@ import {DateTime} from 'luxon';
 import {Amount, JSONInt, type Proof} from '@cashu/cashu-ts';
 /* Native Dependencies */
 import {CashuWalletKeyedQueue} from '#server/modules/cashu/wallet/classes/cashu-wallet-keyed-queue.class';
+import {WalletProofState} from '#server/modules/cashu/wallet/cashuwallet.enums';
+import type {CashuWalletOperation} from '#server/modules/cashu/wallet/saga/cashuwalletoperation.entity';
+import type {CashuWalletBalance} from '#server/modules/cashu/wallet/cashuwallet.types';
 /* Local Dependencies */
 import {CashuWalletProof} from './cashuwalletproof.entity.js';
-import {WalletProofState} from '../cashuwallet.enums.js';
-import type {CashuWalletOperation} from '../saga/cashuwalletoperation.entity.js';
-import type {CashuWalletBalance} from '../cashuwallet.types.js';
 
 @Injectable()
 export class CashuWalletProofService {

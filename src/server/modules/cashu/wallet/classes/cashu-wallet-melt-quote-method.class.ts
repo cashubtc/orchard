@@ -103,11 +103,13 @@ abstract class CashuWalletLightningMeltQuoteMethod extends CashuWalletMeltQuoteM
 		return this.createInMsat(wallet, request, amount_msat === null ? undefined : Amount.from(amount_msat).toNumber());
 	}
 
-	reserves(quote: MeltQuoteBolt11Response): CashuWalletMeltQuoteReserve[] {
+	/** One fee reserve, with no speeds to pick from */
+	public reserves(quote: MeltQuoteBolt11Response): CashuWalletMeltQuoteReserve[] {
 		return [{fee_index: null, estimated_blocks: null, fee_reserve: quote.fee_reserve.toNumber()}];
 	}
 
-	paymentProof(quote: MeltQuoteBolt11Response): string | null {
+	/** The payment preimage */
+	public paymentProof(quote: MeltQuoteBolt11Response): string | null {
 		return quote.payment_preimage ?? null;
 	}
 
@@ -130,6 +132,7 @@ export class CashuWalletBolt11MeltQuoteMethod extends CashuWalletLightningMeltQu
 	readonly method = 'bolt11';
 	readonly socket_kind = 'bolt11_melt_quote';
 
+	/** A bolt11 melt quote, with an amount in msat for an invoice that sets none */
 	protected createInMsat(wallet: Wallet, request: string, amount_msat?: number): Promise<MeltQuoteBolt11Response> {
 		return wallet.createMeltQuoteBolt11(request, amount_msat);
 	}
@@ -144,6 +147,7 @@ export class CashuWalletBolt11MeltQuoteMethod extends CashuWalletLightningMeltQu
 export class CashuWalletBolt12MeltQuoteMethod extends CashuWalletLightningMeltQuoteMethod {
 	readonly method = 'bolt12';
 
+	/** A bolt12 melt quote, with an amount in msat for an offer that sets none */
 	protected createInMsat(wallet: Wallet, request: string, amount_msat?: number): Promise<MeltQuoteBolt11Response> {
 		return wallet.createMeltQuoteBolt12(request, amount_msat);
 	}
@@ -156,11 +160,13 @@ export class CashuWalletOnchainMeltQuoteMethod extends CashuWalletMeltQuoteMetho
 	readonly amount_field = 'amount';
 	readonly tracks_chain = true;
 
+	/** An onchain melt quote, always for an amount in the unit */
 	protected create(wallet: Wallet, request: string, amount: number | null): Promise<MeltQuoteOnchainResponse> {
 		return wallet.createMeltQuoteOnchain(request, amount!);
 	}
 
-	reserves(quote: MeltQuoteOnchainResponse): CashuWalletMeltQuoteReserve[] {
+	/** One reserve per confirmation speed the mint offers */
+	public reserves(quote: MeltQuoteOnchainResponse): CashuWalletMeltQuoteReserve[] {
 		return quote.fee_options.map(({fee_index, estimated_blocks, fee_reserve}) => ({
 			fee_index,
 			estimated_blocks: Number.isInteger(estimated_blocks) ? estimated_blocks : null,
@@ -168,7 +174,8 @@ export class CashuWalletOnchainMeltQuoteMethod extends CashuWalletMeltQuoteMetho
 		}));
 	}
 
-	paymentProof(quote: MeltQuoteOnchainResponse): string | null {
+	/** The outpoint the mint paid to */
+	public paymentProof(quote: MeltQuoteOnchainResponse): string | null {
 		return quote.outpoint ?? null;
 	}
 
