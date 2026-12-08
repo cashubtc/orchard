@@ -20,6 +20,11 @@ describe('decimals validator', () => {
 		for (const value of ['2.', '2.155', 2.155]) expect(validate(2, value)).toEqual({orchardDecimals: {decimals: 2}});
 	});
 
+	it('should read a small number in plain notation, not as 1e-8', () => {
+		expect(validate(8, 1e-8)).toBeNull();
+		expect(validate(8, 1e-9)).toEqual({orchardDecimals: {decimals: 8}});
+	});
+
 	it('should reject negative and non-numeric values', () => {
 		for (const value of ['-5', '-2.15', 'abc', '1e3']) expect(validate(2, value)).not.toBeNull();
 		expect(validate(0, '-5')).not.toBeNull();

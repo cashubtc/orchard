@@ -44,6 +44,8 @@ describe('FormNumberSeparatorDirective', () => {
 		expect(emitted.at(-1)).toBe(1234.56);
 		type('.5');
 		expect(emitted.at(-1)).toBe(0.5);
+		type('.');
+		expect(emitted.at(-1)).toBeNull();
 	});
 
 	it("uses the locale's decimal separator", () => {

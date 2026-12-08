@@ -123,7 +123,8 @@ export class FormNumberSeparatorDirective {
 	private applyEditedAmount(amount: string, target_position: number) {
 		const el = this.elementRef.nativeElement;
 		const [integer, fraction] = amount.split(this.decimal_separator);
-		const num = amount === '' ? null : Number(amount.replace(this.decimal_separator, '.'));
+		const parsed = Number(amount.replace(this.decimal_separator, '.'));
+		const num = amount === '' || Number.isNaN(parsed) ? null : parsed;
 		this._value = num !== null ? num.toString() : null;
 		this._onChange(num);
 
