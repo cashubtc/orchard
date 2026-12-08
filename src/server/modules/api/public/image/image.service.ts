@@ -15,6 +15,7 @@ import {OrchardPublicImage} from './image.model.js';
 const IMAGE_TIMEOUT_MS = 10_000;
 const IMAGE_MAX_BYTES = 1024 * 1024;
 const IMAGE_CACHE_MS = 10 * 60_000;
+const IMAGE_CACHE_MAX = 100;
 const IMAGE_REDIRECTS_MAX = 3;
 
 type FetchedImage = {data: Buffer; type: string};
@@ -42,12 +43,13 @@ export class PublicImageService {
 		}
 	}
 
-	/** An image shared for IMAGE_CACHE_MS; a failed fetch is dropped so the next caller retries, and expired images are dropped as new ones are stored */
+	/** An image shared for IMAGE_CACHE_MS; a failed fetch is dropped so the next caller retries, and expired images are dropped as new ones are stored, keeping at most IMAGE_CACHE_MAX, the oldest dropped first */
 	private getImage(url: string): Promise<FetchedImage> {
 		const now = DateTime.now().toMillis();
 		const cached = this.images.get(url);
 		if (cached && cached.expires_at > now) return cached.value;
 		for (const [stale_url, image] of this.images) if (image.expires_at <= now) this.images.delete(stale_url);
+		if (this.images.size >= IMAGE_CACHE_MAX) this.images.delete(this.images.keys().next().value!);
 		const value = this.fetchImage(url).catch((error) => {
 			this.images.delete(url);
 			throw error;

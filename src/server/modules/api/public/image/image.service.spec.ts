@@ -72,6 +72,16 @@ describe('PublicImageService', () => {
 		now.mockRestore();
 	});
 
+	it('keeps at most 100 images, dropping the oldest first', async () => {
+		fetchService.fetchWithProxy.mockResolvedValue(response(200, {'content-type': 'image/png'}));
+		const url = (index: number) => `https://example.com/${index}.png`;
+		for (let index = 0; index <= 100; index++) await publicImageService.getImageData('TAG', url(index));
+		await publicImageService.getImageData('TAG', url(1));
+		await publicImageService.getImageData('TAG', url(0));
+		expect(fetched()).toHaveLength(102);
+		expect(fetched().at(-1)).toBe(url(0));
+	});
+
 	it('follows a redirect to a public address, refusing one to a local address before fetching it', async () => {
 		fetchService.fetchWithProxy
 			.mockResolvedValueOnce(response(302, {location: '/cdn/i.png'}))
