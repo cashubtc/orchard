@@ -1,6 +1,7 @@
 /* Core Dependencies */
 import {WritableSignal, signal} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {HttpErrorResponse} from '@angular/common/http';
 /* Vendor Dependencies */
 import {Subject, of, throwError} from 'rxjs';
 import {MatBottomSheetRef} from '@angular/material/bottom-sheet';
@@ -230,6 +231,15 @@ describe('EcashGeneralIssueComponent', () => {
 		expect(event_service.registerEvent).toHaveBeenCalledWith(
 			jasmine.objectContaining({type: 'ERROR', message: errors.errors[0].getFullError()}),
 		);
+	});
+
+	it("unlocks the form and says Orchard's server couldn't be reached when the request fails on the way", () => {
+		ecash_service.issueEcash.and.returnValue(throwError(() => new HttpErrorResponse({status: 502, statusText: 'Bad Gateway'})));
+		component.form.controls.amount.setValue(2100);
+		component.onSubmit();
+		expect(component.submitting()).toBeFalse();
+		expect(event_service.registerEvent.calls.allArgs().map(([event]) => event.type)).toEqual(['SAVING', 'ERROR']);
+		expect(event_service.registerEvent.calls.mostRecent().args[0].message).toContain("Orchard's server");
 	});
 
 	it('hands back the operation at once, but closes only once its success is on screen', () => {

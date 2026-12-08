@@ -44,7 +44,7 @@ import {DateRangePreset} from '@client/modules/form/types/form-daterange.types';
 import {resolveDateRangePreset} from '@client/modules/form/helpers/form-daterange.helpers';
 import {EventService} from '@client/modules/event/services/event/event.service';
 import {EventData} from '@client/modules/event/classes/event-data.class';
-import {OrchardErrors} from '@client/modules/error/classes/error.class';
+import {getRequestErrorMessage} from '@client/modules/error/helpers/error.helpers';
 /* Native Dependencies */
 import {MintService} from '@client/modules/mint/services/mint/mint.service';
 import {MintBalance} from '@client/modules/mint/classes/mint-balance.class';
@@ -657,8 +657,9 @@ export class MintSubsectionDashboardComponent implements OnInit, OnDestroy {
 				this.mintService.clearSolvencyCache();
 				this.subscriptions.add(this.getMintReservesSubscription());
 			},
-			error: (errors: OrchardErrors) => {
-				this.eventService.registerEvent(new EventData({type: 'ERROR', message: errors.errors[0].getFullError()}));
+			error: (error: unknown) => {
+				const message = getRequestErrorMessage(error);
+				if (message) this.eventService.registerEvent(new EventData({type: 'ERROR', message}));
 			},
 		});
 	}

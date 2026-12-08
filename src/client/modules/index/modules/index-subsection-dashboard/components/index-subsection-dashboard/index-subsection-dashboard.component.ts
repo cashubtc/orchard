@@ -38,7 +38,7 @@ import {PublicPort} from '@client/modules/public/classes/public-port.class';
 import {PublicUrl} from '@client/modules/public/classes/public-url.class';
 import {EventService} from '@client/modules/event/services/event/event.service';
 import {EventData} from '@client/modules/event/classes/event-data.class';
-import {OrchardErrors} from '@client/modules/error/classes/error.class';
+import {getRequestErrorMessage} from '@client/modules/error/helpers/error.helpers';
 import {CrewService} from '@client/modules/crew/services/crew/crew.service';
 import {EcashService} from '@client/modules/ecash/services/ecash/ecash.service';
 import {EcashBalance} from '@client/modules/ecash/classes/ecash-balance.class';
@@ -565,8 +565,9 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 				this.mintService.clearSolvencyCache();
 				this.getMintReserves();
 			},
-			error: (errors: OrchardErrors) => {
-				this.eventService.registerEvent(new EventData({type: 'ERROR', message: errors.errors[0].getFullError()}));
+			error: (error: unknown) => {
+				const message = getRequestErrorMessage(error);
+				if (message) this.eventService.registerEvent(new EventData({type: 'ERROR', message}));
 			},
 		});
 	}

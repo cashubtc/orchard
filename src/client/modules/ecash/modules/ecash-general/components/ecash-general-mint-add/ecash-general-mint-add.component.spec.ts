@@ -1,6 +1,7 @@
 /* Core Dependencies */
 import {signal} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {HttpErrorResponse} from '@angular/common/http';
 /* Vendor Dependencies */
 import {Subject, of, throwError} from 'rxjs';
 /* Application Dependencies */
@@ -152,6 +153,20 @@ describe('EcashGeneralMintAddComponent', () => {
 		expect(component.error()).toBe('getaddrinfo ENOTFOUND');
 		expect(component.form.controls.url.hasError('lookup')).toBeTrue();
 		expect(component.can_lookup()).toBeTrue();
+	});
+
+	it("says Orchard's server couldn't be reached when a lookup fails on the way, and still looks up the next URL", () => {
+		ecash_service.lookupMint.and.returnValue(throwError(() => new HttpErrorResponse({status: 502, statusText: 'Bad Gateway'})));
+		type('https://mint.cedar.example');
+		component.onLookup();
+		expect(component.state()).toBe('error');
+		expect(component.error()).toContain("Orchard's server");
+
+		ecash_service.lookupMint.and.returnValue(of(lookup()));
+		type('https://mint.kelp.example');
+		component.onLookup();
+		expect(ecash_service.lookupMint).toHaveBeenCalledWith('https://mint.kelp.example');
+		expect(component.state()).not.toBe('error');
 	});
 
 	it('names the wallet mint a URL already is, or joins, and labels the action for it', () => {

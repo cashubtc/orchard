@@ -10,8 +10,7 @@ import {FormPanelRef} from '@client/modules/form/services/form-panel/form-panel-
 import {FORM_PANEL_DATA} from '@client/modules/form/services/form-panel/form-panel.types';
 import {EventService} from '@client/modules/event/services/event/event.service';
 import {EventData} from '@client/modules/event/classes/event-data.class';
-import {OrchardErrors} from '@client/modules/error/classes/error.class';
-import {formatOrchardError} from '@client/modules/error/helpers/error.helpers';
+import {getRequestErrorDescription, getRequestErrorMessage} from '@client/modules/error/helpers/error.helpers';
 import {getMintUri} from '@client/modules/mint/helpers/mint-uri.helpers';
 import {isMintAuthOffered} from '@client/modules/mint/helpers/mint-nut.helpers';
 /* Native Dependencies */
@@ -112,9 +111,7 @@ export class EcashGeneralMintAddComponent {
 						? EMPTY
 						: this.ecashService.lookupMint(url).pipe(
 								map((lookup) => ({lookup, error: null})),
-								catchError((errors: OrchardErrors) =>
-									of({lookup: null, error: formatOrchardError(errors.errors[0]).description}),
-								),
+								catchError((error: unknown) => of({lookup: null, error: getRequestErrorDescription(error)})),
 							),
 				),
 				takeUntilDestroyed(),
@@ -205,10 +202,11 @@ export class EcashGeneralMintAddComponent {
 						.subscribe(() => this.panelRef.close());
 					this.eventService.registerEvent(success);
 				},
-				error: (errors: OrchardErrors) => {
+				error: (error: unknown) => {
 					this.submitting.set(false);
 					this.form.controls.url.enable({emitEvent: false});
-					this.eventService.registerEvent(new EventData({type: 'ERROR', message: errors.errors[0].getFullError()}));
+					const message = getRequestErrorMessage(error);
+					if (message) this.eventService.registerEvent(new EventData({type: 'ERROR', message}));
 				},
 			});
 	}

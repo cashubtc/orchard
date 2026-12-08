@@ -9,8 +9,7 @@ import {FormPanelRef} from '@client/modules/form/services/form-panel/form-panel-
 import {FORM_PANEL_DATA} from '@client/modules/form/services/form-panel/form-panel.types';
 import {EventService} from '@client/modules/event/services/event/event.service';
 import {EventData} from '@client/modules/event/classes/event-data.class';
-import {OrchardErrors} from '@client/modules/error/classes/error.class';
-import {formatOrchardError} from '@client/modules/error/helpers/error.helpers';
+import {getRequestErrorDescription, getRequestErrorMessage} from '@client/modules/error/helpers/error.helpers';
 /* Native Dependencies */
 import {EcashService} from '@client/modules/ecash/services/ecash/ecash.service';
 import {EcashBackupPanelData} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
@@ -107,9 +106,9 @@ export class EcashGeneralBackupComponent {
 					this.words.set(mnemonic.trim().split(/\s+/));
 					this.step.set('words');
 				},
-				error: (errors: OrchardErrors) => {
+				error: (error: unknown) => {
 					this.pending.set(false);
-					this.error.set(formatOrchardError(errors.errors[0]).description);
+					this.error.set(getRequestErrorDescription(error));
 					this.form.controls.password.setErrors({reveal: true});
 					this.form.controls.password.markAsTouched();
 				},
@@ -129,9 +128,10 @@ export class EcashGeneralBackupComponent {
 					this.panelRef.setResult(seed);
 					this.step.set('done');
 				},
-				error: (errors: OrchardErrors) => {
+				error: (error: unknown) => {
 					this.pending.set(false);
-					this.eventService.registerEvent(new EventData({type: 'ERROR', message: errors.errors[0].getFullError()}));
+					const message = getRequestErrorMessage(error);
+					if (message) this.eventService.registerEvent(new EventData({type: 'ERROR', message}));
 				},
 			});
 	}

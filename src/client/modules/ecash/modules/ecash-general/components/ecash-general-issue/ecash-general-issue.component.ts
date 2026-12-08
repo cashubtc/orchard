@@ -20,7 +20,7 @@ import {FormPanelRef} from '@client/modules/form/services/form-panel/form-panel-
 import {FORM_PANEL_DATA} from '@client/modules/form/services/form-panel/form-panel.types';
 import {EventService} from '@client/modules/event/services/event/event.service';
 import {EventData} from '@client/modules/event/classes/event-data.class';
-import {OrchardErrors} from '@client/modules/error/classes/error.class';
+import {getRequestErrorMessage} from '@client/modules/error/helpers/error.helpers';
 import {compareUnits, fromDisplayAmount, getUnitMeta} from '@client/modules/local/helpers/unit.helpers';
 import {CashuUnitChip} from '@client/modules/cashu/types/cashu.types';
 /* Native Dependencies */
@@ -137,10 +137,11 @@ export class EcashGeneralIssueComponent {
 						.subscribe(() => this.panelRef.close());
 					this.eventService.registerEvent(success);
 				},
-				error: (errors: OrchardErrors) => {
+				error: (error: unknown) => {
 					this.submitting.set(false);
 					this.form.controls.memo.enable();
-					this.eventService.registerEvent(new EventData({type: 'ERROR', message: errors.errors[0].getFullError()}));
+					const message = getRequestErrorMessage(error);
+					if (message) this.eventService.registerEvent(new EventData({type: 'ERROR', message}));
 				},
 			});
 	}

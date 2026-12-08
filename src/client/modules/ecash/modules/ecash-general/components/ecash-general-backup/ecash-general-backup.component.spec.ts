@@ -1,5 +1,6 @@
 /* Core Dependencies */
 import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {HttpErrorResponse} from '@angular/common/http';
 /* Vendor Dependencies */
 import {of, throwError} from 'rxjs';
 /* Application Dependencies */
@@ -115,6 +116,14 @@ describe('EcashGeneralBackupComponent', () => {
 		expect(component.words()).toEqual([]);
 		component.form.controls.password.setValue('secret2');
 		expect(component.error()).toBeNull();
+	});
+
+	it("says Orchard's server couldn't be reached when the reveal fails on the way", async () => {
+		await create(null);
+		ecash_service.revealSeed.and.returnValue(throwError(() => new HttpErrorResponse({status: 502, statusText: 'Bad Gateway'})));
+		reveal();
+		expect(component.step()).toBe('password');
+		expect(component.error()).toContain("Orchard's server");
 	});
 
 	it('only shows the words again once backed up, closing without a second backup', async () => {
