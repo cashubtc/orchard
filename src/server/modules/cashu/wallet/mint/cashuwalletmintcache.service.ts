@@ -14,6 +14,8 @@ import {
 	type MintInfo,
 	type Wallet,
 } from '@cashu/cashu-ts';
+/* Native Dependencies */
+import {assertMintNuts} from '#server/modules/cashu/wallet/helpers/cashuwalletmethod.helpers';
 /* Local Dependencies */
 import {CashuWalletMintInfo} from './cashuwalletmintinfo.entity.js';
 import {CashuWalletMintKeyset} from './cashuwalletmintkeyset.entity.js';
@@ -39,8 +41,9 @@ export class CashuWalletMintCacheService {
 		return new Map(rows.map((row) => [row.mint_url, row]));
 	}
 
-	/** Save a fresh /v1/info under the URL it came from */
+	/** Save a fresh /v1/info under the URL it came from, refusing info without NUT-04/05 so the last good info stays */
 	public async saveInfo(mint_url: string, info: MintInfo): Promise<void> {
+		assertMintNuts(info);
 		await this.mintInfoRepository.upsert(
 			{
 				mint_url,

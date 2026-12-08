@@ -434,6 +434,13 @@ describe('CashuWalletMintService', () => {
 			expect(await service.lookupMint('user-1', ' 203.0.113.10 ')).toMatchObject({url: 'https://203.0.113.10'});
 		});
 
+		it('refuses a mint whose info leaves out NUT-04, saying so', async () => {
+			route('https://203.0.113.10', async () => response({...cedar_info, nuts: {5: nuts[5]}}));
+			await expect(service.lookupMint('user-1', 'https://203.0.113.10')).rejects.toMatchObject({
+				details: "Mint at https://203.0.113.10 could not be looked up: Mint info doesn't list NUT-04",
+			});
+		});
+
 		it('follows a redirect to the mint behind it, known by the first URL it publishes once that URL answers as the same mint', async () => {
 			const published = {...cedar_info, urls: ['https://203.0.113.14/', 'http://cedar.onion']};
 			route('http://203.0.113.10', async () => response('', 301, {location: 'https://203.0.113.11/v1/info'}));

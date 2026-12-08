@@ -5,6 +5,8 @@ import {getRepositoryToken} from '@nestjs/typeorm';
 /* Vendor Dependencies */
 import {DataSource} from 'typeorm';
 import {Mint, MintInfo, Wallet, createNewMintKeys, serializeMintKeys} from '@cashu/cashu-ts';
+/* Native Dependencies */
+import {walletError} from '#server/modules/cashu/wallet/helpers/cashuwalleterror.helpers';
 /* Local Dependencies */
 import {CashuWalletMintCacheService} from './cashuwalletmintcache.service.js';
 import {CashuWalletMintInfo} from './cashuwalletmintinfo.entity.js';
@@ -64,6 +66,12 @@ describe('CashuWalletMintCacheService', () => {
 		const infos = await service.getInfos([MINT_URL, 'https://unknown.example']);
 		expect([...infos.keys()]).toEqual([MINT_URL]);
 		expect(infos.get(MINT_URL)).toMatchObject({name: 'Example Mint', pubkey: '02example', keysets_updated_at: null});
+	});
+
+	it('refuses info without NUT-04/05, keeping the info it last saved', async () => {
+		const off_spec = new MintInfo({...info.cache, name: 'Broken Mint', nuts: {4: info.cache.nuts['4']}} as any);
+		await expect(service.saveInfo(MINT_URL, off_spec)).rejects.toEqual(walletError("Mint info doesn't list NUT-05"));
+		expect((await service.getInfos([MINT_URL])).get(MINT_URL)).toMatchObject({name: 'Example Mint'});
 	});
 
 	it('refreshes keysets in two requests once they are an hour old, keeping keys it already has', async () => {

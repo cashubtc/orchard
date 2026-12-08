@@ -3,13 +3,32 @@ import {expect} from '@jest/globals';
 /* Vendor Dependencies */
 import type {MintInfo} from '@cashu/cashu-ts';
 /* Local Dependencies */
-import {methodMaxAmount, methodMinAmount, methodSetting} from './cashuwalletmethod.helpers.js';
+import {assertMintNuts, methodMaxAmount, methodMinAmount, methodSetting} from './cashuwalletmethod.helpers.js';
+import {walletError} from './cashuwalleterror.helpers.js';
 
 const params = [
 	{method: 'onchain', unit: 'sat', min_amount: 1000, max_amount: 600, options: {confirmations: 6}},
 	{method: 'bolt12', unit: 'sat', min_amount: null, max_amount: null},
 ];
 const info = {isSupported: jest.fn(() => ({params}))} as unknown as MintInfo;
+
+describe('assertMintNuts', () => {
+	const settings = {methods: [], disabled: false};
+	const refusal = (nuts: Record<string, unknown>): unknown => {
+		try {
+			assertMintNuts({cache: {nuts}} as unknown as MintInfo);
+			return null;
+		} catch (error) {
+			return error;
+		}
+	};
+
+	it('passes info listing NUT-04 and NUT-05, refusing info without either, naming what is missing', () => {
+		expect(refusal({4: settings, 5: settings})).toBeNull();
+		expect(refusal({4: settings})).toEqual(walletError("Mint info doesn't list NUT-05"));
+		expect(refusal({})).toEqual(walletError("Mint info doesn't list NUT-04 or NUT-05"));
+	});
+});
 
 describe('methodSetting', () => {
 	it("finds the method's settings for the unit in the NUT asked for, or nothing", () => {

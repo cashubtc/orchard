@@ -27,6 +27,7 @@ import {MintRedirectError} from '#server/modules/cashu/wallet/classes/mint-redir
 import {CashuWalletCounterSource} from '#server/modules/cashu/wallet/classes/cashu-wallet-counter-source.class';
 import {CashuWalletMintQuote} from '#server/modules/cashu/wallet/mintquote/cashuwalletmintquote.entity';
 import {describeMintError, walletError} from '#server/modules/cashu/wallet/helpers/cashuwalleterror.helpers';
+import {assertMintNuts} from '#server/modules/cashu/wallet/helpers/cashuwalletmethod.helpers';
 /* Local Dependencies */
 import {CashuWalletMint} from './cashuwalletmint.entity.js';
 import {CashuWalletMintCacheService} from './cashuwalletmintcache.service.js';
@@ -583,9 +584,11 @@ export class CashuWalletMintService {
 		});
 	}
 
-	/** Fetch and validate a mint's /v1/info through cashu-ts, failing with the transport's own error */
-	private requestMintInfo(mint_url: string, request: RequestFn): Promise<MintInfo> {
-		return new Mint(mint_url, {customRequest: request}).getLazyMintInfo();
+	/** Fetch and validate a mint's /v1/info through cashu-ts, failing with the transport's own error or on info without NUT-04/05 */
+	private async requestMintInfo(mint_url: string, request: RequestFn): Promise<MintInfo> {
+		const info = await new Mint(mint_url, {customRequest: request}).getLazyMintInfo();
+		assertMintNuts(info);
+		return info;
 	}
 
 	/** A failed /v1/info for the operator: an unreachable endpoint and why, else what the mint answered */
