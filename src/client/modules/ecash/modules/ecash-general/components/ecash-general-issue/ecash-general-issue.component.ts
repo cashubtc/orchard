@@ -145,9 +145,4 @@ export class EcashGeneralIssueComponent {
 				},
 			});
 	}
-
-	/** Closes the panel without issuing */
-	public onClose(): void {
-		this.panelRef.close();
-	}
 }

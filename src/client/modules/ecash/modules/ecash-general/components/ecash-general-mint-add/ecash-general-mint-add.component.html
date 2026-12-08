@@ -1,39 +1,4 @@
-@if (!sheet) {
-	<div class="orc-form-panel">
-		<div class="orc-form-panel-header">
-			<div class="p-l-0-5">Add mint</div>
-			<button mat-icon-button type="button" class="orc-icon-button" aria-label="Close" (click)="onClose()">
-				<mat-icon>close</mat-icon>
-			</button>
-		</div>
-		<div class="category-rule"></div>
-		<div class="orc-form-panel-content">
-			<div class="orc-form-panel-body flex-gap-1">
-				<ng-container *ngTemplateOutlet="body"></ng-container>
-			</div>
-		</div>
-		<div class="orc-form-panel-footer">
-			<div class="orc-form-panel-body">
-				<ng-container *ngTemplateOutlet="submit_button"></ng-container>
-			</div>
-		</div>
-	</div>
-} @else {
-	<div class="orc-form-panel-sheet">
-		<div class="flex flex-items-center flex-justify-between">
-			<div class="title-l">Add mint</div>
-			<button mat-icon-button type="button" class="orc-icon-button" aria-label="Close" (click)="onClose()">
-				<mat-icon>close</mat-icon>
-			</button>
-		</div>
-		<ng-container *ngTemplateOutlet="body"></ng-container>
-	</div>
-	<div class="orc-form-panel-sheet-actions">
-		<ng-container *ngTemplateOutlet="submit_button"></ng-container>
-	</div>
-}
-
-<ng-template #body>
+<orc-form-panel-layout title="Add mint">
 	<p class="m-0 font-size-s orc-outline-color">Paste the mint’s URL. Orchard checks it with the mint before you can add it.</p>
 	<form class="w-full" [formGroup]="form" (ngSubmit)="onLookup()">
 		<orc-form-field-dynamic
@@ -150,16 +115,16 @@
 			}
 		}
 	}
-</ng-template>
 
-<ng-template #submit_button>
-	<button matButton="filled" type="button" class="ecash-mint-add-submit" [disabled]="!can_add()" (click)="onSubmit()">
-		@if (submitting()) {
-			Adding…
-		} @else if (state() === 'joins') {
-			Add URL to {{ wallet_mint()?.display_name }}
-		} @else {
-			Add mint
-		}
-	</button>
-</ng-template>
+	<div panel-footer class="flex w-full">
+		<button matButton="filled" type="button" class="ecash-mint-add-submit" [disabled]="!can_add()" (click)="onSubmit()">
+			@if (submitting()) {
+				Adding…
+			} @else if (state() === 'joins') {
+				Add URL to {{ wallet_mint()?.display_name }}
+			} @else {
+				Add mint
+			}
+		</button>
+	</div>
+</orc-form-panel-layout>

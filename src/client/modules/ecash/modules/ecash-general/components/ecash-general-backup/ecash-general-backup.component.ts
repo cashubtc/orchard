@@ -2,8 +2,6 @@
 import {ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal, viewChild} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {FormControl, FormGroup, Validators} from '@angular/forms';
-/* Vendor Dependencies */
-import {MatBottomSheetRef} from '@angular/material/bottom-sheet';
 /* Application Dependencies */
 import {FormPanelRef} from '@client/modules/form/services/form-panel/form-panel-ref';
 import {FORM_PANEL_DATA} from '@client/modules/form/services/form-panel/form-panel.types';
@@ -32,8 +30,6 @@ export class EcashGeneralBackupComponent {
 	private readonly destroyRef = inject(DestroyRef);
 	public readonly data: EcashBackupPanelData = inject(FORM_PANEL_DATA);
 
-	/** The host opened this panel as a bottom sheet */
-	public readonly sheet: boolean = inject(MatBottomSheetRef, {optional: true}) !== null;
 	/** The wallet was backed up before, so the words are only shown again */
 	public readonly reshow: boolean = !!this.data.seed?.backed_up_at;
 	/** The mint URLs a restore needs beside the words */
@@ -85,11 +81,6 @@ export class EcashGeneralBackupComponent {
 		if (!this.can_submit()) return;
 		if (this.step() === 'password') return this.reveal();
 		if (this.step() === 'words' && !this.reshow) return this.confirm();
-		this.panelRef.close();
-	}
-
-	/** Closes the panel, dropping the words with it */
-	public onClose(): void {
 		this.panelRef.close();
 	}
 

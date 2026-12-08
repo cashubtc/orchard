@@ -1,39 +1,4 @@
-@if (!sheet) {
-	<div class="orc-form-panel">
-		<div class="orc-form-panel-header">
-			<div class="p-l-0-5">Back up wallet</div>
-			<button mat-icon-button type="button" class="orc-icon-button" aria-label="Close" (click)="onClose()">
-				<mat-icon>close</mat-icon>
-			</button>
-		</div>
-		<div class="category-rule"></div>
-		<div class="orc-form-panel-content">
-			<div class="orc-form-panel-body flex-gap-1-5">
-				<ng-container *ngTemplateOutlet="body"></ng-container>
-			</div>
-		</div>
-		<div class="orc-form-panel-footer">
-			<div class="orc-form-panel-body">
-				<ng-container *ngTemplateOutlet="submit_button"></ng-container>
-			</div>
-		</div>
-	</div>
-} @else {
-	<div class="orc-form-panel-sheet">
-		<div class="flex flex-items-center flex-justify-between">
-			<div class="title-l">Back up wallet</div>
-			<button mat-icon-button type="button" class="orc-icon-button" aria-label="Close" (click)="onClose()">
-				<mat-icon>close</mat-icon>
-			</button>
-		</div>
-		<ng-container *ngTemplateOutlet="body"></ng-container>
-	</div>
-	<div class="orc-form-panel-sheet-actions">
-		<ng-container *ngTemplateOutlet="submit_button"></ng-container>
-	</div>
-}
-
-<ng-template #body>
+<orc-form-panel-layout title="Back up wallet">
 	@switch (step()) {
 		@case ('password') {
 			<div class="ecash-backup-intro" animate.enter="orc-animation-fadein">
@@ -90,10 +55,8 @@
 			</div>
 		}
 	}
-</ng-template>
 
-<ng-template #submit_button>
-	<div class="flex flex-column flex-gap-0-5 w-full">
+	<div panel-footer class="flex flex-column flex-gap-0-5 w-full">
 		@if (step() === 'words' && !reshow) {
 			<mat-checkbox [checked]="written()" (change)="written.set($event.checked)" data-testid="ecash-general-backup-written">
 				I’ve written these words down
@@ -110,4 +73,4 @@
 			{{ submit_label() }}
 		</button>
 	</div>
-</ng-template>
+</orc-form-panel-layout>

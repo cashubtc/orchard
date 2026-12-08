@@ -1,45 +1,4 @@
-@if (!sheet) {
-	<div class="orc-form-panel">
-		<div class="orc-form-panel-header">
-			<div class="p-l-0-5">Mint</div>
-			<button
-				mat-icon-button
-				type="button"
-				class="orc-icon-button"
-				aria-label="Close"
-				data-testid="ecash-general-mint-view-close"
-				(click)="onClose()"
-			>
-				<mat-icon>close</mat-icon>
-			</button>
-		</div>
-		<div class="category-rule"></div>
-		<div class="orc-form-panel-content">
-			<div class="orc-form-panel-body flex-gap-1-5">
-				<ng-container *ngTemplateOutlet="body"></ng-container>
-			</div>
-		</div>
-	</div>
-} @else {
-	<div class="orc-form-panel-sheet">
-		<div class="flex flex-items-center flex-justify-between">
-			<div class="title-l">Mint</div>
-			<button
-				mat-icon-button
-				type="button"
-				class="orc-icon-button"
-				aria-label="Close"
-				data-testid="ecash-general-mint-view-close"
-				(click)="onClose()"
-			>
-				<mat-icon>close</mat-icon>
-			</button>
-		</div>
-		<ng-container *ngTemplateOutlet="body"></ng-container>
-	</div>
-}
-
-<ng-template #body>
+<orc-form-panel-layout title="Mint" [footer]="false">
 	<orc-ecash-general-mint-header
 		class="w-full"
 		[name]="mint().display_name"
@@ -194,4 +153,4 @@
 			}
 		}
 	</div>
-</ng-template>
+</orc-form-panel-layout>

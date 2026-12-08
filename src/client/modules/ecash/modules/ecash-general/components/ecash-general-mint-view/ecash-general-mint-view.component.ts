@@ -176,11 +176,6 @@ export class EcashGeneralMintViewComponent {
 		if (!this.removing()) this.onCancelRemove();
 	}
 
-	/** Closes the panel */
-	public onClose(): void {
-		this.panelRef.close();
-	}
-
 	/** Shows a failed request, unless the session redirect is handling it */
 	private showError(error: unknown): void {
 		const message = getRequestErrorMessage(error);

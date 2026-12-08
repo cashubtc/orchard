@@ -186,7 +186,7 @@ describe('EcashGeneralIssueComponent', () => {
 	});
 
 	it('closes without issuing', () => {
-		component.onClose();
+		fixture.nativeElement.querySelector('button[aria-label="Close"]').click();
 		expect(panel_ref.close).toHaveBeenCalledWith();
 		expect(ecash_service.issueEcash).not.toHaveBeenCalled();
 	});

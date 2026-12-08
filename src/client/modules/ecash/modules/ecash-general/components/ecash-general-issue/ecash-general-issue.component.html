@@ -1,44 +1,17 @@
-@if (!sheet) {
-	<div class="orc-form-panel">
-		<div class="orc-form-panel-header">
-			<div class="p-l-0-5">Issue ecash</div>
-			<button mat-icon-button type="button" class="orc-icon-button" aria-label="Close" (click)="onClose()">
-				<mat-icon>close</mat-icon>
-			</button>
-		</div>
-		<div class="category-rule"></div>
-		<div class="orc-form-panel-content">
-			<div class="orc-form-panel-body flex-gap-1-5">
-				<orc-ecash-general-mint-chip [mint]="data.mint" [status]="data.status()"></orc-ecash-general-mint-chip>
-				<orc-ecash-general-amount
-					[control]="form.controls.amount"
-					[unit]="unit()"
-					[limits]="limits()"
-					[chips]="unit_chips()"
-					[disabled]="submitting()"
-					(pick)="onUnit($event)"
-				></orc-ecash-general-amount>
-				<ng-container *ngTemplateOutlet="memo_field"></ng-container>
-				<ng-container *ngTemplateOutlet="solvency"></ng-container>
-			</div>
-		</div>
-		<div class="orc-form-panel-footer">
-			<div class="orc-form-panel-body flex-gap-0-5">
-				<ng-container *ngTemplateOutlet="submit_button"></ng-container>
-				<div class="font-size-xs orc-outline-color text-center">
-					No Lightning payment is made. The quote is marked paid through your mint's RPC.
-				</div>
-			</div>
-		</div>
-	</div>
-} @else {
-	<div class="orc-form-panel-sheet">
-		<div class="flex flex-items-center flex-justify-between">
-			<div class="title-l">Issue ecash</div>
-			<button mat-icon-button type="button" class="orc-icon-button" aria-label="Close" (click)="onClose()">
-				<mat-icon>close</mat-icon>
-			</button>
-		</div>
+<orc-form-panel-layout title="Issue ecash">
+	@if (!sheet) {
+		<orc-ecash-general-mint-chip [mint]="data.mint" [status]="data.status()"></orc-ecash-general-mint-chip>
+		<orc-ecash-general-amount
+			[control]="form.controls.amount"
+			[unit]="unit()"
+			[limits]="limits()"
+			[chips]="unit_chips()"
+			[disabled]="submitting()"
+			(pick)="onUnit($event)"
+		></orc-ecash-general-amount>
+		<ng-container *ngTemplateOutlet="memo_field"></ng-container>
+		<ng-container *ngTemplateOutlet="solvency"></ng-container>
+	} @else {
 		<div class="flex flex-gap-0-5">
 			<orc-ecash-general-mint-chip
 				class="flex-1"
@@ -80,16 +53,33 @@
 				(key)="amount_entry.onKey($event)"
 			></orc-form-keypad>
 		</div>
+	}
+
+	<div panel-footer class="flex flex-gap-0-5 w-full" [class.flex-column]="!sheet">
+		@if (sheet) {
+			<orc-ecash-general-memo-toggle
+				[open]="memo_open()"
+				[written]="!!form.controls.memo.value"
+				(toggle)="onToggleMemo()"
+			></orc-ecash-general-memo-toggle>
+		}
+		<button matButton="filled" type="button" class="ecash-issue-submit" [disabled]="!can_submit()" (click)="onSubmit()">
+			@if (submitting()) {
+				Issuing <span [innerHTML]="base_amount() | localAmount: unit() : 'mint'"></span>…
+			} @else {
+				Issue
+				@if (base_amount()) {
+					<span [innerHTML]="base_amount() | localAmount: unit() : 'mint'"></span>
+				}
+			}
+		</button>
+		@if (!sheet) {
+			<div class="font-size-xs orc-outline-color text-center">
+				No Lightning payment is made. The quote is marked paid through your mint's RPC.
+			</div>
+		}
 	</div>
-	<div class="orc-form-panel-sheet-actions">
-		<orc-ecash-general-memo-toggle
-			[open]="memo_open()"
-			[written]="!!form.controls.memo.value"
-			(toggle)="onToggleMemo()"
-		></orc-ecash-general-memo-toggle>
-		<ng-container *ngTemplateOutlet="submit_button"></ng-container>
-	</div>
-}
+</orc-form-panel-layout>
 
 <ng-template #solvency>
 	@if (solvency_reserves(); as reserves) {
@@ -116,19 +106,6 @@
 			<span>Assets only tracked for bitcoin</span>
 		</div>
 	}
-</ng-template>
-
-<ng-template #submit_button>
-	<button matButton="filled" type="button" class="ecash-issue-submit" [disabled]="!can_submit()" (click)="onSubmit()">
-		@if (submitting()) {
-			Issuing <span [innerHTML]="base_amount() | localAmount: unit() : 'mint'"></span>…
-		} @else {
-			Issue
-			@if (base_amount()) {
-				<span [innerHTML]="base_amount() | localAmount: unit() : 'mint'"></span>
-			}
-		}
-	</button>
 </ng-template>
 
 <ng-template #memo_field>
