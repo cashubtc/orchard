@@ -408,7 +408,7 @@
 				<orc-mint-subsection-config-nut-supported
 					[nut_index]="'15'"
 					[nut_icon]="'thunderstorm'"
-					[supported]="mint_info?.nuts?.nut15?.methods?.length === 0 ? false : true"
+					[supported]="!!mint_info?.nuts?.nut15"
 					[device_desktop]="device_type() === 'desktop'"
 				>
 					<div class="flex flex-column flex-gap-0-5">
