@@ -63,10 +63,12 @@ describe('MintService', () => {
 			http_mock.expectOne(() => true).flush({data: {mint_metrics_health: true}});
 		});
 
-		it('throws OrchardErrors when the query returns graphql errors', (done) => {
+		it('throws OrchardErrors when the query returns graphql errors, logging them', (done) => {
+			const logged = spyOn(console, 'error');
 			service.loadMintMetricsHealth().subscribe({
 				error: (error) => {
 					expect(error).toBeInstanceOf(OrchardErrors);
+					expect(logged).toHaveBeenCalled();
 					done();
 				},
 			});
@@ -102,15 +104,17 @@ describe('MintService', () => {
 		});
 
 		it('serves the reserves from cache until the solvency cache is cleared', () => {
-			service.loadMintReserves().subscribe();
+			const served: unknown[] = [];
+			service.loadMintReserves().subscribe((reserves) => served.push(reserves));
 			http_mock.expectOne(() => true).flush({data: {mint_reserves}});
 
-			service.loadMintReserves().subscribe();
+			service.loadMintReserves().subscribe((reserves) => served.push(reserves));
 			http_mock.expectNone(() => true);
 
 			service.clearSolvencyCache();
-			service.loadMintReserves().subscribe();
+			service.loadMintReserves().subscribe((reserves) => served.push(reserves));
 			http_mock.expectOne(() => true).flush({data: {mint_reserves}});
+			expect(served).toHaveSize(3);
 		});
 	});
 });

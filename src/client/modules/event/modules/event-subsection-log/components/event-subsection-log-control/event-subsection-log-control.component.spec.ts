@@ -1,7 +1,5 @@
 /* Core Dependencies */
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-/* Vendor Dependencies */
-import {MatIconTestingModule} from '@angular/material/icon/testing';
 /* Native Dependencies */
 import {OrcEventSubsectionLogModule} from '@client/modules/event/modules/event-subsection-log/event-subsection-log.module';
 /* Local Dependencies */
@@ -13,7 +11,7 @@ describe('EventSubsectionLogControlComponent', () => {
 
 	beforeEach(async () => {
 		await TestBed.configureTestingModule({
-			imports: [OrcEventSubsectionLogModule, MatIconTestingModule],
+			imports: [OrcEventSubsectionLogModule],
 		}).compileComponents();
 
 		fixture = TestBed.createComponent(EventSubsectionLogControlComponent);

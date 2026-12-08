@@ -1,7 +1,5 @@
 /* Core Dependencies */
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-/* Vendor Dependencies */
-import {MatIconTestingModule} from '@angular/material/icon/testing';
 /* Native Dependencies */
 import {OrcAiModule} from '@client/modules/ai/ai.module';
 /* Local Dependencies */
@@ -13,7 +11,7 @@ describe('AiChatMessageToolcallComponent', () => {
 
 	beforeEach(async () => {
 		await TestBed.configureTestingModule({
-			imports: [MatIconTestingModule, OrcAiModule],
+			imports: [OrcAiModule],
 			declarations: [AiChatMessageToolcallComponent],
 		}).compileComponents();
 

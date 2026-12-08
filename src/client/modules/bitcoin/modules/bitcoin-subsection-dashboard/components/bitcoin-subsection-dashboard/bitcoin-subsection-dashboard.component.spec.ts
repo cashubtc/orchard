@@ -1,7 +1,5 @@
 /* Core Dependencies */
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-/* Vendor Dependencies */
-import {MatIconTestingModule} from '@angular/material/icon/testing';
 /* Native Dependencies */
 import {OrcBitcoinSubsectionDashboardModule} from '@client/modules/bitcoin/modules/bitcoin-subsection-dashboard/bitcoin-subsection-dashboard.module';
 /* Local Dependencies */
@@ -13,7 +11,7 @@ describe('BitcoinSubsectionDashboardComponent', () => {
 
 	beforeEach(async () => {
 		await TestBed.configureTestingModule({
-			imports: [MatIconTestingModule, OrcBitcoinSubsectionDashboardModule],
+			imports: [OrcBitcoinSubsectionDashboardModule],
 		}).compileComponents();
 
 		fixture = TestBed.createComponent(BitcoinSubsectionDashboardComponent);

@@ -1,8 +1,6 @@
 /* Core Dependencies */
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {Router, provideRouter} from '@angular/router';
-/* Vendor Dependencies */
-import {MatIconTestingModule} from '@angular/material/icon/testing';
 /* Native Dependencies */
 import {OrcIndexSubsectionDashboardModule} from '@client/modules/index/modules/index-subsection-dashboard/index-subsection-dashboard.module';
 /* Local Dependencies */
@@ -14,7 +12,7 @@ describe('IndexSubsectionDashboardComponent', () => {
 
 	beforeEach(async () => {
 		await TestBed.configureTestingModule({
-			imports: [OrcIndexSubsectionDashboardModule, MatIconTestingModule],
+			imports: [OrcIndexSubsectionDashboardModule],
 			providers: [provideRouter([])],
 		}).compileComponents();
 

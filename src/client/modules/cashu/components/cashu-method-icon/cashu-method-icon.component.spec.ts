@@ -1,6 +1,5 @@
 /* Core Dependencies */
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-import {MatIconTestingModule} from '@angular/material/icon/testing';
 /* Native Dependencies */
 import {OrcCashuModule} from '@client/modules/cashu/cashu.module';
 /* Local Dependencies */
@@ -14,7 +13,7 @@ describe('CashuMethodIconComponent', () => {
 
 	beforeEach(async () => {
 		await TestBed.configureTestingModule({
-			imports: [OrcCashuModule, MatIconTestingModule],
+			imports: [OrcCashuModule],
 		}).compileComponents();
 
 		fixture = TestBed.createComponent(CashuMethodIconComponent);

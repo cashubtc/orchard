@@ -2,7 +2,6 @@
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {provideRouter} from '@angular/router';
 /* Vendor Dependencies */
-import {MatIconTestingModule} from '@angular/material/icon/testing';
 import {of} from 'rxjs';
 /* Native Dependencies */
 import {OrcNavModule} from '@client/modules/nav/nav.module';
@@ -16,7 +15,7 @@ describe('NavSecondaryMoreComponent', () => {
 
 	beforeEach(async () => {
 		await TestBed.configureTestingModule({
-			imports: [MatIconTestingModule, OrcNavModule],
+			imports: [OrcNavModule],
 			declarations: [NavSecondaryMoreComponent],
 			providers: [provideRouter([]), {provide: AuthService, useValue: {revokeToken: () => of(true)}}],
 		}).compileComponents();
