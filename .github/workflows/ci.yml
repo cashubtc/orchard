@@ -16,6 +16,10 @@ concurrency:
 
 jobs:
   quality-check:
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ['22', '24', '26']
     runs-on: ubuntu-latest
     env:
       CI: true
@@ -29,12 +33,13 @@ jobs:
       - name: Use Node
         uses: actions/setup-node@v4
         with:
-          node-version-file: '.nvmrc'
+          node-version: ${{ matrix.node-version }}
+          check-latest: true
           cache: 'npm'
           cache-dependency-path: 'package-lock.json'
 
       - name: Install
-        run: npm ci
+        run: npm ci --engine-strict
 
       - name: Setup Chrome
         uses: browser-actions/setup-chrome@v1
@@ -63,7 +68,7 @@ jobs:
         run: node --input-type=module -e "await import('./dist/app.module.js')"
 
       - name: Upload dist
-        if: success()
+        if: success() && matrix.node-version == '24'
         uses: actions/upload-artifact@v4
         with:
           name: dist
