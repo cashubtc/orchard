@@ -41,8 +41,9 @@ export class PublicPortService {
 		const is_onion = host.endsWith('.onion');
 
 		/* SSRF guard: resolve DNS and reject private/reserved IPs before connecting */
+		let address: string | null;
 		try {
-			await assertPublicHost(host);
+			address = await assertPublicHost(host);
 		} catch (error) {
 			const message = error instanceof Error ? error.message : 'Blocked';
 			this.logger.warn(`SSRF blocked for ${host}:${port}: ${message}`);
@@ -56,7 +57,10 @@ export class PublicPortService {
 			if (is_onion) {
 				return new OrchardPublicPort(host, port, false, 'No Tor proxy configured', null);
 			}
-			return await this.testPortDirect(host, port);
+			if (address === null) {
+				return new OrchardPublicPort(host, port, false, 'Could not resolve host', null);
+			}
+			return await this.testPortDirect(host, address, port);
 		} catch (error) {
 			const message = error instanceof Error ? error.message : 'Unknown error';
 			this.logger.warn(`TCP test failed for ${host}:${port}: ${message}`);
@@ -64,8 +68,8 @@ export class PublicPortService {
 		}
 	}
 
-	/** Direct TCP connect via net.Socket */
-	private testPortDirect(host: string, port: number): Promise<OrchardPublicPort> {
+	/** Direct TCP connect via net.Socket to the address the guard checked, reported under the host asked for */
+	private testPortDirect(host: string, address: string, port: number): Promise<OrchardPublicPort> {
 		return new Promise((resolve) => {
 			const start = Date.now();
 			const socket = new net.Socket();
@@ -87,7 +91,7 @@ export class PublicPortService {
 				resolve(new OrchardPublicPort(host, port, false, err.message, null));
 			});
 
-			socket.connect(port, host);
+			socket.connect(port, address);
 		});
 	}
 

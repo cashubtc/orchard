@@ -1,6 +1,7 @@
 /* Core Dependencies */
 import {createServer} from 'http';
 import {once} from 'events';
+import {promises as dns} from 'dns';
 import type {AddressInfo} from 'net';
 import {Test, TestingModule} from '@nestjs/testing';
 import {expect} from '@jest/globals';
@@ -54,5 +55,44 @@ describe('FetchService', () => {
 		} finally {
 			server.close();
 		}
+	});
+
+	describe('fetchPublic', () => {
+		afterEach(() => jest.restoreAllMocks());
+
+		/** A response stub with a status and, for redirects, a location */
+		function fakeResponse(status: number, location: string | null = null): any {
+			return {status, headers: {get: (name: string) => (name === 'location' ? location : null)}};
+		}
+
+		it('follows a redirect to another public address, fetching each hop manually', async () => {
+			const fetch_spy = jest
+				.spyOn(fetchService, 'fetchWithProxy')
+				.mockResolvedValueOnce(fakeResponse(302, 'https://203.0.113.11/next'))
+				.mockResolvedValueOnce(fakeResponse(200));
+			const response = await fetchService.fetchPublic('https://203.0.113.10/', {size: 10});
+			expect(response.status).toBe(200);
+			expect(fetch_spy).toHaveBeenLastCalledWith('https://203.0.113.11/next', {size: 10, redirect: 'manual'}, true);
+		});
+
+		it('refuses a redirect to a private address', async () => {
+			const fetch_spy = jest.spyOn(fetchService, 'fetchWithProxy').mockResolvedValueOnce(fakeResponse(302, 'http://127.0.0.1:3322/'));
+			await expect(fetchService.fetchPublic('https://203.0.113.10/')).rejects.toThrow('private/reserved');
+			expect(fetch_spy).toHaveBeenCalledTimes(1);
+		});
+
+		it('refuses a host that does not resolve', async () => {
+			jest.spyOn(dns, 'lookup').mockRejectedValue(new Error('ENOTFOUND'));
+			const fetch_spy = jest.spyOn(fetchService, 'fetchWithProxy');
+			await expect(fetchService.fetchPublic('https://typo.example/')).rejects.toThrow('Could not resolve host typo.example');
+			expect(fetch_spy).not.toHaveBeenCalled();
+		});
+
+		it('stops following redirects at the limit', async () => {
+			const fetch_spy = jest.spyOn(fetchService, 'fetchWithProxy').mockResolvedValue(fakeResponse(302, 'https://203.0.113.10/'));
+			const response = await fetchService.fetchPublic('https://203.0.113.10/');
+			expect(response.status).toBe(302);
+			expect(fetch_spy).toHaveBeenCalledTimes(4);
+		});
 	});
 });

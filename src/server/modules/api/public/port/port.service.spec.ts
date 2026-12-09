@@ -1,4 +1,6 @@
 /* Core Dependencies */
+import {promises as dns} from 'dns';
+import * as net from 'net';
 import {Test, TestingModule} from '@nestjs/testing';
 import {ConfigService} from '@nestjs/config';
 import {expect} from '@jest/globals';
@@ -17,8 +19,37 @@ describe('PublicPortService', () => {
 		service = module.get<PublicPortService>(PublicPortService);
 	});
 
+	afterEach(() => jest.restoreAllMocks());
+
 	it('should be defined', () => {
 		expect(service).toBeDefined();
+	});
+
+	it('blocks numeric loopback forms, resolved as a socket would', async () => {
+		const result = await service.getPortsData([{host: '127.1', port: 3322}]);
+		expect(result[0].reachable).toBe(false);
+		expect(result[0].error).toContain('private/reserved');
+	});
+
+	it('refuses a host that does not resolve without connecting', async () => {
+		jest.spyOn(dns, 'lookup').mockRejectedValue(new Error('ENOTFOUND'));
+		const connect = jest.spyOn(net.Socket.prototype, 'connect');
+		const result = await service.getPortsData([{host: 'typo.example', port: 9735}]);
+		expect(result[0].reachable).toBe(false);
+		expect(result[0].error).toBe('Could not resolve host');
+		expect(connect).not.toHaveBeenCalled();
+	});
+
+	it('dials the address it checked, reporting the host asked for', async () => {
+		jest.spyOn(dns, 'lookup').mockResolvedValue([{address: '203.0.113.7', family: 4}] as any);
+		const connect = jest.spyOn(net.Socket.prototype, 'connect').mockImplementation(function (this: net.Socket) {
+			this.emit('connect');
+			return this;
+		} as never);
+		const result = await service.getPortsData([{host: 'node.example', port: 9735}]);
+		expect(connect).toHaveBeenCalledWith(9735, '203.0.113.7');
+		expect(result[0].host).toBe('node.example');
+		expect(result[0].reachable).toBe(true);
 	});
 
 	it('blocks private IPs (SSRF protection)', async () => {

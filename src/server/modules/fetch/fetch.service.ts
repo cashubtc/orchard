@@ -7,7 +7,9 @@ import {Agent as HttpsAgent} from 'https';
 import fetch, {Response} from 'node-fetch';
 import {SocksProxyAgent} from 'socks-proxy-agent';
 /* Local Dependencies */
-import {isLocalAddress, lookupPublic} from './network-guard.js';
+import {assertPublicDestination, isLocalAddress, lookupPublic} from './network-guard.js';
+
+const PUBLIC_REDIRECTS_MAX = 3;
 
 @Injectable()
 export class FetchService implements OnModuleDestroy {
@@ -36,6 +38,25 @@ export class FetchService implements OnModuleDestroy {
 	async fetchWithProxy(url: string, options?: any, public_only = false): Promise<Response> {
 		const agent = this.agentFor(url) ?? (public_only ? this.publicAgentFor(url) : undefined);
 		return agent ? fetch(url, {agent, ...options}) : fetch(url, options);
+	}
+
+	/**
+	 * Fetch from public addresses only, checking the destination of every redirect hop
+	 * @param {string} url - URL to fetch
+	 * @param {any} options - Fetch options (signal, size, etc.); redirects are followed here, up to PUBLIC_REDIRECTS_MAX
+	 * @returns {Promise<Response>} The final response, or the last redirect once the limit is reached
+	 * @throws Error if a hop is refused or its host doesn't resolve
+	 */
+	async fetchPublic(url: string, options?: any): Promise<Response> {
+		let target = url;
+		for (let hops = 0; ; hops++) {
+			if (!(await assertPublicDestination(target, !!this.agent)))
+				throw new Error(`Could not resolve host ${new URL(target).hostname}`);
+			const response = await this.fetchWithProxy(target, {...options, redirect: 'manual'}, true);
+			const location = response.status >= 300 && response.status < 400 ? response.headers.get('location') : null;
+			if (!location || hops >= PUBLIC_REDIRECTS_MAX) return response;
+			target = new URL(location, target).href;
+		}
 	}
 
 	/** The direct agent for a URL's scheme that dials only public addresses */
