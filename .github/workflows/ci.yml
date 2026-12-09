@@ -34,11 +34,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
+          check-latest: true
           cache: 'npm'
           cache-dependency-path: 'package-lock.json'
 
       - name: Install
-        run: npm ci
+        run: npm ci --engine-strict
 
       - name: Setup Chrome
         uses: browser-actions/setup-chrome@v1
