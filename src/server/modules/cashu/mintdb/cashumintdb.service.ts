@@ -36,6 +36,7 @@ import type {
 	CashuMintFeesArgs,
 } from './cashumintdb.interfaces.js';
 import {MintDatabaseType} from './cashumintdb.enums.js';
+import {getPgToolError} from './cashumintdb.helpers.js';
 
 @Injectable()
 export class CashuMintDatabaseService implements OnModuleInit {
@@ -301,8 +302,9 @@ export class CashuMintDatabaseService implements OnModuleInit {
 		});
 	}
 
+	/** Dumps the mint database as a pg_dump custom-format archive */
 	private async createBackupPostgres(): Promise<Buffer> {
-		const backup_path = path.resolve('data/tmp/postgres-backup.sql');
+		const backup_path = path.resolve('data/tmp/postgres-backup.dump');
 		try {
 			const connection_string = this.configService.get('cashu.database');
 			const {host, port, username, password, db_name} = this.parsePostgresConnection(connection_string);
@@ -312,8 +314,7 @@ export class CashuMintDatabaseService implements OnModuleInit {
 				`--port=${port}`,
 				`--username=${username}`,
 				`--dbname=${db_name}`,
-				`--clean`,
-				`--if-exists`,
+				`--format=custom`,
 				`--file=${backup_path}`,
 			];
 
@@ -343,37 +344,61 @@ export class CashuMintDatabaseService implements OnModuleInit {
 		}
 	}
 
+	/** Restores a pg_dump custom-format archive with pg_restore; any other file is refused */
 	private async restoreBackupPostgres(filebase64: string): Promise<void> {
-		const restore_path = path.resolve('data/tmp/postgres-restore.sql');
+		const database_buffer: Buffer = Buffer.from(filebase64, 'base64');
+		if (database_buffer.subarray(0, 5).toString('latin1') !== 'PGDMP') {
+			this.logger.error('Invalid file: Not a pg_dump custom-format archive');
+			throw {
+				code: OrchardErrorCode.MintDatabaseRestoreInvalidError,
+				details: 'Needs a pg_dump -Fc archive; restore .sql files with psql',
+			};
+		}
+		const restore_path = path.resolve('data/tmp/postgres-restore.dump');
 		try {
-			const database_buffer: Buffer = Buffer.from(filebase64, 'base64');
 			await fs.writeFile(restore_path, database_buffer);
 			const connection_string = this.configService.get('cashu.database');
 			const {host, port, username, password, db_name} = this.parsePostgresConnection(connection_string);
 			const env = {...process.env, PGPASSWORD: password};
-			const args = [`--host=${host}`, `--port=${port}`, `--username=${username}`, `--dbname=${db_name}`, `--file=${restore_path}`];
+			const args = [
+				`--host=${host}`,
+				`--port=${port}`,
+				`--username=${username}`,
+				`--dbname=${db_name}`,
+				`--clean`,
+				`--if-exists`,
+				`--no-owner`,
+				`--single-transaction`,
+				restore_path,
+			];
 			await new Promise<void>((resolve, reject) => {
-				const psql_process = spawn(`psql`, args, {
+				const pg_restore_process = spawn(`pg_restore`, args, {
 					env,
-					stdio: ['ignore', 'pipe', 'inherit'],
+					stdio: ['ignore', 'pipe', 'pipe'],
 				});
-				psql_process.on('close', (code) => {
-					if (code === 0) resolve();
-					else reject(OrchardErrorCode.MintDatabaseRestoreError);
+				let stderr = '';
+				pg_restore_process.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
+				pg_restore_process.on('close', (code) => {
+					if (stderr.trim()) this.logger.error(stderr.trim());
+					if (code === 0) return resolve();
+					const details = getPgToolError(stderr);
+					reject(
+						details ? {code: OrchardErrorCode.MintDatabaseRestoreError, details} : OrchardErrorCode.MintDatabaseRestoreError,
+					);
 				});
-				psql_process.on('error', (error) => {
-					reject(error);
+				pg_restore_process.on('error', (error) => {
+					reject({code: OrchardErrorCode.MintDatabaseRestoreError, details: error.message});
 				});
 			});
 
 			await fs.unlink(restore_path);
 			this.logger.log('PostgreSQL database backup restored successfully');
 		} catch (error) {
-			this.logger.error(`Error restoring PostgreSQL database: ${error}`);
+			this.logger.error(`Error restoring PostgreSQL database: ${error?.details ?? error}`);
 			try {
 				await fs.unlink(restore_path);
 			} catch {}
-			throw OrchardErrorCode.MintDatabaseRestoreError;
+			throw error?.details ? error : OrchardErrorCode.MintDatabaseRestoreError;
 		}
 	}
 

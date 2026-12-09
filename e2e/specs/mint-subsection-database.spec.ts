@@ -12,15 +12,14 @@
  *      help-block 4-step list, file-loaded transition. We do NOT execute
  *      the restore mutation in this spec — see "Round-trip skip" below.
  *   3. The malformed-file restore path: a payload that fails orchard's
- *      pre-write validator. The mutation may report success or error
- *      depending on the backend (sqlite validator rejects; postgres
- *      psql swallows parse errors), so we only assert daemon liveness
- *      after the attempt — the test's safety property.
+ *      pre-write validator. Both backends reject it by header (sqlite
+ *      file header; postgres pg_dump archive header), but we only assert
+ *      daemon liveness after the attempt — the test's safety property.
  *
  * Coverage by tag:
  *   - `@canary`: open Create Backup → chip Save → assert the download
  *     fires with a filename matching the
- *     `MintDatabaseBackup-{sanitized-version}-{yyyyMMdd-HHmmss}.{db|sql}`
+ *     `MintDatabaseBackup-{sanitized-version}-{yyyyMMdd-HHmmss}.{db|backup}`
  *     contract. Smoke for the full mutation pipe.
  *   - `@mint`: structural (every child mounts, collapsibles closed by
  *     default, more_vert menu lists the right items); filename meta
@@ -145,10 +144,10 @@ function eventToast(page: Page): Locator {
 }
 
 /** Backup filename contract: produced by the parent's `getDefaultFilename`
- *  via `MintDatabaseBackup-{version-with-/-replaced-by-}-{yyyyMMdd-HHmmss}.{db|sql}`.
+ *  via `MintDatabaseBackup-{version-with-/-replaced-by-}-{yyyyMMdd-HHmmss}.{db|backup}`.
  *  Sanitised version is whatever the daemon advertises with `/` → `-`;
  *  matched loosely as `[^/]+` to tolerate any vendor/version string. */
-const BACKUP_FILENAME_RE = /^MintDatabaseBackup-[^/]+-\d{8}-\d{6}\.(?:db|sql)$/;
+const BACKUP_FILENAME_RE = /^MintDatabaseBackup-[^/]+-\d{8}-\d{6}\.(?:db|backup)$/;
 
 /** Drive a Material text input cleanly so ReactiveForms's value-change
  *  subscription fires (the file's filename input is wired to a hot
@@ -187,7 +186,7 @@ test.describe('mint-subsection-database — backup canary', {tag: '@canary'}, ()
 		expect(filename).toContain(sanitisedVersion);
 
 		// Database extension follows the runtime config's db type.
-		expect(filename).toMatch(config.db === 'sqlite' ? /\.db$/ : /\.sql$/);
+		expect(filename).toMatch(config.db === 'sqlite' ? /\.db$/ : /\.backup$/);
 
 		// Set up BOTH waiters before the click. `eventCreateSuccess` runs
 		// synchronously after the SUCCESS event fires, so the mutation
@@ -328,15 +327,11 @@ test.describe('mint-subsection-database — restore form', {tag: '@mint'}, () =>
 	});
 
 	test('malformed payload is rejected without taking the daemon down', async ({page}, testInfo) => {
-		// Orchard's restore handlers diverge per backend on a malformed
-		// payload: sqlite's `validateSqliteFile` rejects via header check
-		// (mutation returns errors[]); postgres's `psql --file=` swallows
-		// parse errors and exits 0 (mutation returns success but the DB
-		// was not actually written). Either path is fine for the safety
-		// property we care about: **the daemon does not break**. We
-		// therefore don't assert on the response shape — only that the
-		// mutation completes and the daemon is still serving NUT-06
-		// afterwards.
+		// Both restore handlers reject a malformed payload by header
+		// before touching the DB: sqlite's `validateSqliteFile`, and
+		// postgres's pg_dump archive check. Both answer with
+		// `MintDatabaseRestoreInvalidError` (40011), and the daemon must
+		// still be serving NUT-06 afterwards.
 		const config = getConfig(testInfo.project.name);
 
 		const host = await openDatabasePage(page);
@@ -346,7 +341,7 @@ test.describe('mint-subsection-database — restore form', {tag: '@mint'}, () =>
 		await selectBackupButton(form).click();
 		const chooser = await fileChooserPromise;
 		// Clearly-not-a-backup payload — neither a SQLite header nor a
-		// pg_dump-style SQL stream.
+		// pg_dump archive header.
 		await chooser.setFiles({
 			name: 'not-a-real-backup.db',
 			mimeType: 'application/octet-stream',
@@ -363,17 +358,15 @@ test.describe('mint-subsection-database — restore form', {tag: '@mint'}, () =>
 		// only catches future responses.
 		const responsePromise = page.waitForResponse(matchGql('mint_database_restore'));
 		await confirmChip(page);
-		await responsePromise;
+		const body = await (await responsePromise).json();
+		expect(body.errors?.[0]?.extensions?.code, 'a malformed restore should be refused by header').toBe(40011);
 
-		// Daemon-still-alive proof: `/v1/info` still answers. The point
-		// of the test is the safety property — a malformed restore must
-		// not knock the daemon out, regardless of what the mutation
-		// reports back.
+		// Daemon-still-alive proof: `/v1/info` still answers — a malformed
+		// restore must not knock the daemon out.
 		expect(() => mint.getInfo(config, {fresh: true})).not.toThrow();
 
-		// Cleanup: close the form if it's still open (sqlite path's
-		// ERROR branch resets `form_mode = null` and collapses; postgres
-		// path's success branch does the same after `eventRestoreSuccess`).
+		// Cleanup: close the form if it's still open (the ERROR branch
+		// resets `form_mode = null` and collapses).
 		const open = host.locator('.orc-animation-collapsible.animation-open');
 		if ((await open.count()) > 0) {
 			await form.locator('button').filter({has: page.locator('mat-icon', {hasText: 'close'})}).first().click();

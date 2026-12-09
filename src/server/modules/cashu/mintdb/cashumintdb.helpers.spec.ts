@@ -2,7 +2,7 @@
 import {describe, expect, it} from '@jest/globals';
 
 /* Native Dependencies */
-import {extractRequestString} from './cashumintdb.helpers.js';
+import {extractRequestString, getPgToolError} from './cashumintdb.helpers.js';
 
 describe('extractRequestString', () => {
 	const address = 'bcrt1qk6j0nzv6p2dy84ff6h0ukwv0309xct2huplpu5';
@@ -56,5 +56,21 @@ describe('extractRequestString', () => {
 
 	it.each([undefined, null, ''])('returns null for a missing request: %s', (request) => {
 		expect(extractRequestString(request)).toBeNull();
+	});
+});
+
+describe('getPgToolError', () => {
+	it('picks the error line over the failed command that follows it', () => {
+		const stderr =
+			'pg_restore: error: could not execute query: ERROR:  must be able to SET ROLE "cashu"\nCommand was: ALTER TABLE public.proof OWNER TO cashu;\n\n';
+		expect(getPgToolError(stderr)).toBe('pg_restore: error: could not execute query: ERROR:  must be able to SET ROLE "cashu"');
+	});
+
+	it('falls back to the last nonempty line', () => {
+		expect(getPgToolError('pg_restore: warning: something odd\nconnection lost\n')).toBe('connection lost');
+	});
+
+	it('returns undefined when nothing was written', () => {
+		expect(getPgToolError('\n')).toBeUndefined();
 	});
 });
