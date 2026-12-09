@@ -44,7 +44,7 @@
 </ng-template>
 
 <ng-template #wallet_mints>
-	<orc-ecash-general-mints
+	<orc-ecash-subsection-wallet-mints
 		[mints]="mints()"
 		[statuses]="mint_statuses()"
 		[balances]="balances()"
@@ -53,15 +53,15 @@
 		[loading_statuses]="loading_mint_statuses()"
 		(add)="onAddMint()"
 		(view)="onViewMint($event)"
-	></orc-ecash-general-mints>
+	></orc-ecash-subsection-wallet-mints>
 </ng-template>
 
 <ng-template #activity>
-	<orc-ecash-general-activity
+	<orc-ecash-subsection-wallet-activity
 		[operations]="operations()"
 		[loading]="loading_operations()"
 		[bitcoin_oracle_enabled]="bitcoin_oracle_enabled"
 		[bitcoin_oracle_price]="bitcoin_oracle_price()"
 		(open)="onOpenOperation($event)"
-	></orc-ecash-general-activity>
+	></orc-ecash-subsection-wallet-activity>
 </ng-template>

@@ -38,29 +38,33 @@ import {EcashMintStatus} from '@client/modules/ecash/classes/ecash-mint-status.c
 import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.class';
 import {EcashMintQuote} from '@client/modules/ecash/classes/ecash-mint-quote.class';
 import {EcashSeed} from '@client/modules/ecash/classes/ecash-seed.class';
-import {EcashGeneralIssueComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-issue/ecash-general-issue.component';
 import {
 	findEcashOrchardMint,
 	getEcashPageUnit,
-	getMintStatusPill,
 	isEcashBackupDue,
-	isEcashOperationSettled,
 } from '@client/modules/ecash/modules/ecash-general/helpers/ecash-general.helpers';
-import {EcashGeneralMintAddComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-mint-add/ecash-general-mint-add.component';
-import {EcashGeneralMintViewComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-mint-view/ecash-general-mint-view.component';
 import {EcashGeneralBackupComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-backup/ecash-general-backup.component';
-import {EcashGeneralSendReceiveComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-send-receive/ecash-general-send-receive.component';
 import {
 	EcashBackupPanelData,
 	EcashDirection,
+	EcashWalletIntent,
+} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
+import {EcashSubsectionWalletIssueComponent} from '@client/modules/ecash/modules/ecash-subsection-wallet/components/ecash-subsection-wallet-issue/ecash-subsection-wallet-issue.component';
+import {EcashSubsectionWalletMintAddComponent} from '@client/modules/ecash/modules/ecash-subsection-wallet/components/ecash-subsection-wallet-mint-add/ecash-subsection-wallet-mint-add.component';
+import {EcashSubsectionWalletMintViewComponent} from '@client/modules/ecash/modules/ecash-subsection-wallet/components/ecash-subsection-wallet-mint-view/ecash-subsection-wallet-mint-view.component';
+import {EcashSubsectionWalletSendReceiveComponent} from '@client/modules/ecash/modules/ecash-subsection-wallet/components/ecash-subsection-wallet-send-receive/ecash-subsection-wallet-send-receive.component';
+import {
+	getMintStatusPill,
+	isEcashOperationSettled,
+} from '@client/modules/ecash/modules/ecash-subsection-wallet/helpers/ecash-subsection-wallet.helpers';
+import {
 	EcashIssuePanelData,
 	EcashMintAddPanelData,
 	EcashMintStatusPill,
 	EcashMintViewPanelData,
 	EcashSendReceivePanelData,
 	EcashSendReceivePanelResult,
-	EcashWalletIntent,
-} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
+} from '@client/modules/ecash/modules/ecash-subsection-wallet/types/ecash-subsection-wallet.types';
 /* Shared Dependencies */
 import {WalletOperationState, WalletOperationType} from '@shared/generated.types';
 
@@ -342,7 +346,7 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 			unit: this.page_unit(),
 		};
 		this.formPanelService
-			.open<EcashIssuePanelData, EcashOperation>(EcashGeneralIssueComponent, {data})
+			.open<EcashIssuePanelData, EcashOperation>(EcashSubsectionWalletIssueComponent, {data})
 			.afterClosed()
 			.pipe(takeUntilDestroyed(this.destroyRef))
 			.subscribe((operation) => {
@@ -390,7 +394,7 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 			add_url: this.is_admin() ? () => this.onAddMintUrl() : null,
 		};
 		this.formPanelService
-			.open<EcashSendReceivePanelData, EcashSendReceivePanelResult>(EcashGeneralSendReceiveComponent, {data})
+			.open<EcashSendReceivePanelData, EcashSendReceivePanelResult>(EcashSubsectionWalletSendReceiveComponent, {data})
 			.afterClosed()
 			.pipe(takeUntilDestroyed(this.destroyRef))
 			.subscribe((running) => {
@@ -459,7 +463,7 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 	public onAddMint(): void {
 		const data: EcashMintAddPanelData = {mints: this.mints};
 		this.formPanelService
-			.open<EcashMintAddPanelData, EcashMint>(EcashGeneralMintAddComponent, {data})
+			.open<EcashMintAddPanelData, EcashMint>(EcashSubsectionWalletMintAddComponent, {data})
 			.afterClosed()
 			.pipe(takeUntilDestroyed(this.destroyRef))
 			.subscribe((mint) => {
@@ -480,7 +484,7 @@ export class EcashSubsectionWalletComponent implements OnInit, OnDestroy {
 			refreshed: (status) => this.onMintRefreshed(status),
 		};
 		this.formPanelService
-			.open<EcashMintViewPanelData, boolean>(EcashGeneralMintViewComponent, {data})
+			.open<EcashMintViewPanelData, boolean>(EcashSubsectionWalletMintViewComponent, {data})
 			.afterClosed()
 			.pipe(takeUntilDestroyed(this.destroyRef))
 			.subscribe((removed) => {

@@ -91,6 +91,6 @@ test.describe('index dashboard — /', {tag: '@all'}, () => {
 			.getByRole('button', {name: /Receive/})
 			.click();
 		await expect(page).toHaveURL(/\/ecash$/);
-		await expect(page.locator('orc-ecash-general-send-receive')).toBeVisible();
+		await expect(page.locator('orc-ecash-subsection-wallet-send-receive')).toBeVisible();
 	});
 });

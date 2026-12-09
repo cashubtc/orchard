@@ -26,7 +26,7 @@ import {OrcTimeModule} from '@client/modules/time/time.module';
 import {OrcGraphicModule} from '@client/modules/graphic/graphic.module';
 import {OrcDataModule} from '@client/modules/data/data.module';
 import {OrcMintGeneralModule} from '@client/modules/mint/modules/mint-general/mint-general.module';
-import {OrcEcashGeneralModule} from '@client/modules/ecash/modules/ecash-general/ecash-general.module';
+import {OrcCashuModule} from '@client/modules/cashu/cashu.module';
 import {pendingEventGuard} from '@client/modules/event/guards/pending-event.guard';
 /* Local Dependencies */
 import {MintSubsectionKeysetsComponent} from './components/mint-subsection-keysets/mint-subsection-keysets.component';
@@ -76,7 +76,7 @@ import {MintSubsectionKeysetsRotationPreviewComponent} from './components/mint-s
 		OrcGraphicModule,
 		OrcDataModule,
 		OrcMintGeneralModule,
-		OrcEcashGeneralModule,
+		OrcCashuModule,
 	],
 	exports: [],
 })

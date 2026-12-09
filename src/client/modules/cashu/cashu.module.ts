@@ -13,6 +13,7 @@ import {CashuMethodChipsComponent} from './components/cashu-method-chips/cashu-m
 import {CashuPaymentMethodComponent} from './components/cashu-payment-method/cashu-payment-method.component';
 import {CashuLimitsComponent} from './components/cashu-limits/cashu-limits.component';
 import {CashuMethodIconComponent} from './components/cashu-method-icon/cashu-method-icon.component';
+import {CashuNoteComponent} from './components/cashu-note/cashu-note.component';
 
 @NgModule({
 	declarations: [
@@ -21,6 +22,7 @@ import {CashuMethodIconComponent} from './components/cashu-method-icon/cashu-met
 		CashuPaymentMethodComponent,
 		CashuLimitsComponent,
 		CashuMethodIconComponent,
+		CashuNoteComponent,
 	],
 	imports: [CommonModule, MatIconModule, MatRippleModule, OrcLocalModule, OrcGraphicModule],
 	exports: [
@@ -29,6 +31,7 @@ import {CashuMethodIconComponent} from './components/cashu-method-icon/cashu-met
 		CashuPaymentMethodComponent,
 		CashuLimitsComponent,
 		CashuMethodIconComponent,
+		CashuNoteComponent,
 	],
 })
 export class OrcCashuModule {}
