@@ -154,6 +154,7 @@ describe('EcashGeneralSendTokenComponent', () => {
 		component.onMax();
 		expect(ecash_service.previewSendToken).toHaveBeenCalledWith({mint_id: 'kelp', unit: 'sat', max: true});
 		expect(component.form.controls.amount.value).toBe(3140);
+		TestBed.tick();
 		tick(300);
 		expect(ecash_service.previewSendToken).toHaveBeenCalledWith({mint_id: 'kelp', unit: 'sat', amount: 3140});
 	}));
