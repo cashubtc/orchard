@@ -1,0 +1,18 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+:host {
+	@extend %flex;
+	@extend %flex-gap-0-25;
+}
+
+.graphic-segments-part {
+	@extend %flex-1;
+	@extend %orc-corner-full;
+	@extend %orc-outline-variant-bg;
+	height: 0.1875rem;
+
+	&.lit {
+		@extend %orc-primary-bg;
+	}
+}

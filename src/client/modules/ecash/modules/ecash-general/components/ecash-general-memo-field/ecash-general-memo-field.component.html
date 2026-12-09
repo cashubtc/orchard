@@ -1,0 +1,34 @@
+<orc-form-field-dynamic
+	[hot]="focused() || control().dirty"
+	[invalid]="control().invalid"
+	[info]="!!help() && !sheet"
+	[standalone]="false"
+	(inform)="helping.set(!helping())"
+	(cancel)="onCancel($event)"
+>
+	<mat-form-field
+		appearance="fill"
+		[ngClass]="focused() || control().dirty ? 'orc-hot-form-field' : 'orc-cold-form-field'"
+		class="orc-dynamic-form-field w-full"
+	>
+		<mat-label>{{ label() }}</mat-label>
+		<textarea
+			#memo_input
+			rows="1"
+			matInput
+			[formControl]="control()"
+			[formAutogrow]="true"
+			(focus)="focused.set(true)"
+			(blur)="focused.set(false)"
+		></textarea>
+	</mat-form-field>
+</orc-form-field-dynamic>
+@if (help(); as help) {
+	<div class="orc-animation-expand-collapse" [class.animation-expanded]="helping()">
+		<div class="orc-animation-expand-collapse-inner">
+			<div class="flex">
+				<orc-form-help-text class="orc-surface-container-high-bg">{{ help }}</orc-form-help-text>
+			</div>
+		</div>
+	</div>
+}

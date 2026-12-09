@@ -8,7 +8,7 @@ import {MintInfo} from '@client/modules/mint/classes/mint-info.class';
 import {MintKeyset} from '@client/modules/mint/classes/mint-keyset.class';
 import {MintBalance} from '@client/modules/mint/classes/mint-balance.class';
 import {MintActivitySummary} from '@client/modules/mint/classes/mint-activity-summary.class';
-import {LightningBalance} from '@client/modules/lightning/classes/lightning-balance.class';
+import {MintReserves} from '@client/modules/mint/classes/mint-reserves.class';
 import {OrchardError} from '@client/modules/error/types/error.types';
 import {DeviceType} from '@client/modules/layout/types/device.types';
 import {PublicUrl} from '@client/modules/public/classes/public-url.class';
@@ -16,7 +16,7 @@ import {BitcoinOraclePrice} from '@client/modules/bitcoin/classes/bitcoin-oracle
 import {NavService} from '@client/modules/nav/services/nav/nav.service';
 import {NavSecondaryItem} from '@client/modules/nav/types/nav-secondary-item.type';
 /* Shared Dependencies */
-import {MintActivityPeriod} from '@shared/generated.types';
+import {MintActivityPeriod, MintReserveSource} from '@shared/generated.types';
 /* Components */
 import {NavMobileSheetMenuSubsectionComponent} from '@client/modules/nav/components/nav-mobile-sheet-menu-subsection/nav-mobile-sheet-menu-subsection.component';
 
@@ -44,10 +44,9 @@ export class IndexSubsectionDashboardMintEnabledComponent {
 	public icon_data = input.required<string | null>();
 	public bitcoin_oracle_enabled = input.required<boolean>();
 	public bitcoin_oracle_price = input.required<BitcoinOraclePrice | null>();
-	public lightning_balance = input.required<LightningBalance | null>();
-	public lightning_enabled = input.required<boolean>();
-	public lightning_errors = input.required<OrchardError[]>();
-	public lightning_loading = input.required<boolean>();
+	public reserves = input.required<MintReserves | null>();
+	public reserves_errors = input.required<OrchardError[]>();
+	public reserves_loading = input.required<boolean>();
 	public mint_errors = input.required<OrchardError[]>();
 	public device_type = input.required<DeviceType>();
 	public connections = input<PublicUrl[]>([]);
@@ -59,6 +58,7 @@ export class IndexSubsectionDashboardMintEnabledComponent {
 
 	public navigate = output<string>();
 	public period_change = output<MintActivityPeriod>();
+	public reserve_sources_change = output<MintReserveSource[]>();
 
 	public items = signal<NavSecondaryItem[]>([]);
 	public liabilities = signal<Liabilities[] | null>(null);

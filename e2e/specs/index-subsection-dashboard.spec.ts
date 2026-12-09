@@ -2,9 +2,10 @@
  * Feature spec: `orc-index-subsection-dashboard` — the home route `/`.
  *
  * Page-level contract only: which tile (enabled vs disabled) each of the
- * four sections renders per stack, the section headers, the always-disabled
- * Ecash row, and the disabled tiles' navigate buttons. The enabled tiles'
- * card internals are covered by the per-card specs and are NOT re-asserted.
+ * four sections renders per stack, the section headers, the Ecash row's
+ * balance and actions handing off to /ecash, and the disabled tiles'
+ * navigate buttons. The enabled tiles' card internals are covered by the
+ * per-card specs and are NOT re-asserted.
  *
  * The disabled tiles for Bitcoin and Lightning only exist on the backend-less
  * fake-cdk-postgres stack, so the whole point of tagging @all is to see both
@@ -76,12 +77,20 @@ test.describe('index dashboard — /', {tag: '@all'}, () => {
 		await expect(page.locator('orc-index-subsection-dashboard-mint-disabled')).toHaveCount(0);
 	});
 
-	test('ecash row is always disabled with the coming-soon copy', async ({page}) => {
-		// `enabled_ecash` is hard-coded false — this holds on every stack and
-		// is the tripwire for when the ecash wallet actually ships.
-		const disabled = page.locator('orc-index-subsection-dashboard-ecash-disabled');
-		await expect(disabled).toBeVisible();
-		await expect(disabled.getByText('Ecash Wallet Coming Soon!')).toBeVisible();
-		await expect(page.locator('orc-index-subsection-dashboard-ecash-enabled')).toHaveCount(0);
+	test('ecash row shows the wallet balance and its actions on every stack', async ({page}) => {
+		// Every user has a wallet, so the row has no disabled tile.
+		const ecash = page.locator('orc-index-subsection-dashboard-ecash-enabled');
+		await expect(ecash.locator('orc-ecash-general-balance').getByText('Balance', {exact: true})).toBeVisible();
+		await expect(ecash.getByRole('button', {name: /Send/})).toBeVisible();
+		await expect(ecash.getByRole('button', {name: /Receive/})).toBeVisible();
+	});
+
+	test('ecash Receive goes to the wallet page and opens its receive panel', async ({page}) => {
+		await page
+			.locator('orc-index-subsection-dashboard-ecash-enabled')
+			.getByRole('button', {name: /Receive/})
+			.click();
+		await expect(page).toHaveURL(/\/ecash$/);
+		await expect(page.locator('orc-ecash-general-send-receive')).toBeVisible();
 	});
 });

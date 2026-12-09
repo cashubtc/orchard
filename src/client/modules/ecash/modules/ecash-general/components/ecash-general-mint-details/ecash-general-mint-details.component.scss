@@ -1,0 +1,72 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+:host {
+	@extend %flex;
+	@extend %flex-column;
+	@extend %flex-gap-1-5;
+	@extend %p-1;
+	@extend %border-top;
+	@extend %border-top-solid;
+	@extend %orc-outline-variant-border;
+}
+
+.ecash-mint-details-text {
+	@extend %m-0;
+	@extend %orc-on-surface-variant-color;
+	line-height: 1.5;
+}
+
+.ecash-mint-details-section {
+	@extend %flex;
+	@extend %flex-column;
+	gap: 0.625rem;
+}
+
+.ecash-mint-details-table {
+	@extend %overflow-hidden;
+	@extend %orc-corner-medium;
+	@extend %border;
+	@extend %border-solid;
+	@extend %orc-outline-variant-border;
+}
+
+.ecash-mint-details-connection {
+	@extend %flex;
+	@extend %flex-items-center;
+	@extend %flex-gap-0-5;
+	@extend %font-size-s;
+	padding: 0.625rem 0.75rem;
+
+	& + & {
+		@extend %border-top;
+		@extend %border-top-solid;
+		@extend %orc-outline-variant-border;
+	}
+}
+
+.ecash-mint-details-features {
+	@extend %grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-rows: repeat(var(--rows), auto);
+	grid-auto-flow: column;
+	gap: 0.625rem 1rem;
+
+	&.mobile {
+		grid-template-columns: minmax(0, 1fr);
+		grid-auto-flow: row;
+	}
+}
+
+.ecash-mint-details-feature {
+	@extend %flex;
+	@extend %flex-items-center;
+	@extend %flex-gap-0-5;
+}
+
+.ecash-mint-details-facts {
+	@extend %grid;
+	@extend %flex-items-center;
+	grid-template-columns: 6rem minmax(0, 1fr);
+	gap: 0.625rem 0.75rem;
+}

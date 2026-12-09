@@ -18,7 +18,7 @@ export class EventSubsectionLogEventIconComponent {
 		const type = this.type();
 		if (type === EventLogType.Create) return 'add_circle';
 		if (type === EventLogType.Delete) return 'delete_forever';
-		if (type === EventLogType.Execute) return 'play_arrow';
+		if (type === EventLogType.Execute) return 'play_circle';
 		if (type === EventLogType.Update) return 'edit';
 		return 'edit';
 	});

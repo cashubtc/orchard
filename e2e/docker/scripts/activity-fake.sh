@@ -11,15 +11,15 @@
 #     Used on fake-cdk-postgres which has no LN node.
 #
 # Designed to run on:
-#   - fake-cdk-postgres (sat + usd both via fake)
+#   - fake-cdk-postgres (sat + msat + usd, all via fake)
 #   - cln-nutshell-postgres (usd only; sat handled by activity-cln-topology.sh)
 #
-# Per-unit counts; set any to 0 to skip that unit's work. EUR defaults to
-# 0 so stacks that don't wire a EUR keyset (e.g. fake-cdk-postgres) don't
-# silently attempt EUR traffic — opt in explicitly per-stack.
-#   - ACTIVITY_MINTS_SAT / ACTIVITY_MINTS_USD / ACTIVITY_MINTS_EUR
-#   - ACTIVITY_SWAPS_SAT / ACTIVITY_SWAPS_USD / ACTIVITY_SWAPS_EUR
-#   - ACTIVITY_MELTS_SAT / ACTIVITY_MELTS_USD / ACTIVITY_MELTS_EUR
+# Per-unit counts; set any to 0 to skip that unit's work. MSAT and EUR
+# default to 0 so stacks that don't wire those keysets don't silently
+# attempt their traffic — opt in explicitly per-stack.
+#   - ACTIVITY_MINTS_SAT / ACTIVITY_MINTS_MSAT / ACTIVITY_MINTS_USD / ACTIVITY_MINTS_EUR
+#   - ACTIVITY_SWAPS_SAT / ACTIVITY_SWAPS_MSAT / ACTIVITY_SWAPS_USD / ACTIVITY_SWAPS_EUR
+#   - ACTIVITY_MELTS_SAT / ACTIVITY_MELTS_MSAT / ACTIVITY_MELTS_USD / ACTIVITY_MELTS_EUR
 #   - ACTIVITY_BOLT12_MINTS / ACTIVITY_BOLT12_MELTS — sat-unit bolt12 quotes
 #     (fake_wallet auto-settles them; no LN node needed; default 0)
 #   - ACTIVITY_ONCHAIN_MINTS / ACTIVITY_ONCHAIN_MELTS — sat-unit onchain quotes
@@ -41,12 +41,15 @@ set -eu
 MINT_URL="http://${MINT_SERVICE}:${MINT_PORT}"
 
 ACTIVITY_MINTS_SAT=${ACTIVITY_MINTS_SAT:-5}
+ACTIVITY_MINTS_MSAT=${ACTIVITY_MINTS_MSAT:-0}
 ACTIVITY_MINTS_USD=${ACTIVITY_MINTS_USD:-3}
 ACTIVITY_MINTS_EUR=${ACTIVITY_MINTS_EUR:-0}
 ACTIVITY_SWAPS_SAT=${ACTIVITY_SWAPS_SAT:-3}
+ACTIVITY_SWAPS_MSAT=${ACTIVITY_SWAPS_MSAT:-0}
 ACTIVITY_SWAPS_USD=${ACTIVITY_SWAPS_USD:-2}
 ACTIVITY_SWAPS_EUR=${ACTIVITY_SWAPS_EUR:-0}
 ACTIVITY_MELTS_SAT=${ACTIVITY_MELTS_SAT:-3}
+ACTIVITY_MELTS_MSAT=${ACTIVITY_MELTS_MSAT:-0}
 ACTIVITY_MELTS_USD=${ACTIVITY_MELTS_USD:-2}
 ACTIVITY_MELTS_EUR=${ACTIVITY_MELTS_EUR:-0}
 ACTIVITY_BOLT12_MINTS=${ACTIVITY_BOLT12_MINTS:-0}
@@ -80,12 +83,17 @@ wallet_unit() {
 }
 
 AMOUNTS="100 500 1000"
+# Off whole sats, so a display that rounds msat to sats can't match the mint DB.
+# Each covers a 1000-sat melt, so any three mints fund the sat-priced melts.
+AMOUNTS_MSAT="1000333 1500500 2021333"
 
+# Echo one of three amounts at random: the given list, else AMOUNTS.
 rand_amount() {
+    amounts="${1:-$AMOUNTS}"
     r=$(od -An -N1 -tu1 < /dev/urandom | tr -cd '0-9')
     idx=$((r % 3))
     i=0
-    for a in $AMOUNTS; do
+    for a in $amounts; do
         if [ "$i" -eq "$idx" ]; then printf '%s' "$a"; return; fi
         i=$((i + 1))
     done
@@ -109,14 +117,15 @@ fresh_bolt11() {
 }
 
 # ── Per-unit mint/swap/melt loop ──
+# Optional 5th arg: amount list for mints and swaps. Melt invoices are always priced in sats.
 run_unit() {
-    unit="$1"; n_mints="$2"; n_swaps="$3"; n_melts="$4"
+    unit="$1"; n_mints="$2"; n_swaps="$3"; n_melts="$4"; amounts="${5:-$AMOUNTS}"
 
     if [ "$n_mints" -gt 0 ]; then
         log "[$unit] mints: $n_mints"
         i=0
         while [ "$i" -lt "$n_mints" ]; do
-            amt=$(rand_amount)
+            amt=$(rand_amount "$amounts")
             if wallet_unit "$unit" mint "$MINT_URL" "$amt" >/dev/null 2>&1; then
                 log "  [$unit] mint ${amt}"
             else
@@ -130,7 +139,7 @@ run_unit() {
         log "[$unit] swaps: $n_swaps"
         i=0
         while [ "$i" -lt "$n_swaps" ]; do
-            amt=$(rand_amount)
+            amt=$(rand_amount "$amounts")
             # `--mint-url` is required: without it cdk-cli prompts "Enter mint
             # number to send from" interactively when multiple (mint, unit)
             # entries exist in the wallet, and the docker exec has no stdin.
@@ -167,6 +176,7 @@ run_unit() {
 }
 
 run_unit sat "$ACTIVITY_MINTS_SAT" "$ACTIVITY_SWAPS_SAT" "$ACTIVITY_MELTS_SAT"
+run_unit msat "$ACTIVITY_MINTS_MSAT" "$ACTIVITY_SWAPS_MSAT" "$ACTIVITY_MELTS_MSAT" "$AMOUNTS_MSAT"
 run_unit usd "$ACTIVITY_MINTS_USD" "$ACTIVITY_SWAPS_USD" "$ACTIVITY_MELTS_USD"
 run_unit eur "$ACTIVITY_MINTS_EUR" "$ACTIVITY_SWAPS_EUR" "$ACTIVITY_MELTS_EUR"
 
@@ -309,4 +319,4 @@ if [ "$ACTIVITY_MEMPOOL_PER_RATE" -gt 0 ]; then
     done
 fi
 
-log "DONE — sat(mints=$ACTIVITY_MINTS_SAT swaps=$ACTIVITY_SWAPS_SAT melts=$ACTIVITY_MELTS_SAT) usd(mints=$ACTIVITY_MINTS_USD swaps=$ACTIVITY_SWAPS_USD melts=$ACTIVITY_MELTS_USD) eur(mints=$ACTIVITY_MINTS_EUR swaps=$ACTIVITY_SWAPS_EUR melts=$ACTIVITY_MELTS_EUR) bolt12(mints=$ACTIVITY_BOLT12_MINTS melts=$ACTIVITY_BOLT12_MELTS) onchain(mints=$ACTIVITY_ONCHAIN_MINTS melts=$ACTIVITY_ONCHAIN_MELTS) mempool=$((ACTIVITY_MEMPOOL_PER_RATE * 6))"
+log "DONE — sat(mints=$ACTIVITY_MINTS_SAT swaps=$ACTIVITY_SWAPS_SAT melts=$ACTIVITY_MELTS_SAT) msat(mints=$ACTIVITY_MINTS_MSAT swaps=$ACTIVITY_SWAPS_MSAT melts=$ACTIVITY_MELTS_MSAT) usd(mints=$ACTIVITY_MINTS_USD swaps=$ACTIVITY_SWAPS_USD melts=$ACTIVITY_MELTS_USD) eur(mints=$ACTIVITY_MINTS_EUR swaps=$ACTIVITY_SWAPS_EUR melts=$ACTIVITY_MELTS_EUR) bolt12(mints=$ACTIVITY_BOLT12_MINTS melts=$ACTIVITY_BOLT12_MELTS) onchain(mints=$ACTIVITY_ONCHAIN_MINTS melts=$ACTIVITY_ONCHAIN_MELTS) mempool=$((ACTIVITY_MEMPOOL_PER_RATE * 6))"

@@ -13,7 +13,7 @@ import {AnalyticsInterval} from '#server/modules/analytics/analytics.enums';
 import {MintAnalyticsMetric} from '#server/modules/cashu/mintanalytics/mintanalytics.enums';
 import {LightningAnalyticsMetric} from '#server/modules/lightning/analytics/lnanalytics.enums';
 import {BitcoinAnalyticsMetric} from '#server/modules/bitcoin/analytics/btcanalytics.enums';
-import {MintQuoteState, MeltQuoteState, MintProofState} from '#server/modules/cashu/cashu.enums';
+import {MintQuoteState, MeltQuoteState, MintProofState, MintReserveSource, MintReserveStatus} from '#server/modules/cashu/cashu.enums';
 import {AiMessageRole} from '#server/modules/ai/ai.enums';
 import {AssistantToolName, AiAssistant} from '#server/modules/ai/assistant/ai.assistant.enums';
 import {AgentKey, AgentRunStatus, AgentScheduleKind} from '#server/modules/ai/agent/agent.enums';
@@ -30,6 +30,13 @@ import {
 } from '#server/modules/event/event.enums';
 import {SystemMetric, SystemMetricsInterval} from '#server/modules/system/metrics/sysmetrics.enums';
 import {MintMetricType} from '#server/modules/cashu/mintmetrics/mintmetrics.enums';
+import {WalletOperationType, WalletOperationState, WalletMintMatch} from '#server/modules/cashu/wallet/cashuwallet.enums';
+import {OrchardErrorCode} from '#server/modules/error/error.types';
+
+registerEnumType(OrchardErrorCode, {
+	name: 'OrchardErrorCode',
+	description: 'Orchard error names; each error carries its name as its message and the number in extensions.code',
+});
 
 registerEnumType(MintQuoteState, {
 	name: 'MintQuoteState',
@@ -55,6 +62,26 @@ registerEnumType(MintProofState, {
 	description: 'State of a Cashu proof',
 	valuesMap: {
 		SPENT: {description: 'Proof has been spent'},
+	},
+});
+registerEnumType(MintReserveSource, {
+	name: 'MintReserveSource',
+	description: 'A balance that can back mint liabilities',
+	valuesMap: {
+		LIGHTNING_ACTIVE: {description: 'Outbound liquidity in active lightning channels'},
+		LIGHTNING_INACTIVE: {description: 'Outbound liquidity in inactive lightning channels'},
+		LIGHTNING_WALLET: {description: "The lightning node's on-chain wallet"},
+		MINT_WALLET: {description: "The mint's own on-chain wallet"},
+	},
+});
+registerEnumType(MintReserveStatus, {
+	name: 'MintReserveStatus',
+	description: 'Whether a reserve source could be read',
+	valuesMap: {
+		AVAILABLE: {description: 'Read successfully'},
+		UNCONFIGURED: {description: 'The backend it comes from is not configured'},
+		UNSUPPORTED: {description: 'The configured backend cannot report it'},
+		UNAVAILABLE: {description: 'The backend returned an error; see the error details'},
 	},
 });
 registerEnumType(AnalyticsInterval, {
@@ -262,6 +289,7 @@ registerEnumType(SettingKey, {
 		MESSAGES_VENDOR: {description: 'Messaging vendor selection'},
 		MESSAGES_TELEGRAM_BOT_TOKEN: {description: 'Telegram bot token'},
 		SYSTEM_METRICS: {description: 'System metrics collection toggle'},
+		MINT_RESERVE_SOURCES: {description: 'Balances counted as mint reserves'},
 	},
 });
 registerEnumType(SettingValue, {
@@ -319,6 +347,7 @@ registerEnumType(EventLogEntityType, {
 		DATABASE: {description: 'Database entity'},
 		SETTING: {description: 'Setting entity'},
 		AGENT: {description: 'AI agent entity'},
+		ECASH: {description: 'Ecash wallet operation'},
 	},
 });
 registerEnumType(EventLogType, {
@@ -383,5 +412,35 @@ registerEnumType(MintMetricType, {
 		gauge: {description: 'Point-in-time value'},
 		counter: {description: 'Monotonic cumulative value'},
 		histogram: {description: 'Distribution of observed values'},
+	},
+});
+registerEnumType(WalletOperationType, {
+	name: 'WalletOperationType',
+	description: 'Type of an ecash wallet operation',
+	valuesMap: {
+		MINT: {description: 'Ecash minted into the wallet'},
+		ISSUE: {description: 'Ecash issued by the Orchard mint without a payment'},
+		SEND: {description: 'Ecash sent out of the wallet as a token'},
+		RECEIVE: {description: 'An ecash token received into the wallet'},
+		MELT: {description: 'Ecash melted to pay an invoice, offer or address'},
+	},
+});
+registerEnumType(WalletOperationState, {
+	name: 'WalletOperationState',
+	description: 'State of an ecash wallet operation',
+	valuesMap: {
+		PENDING: {description: 'Waiting on its mint quote, a sent token waiting to be claimed, or a payment the mint is still making'},
+		EXECUTING: {description: 'Sent to the mint; checked again until it settles'},
+		FINALIZED: {description: 'Completed; for a sent token, claimed'},
+		FAILED: {description: 'Ended without completing; its error says why'},
+		RECLAIMED: {description: 'A sent token taken back into the wallet before it was claimed'},
+	},
+});
+registerEnumType(WalletMintMatch, {
+	name: 'WalletMintMatch',
+	description: 'How a looked-up mint matches one already in the wallet',
+	valuesMap: {
+		URL: {description: 'The URL is already in the wallet'},
+		PUBKEY: {description: 'A wallet mint has the same public key; adding the URL joins it'},
 	},
 });

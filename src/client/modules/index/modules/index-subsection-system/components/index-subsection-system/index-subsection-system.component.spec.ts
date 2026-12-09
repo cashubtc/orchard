@@ -4,7 +4,6 @@ import {ActivatedRoute} from '@angular/router';
 /* Vendor Dependencies */
 import {of, Subject} from 'rxjs';
 import {DateTime} from 'luxon';
-import {MatIconTestingModule} from '@angular/material/icon/testing';
 /* Application Dependencies */
 import {provideChartConfig} from '@client/modules/chart/chart.providers';
 import {SettingDeviceService} from '@client/modules/settings/services/setting-device/setting-device.service';
@@ -44,7 +43,7 @@ describe('IndexSubsectionSystemComponent', () => {
 	beforeEach(async () => {
 		ai_enabled = false;
 		await TestBed.configureTestingModule({
-			imports: [OrcIndexSubsectionSystemModule, MatIconTestingModule],
+			imports: [OrcIndexSubsectionSystemModule],
 			providers: [
 				provideChartConfig(),
 				{

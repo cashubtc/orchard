@@ -1,10 +1,10 @@
 /* Core Dependencies */
-import {ChangeDetectionStrategy, Component, OnInit, ChangeDetectorRef, OnDestroy, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, OnInit, ChangeDetectorRef, OnDestroy, WritableSignal, signal, inject} from '@angular/core';
 import {Router} from '@angular/router';
 import {FormGroup, FormControl} from '@angular/forms';
 import {BreakpointObserver, Breakpoints} from '@angular/cdk/layout';
 /* Vendor Dependencies */
-import {tap, catchError, finalize, EMPTY, forkJoin, Subscription, firstValueFrom, timer, switchMap, takeWhile} from 'rxjs';
+import {tap, catchError, finalize, EMPTY, forkJoin, Observable, Subscription, firstValueFrom, timer, switchMap, takeWhile} from 'rxjs';
 /* Application Dependencies */
 import {ConfigService} from '@client/modules/config/services/config.service';
 import {SettingAppService} from '@client/modules/settings/services/setting-app/setting-app.service';
@@ -23,7 +23,6 @@ import {BitcoinBlockTemplate} from '@client/modules/bitcoin/classes/bitcoin-bloc
 import {BitcoinTransactionFeeEstimate} from '@client/modules/bitcoin/classes/bitcoin-transaction-fee-estimate.class';
 import {BitcoinOraclePrice} from '@client/modules/bitcoin/classes/bitcoin-oracle-price.class';
 import {LightningInfo} from '@client/modules/lightning/classes/lightning-info.class';
-import {LightningBalance} from '@client/modules/lightning/classes/lightning-balance.class';
 import {LightningAccount} from '@client/modules/lightning/classes/lightning-account.class';
 import {LightningChannel, LightningClosedChannel} from '@client/modules/lightning/classes/lightning-channel.class';
 import {TaprootAssetInfo} from '@client/modules/tapass/classes/taproot-asset-info.class';
@@ -31,13 +30,23 @@ import {TaprootAssets} from '@client/modules/tapass/classes/taproot-assets.class
 import {MintInfo} from '@client/modules/mint/classes/mint-info.class';
 import {MintBalance} from '@client/modules/mint/classes/mint-balance.class';
 import {MintKeyset} from '@client/modules/mint/classes/mint-keyset.class';
+import {MintReserves} from '@client/modules/mint/classes/mint-reserves.class';
 import {MintActivitySummary} from '@client/modules/mint/classes/mint-activity-summary.class';
 import {OrchardError} from '@client/modules/error/types/error.types';
 import {DeviceType} from '@client/modules/layout/types/device.types';
 import {PublicPort} from '@client/modules/public/classes/public-port.class';
 import {PublicUrl} from '@client/modules/public/classes/public-url.class';
+import {EventService} from '@client/modules/event/services/event/event.service';
+import {EventData} from '@client/modules/event/classes/event-data.class';
+import {getRequestErrorMessage} from '@client/modules/error/helpers/error.helpers';
+import {CrewService} from '@client/modules/crew/services/crew/crew.service';
+import {EcashService} from '@client/modules/ecash/services/ecash/ecash.service';
+import {EcashBalance} from '@client/modules/ecash/classes/ecash-balance.class';
+import {EcashMint} from '@client/modules/ecash/classes/ecash-mint.class';
+import {EcashSeed} from '@client/modules/ecash/classes/ecash-seed.class';
+import {EcashWalletIntent} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
 /* Shared Dependencies */
-import {MintActivityPeriod} from '@shared/generated.types';
+import {MintActivityPeriod, MintReserveSource, SettingKey} from '@shared/generated.types';
 
 @Component({
 	selector: 'orc-index-subsection-dashboard',
@@ -47,13 +56,16 @@ import {MintActivityPeriod} from '@shared/generated.types';
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
+	private readonly eventService = inject(EventService);
+	private readonly ecashService = inject(EcashService);
+	private readonly crewService = inject(CrewService);
+
 	public enabled_bitcoin: boolean;
 	public enabled_bitcoin_oracle: boolean;
 	public enabled_lightning: boolean;
 	public enabled_taproot_assets: boolean;
 	public version: string;
 	public enabled_mint: boolean;
-	public enabled_ecash = false;
 	public device_type = signal<DeviceType>('desktop');
 	public bitcoin_oracle_price = signal<BitcoinOraclePrice | null>(null);
 
@@ -62,12 +74,14 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 	public loading_taproot_assets: boolean = true;
 	public loading_mint: boolean = true;
 	public loading_mint_icon: boolean = true;
+	public loading_mint_reserves: boolean = true;
 	public loading_mint_activity = signal<boolean>(true);
 
 	public errors_bitcoin: OrchardError[] = [];
 	public errors_lightning: OrchardError[] = [];
 	public errors_taproot_assets: OrchardError[] = [];
 	public errors_mint: OrchardError[] = [];
+	public errors_mint_reserves: OrchardError[] = [];
 	public error_mint_activity = signal<boolean>(false);
 
 	public bitcoin_blockchain_info!: BitcoinBlockchainInfo | null;
@@ -79,7 +93,6 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 	public bitcoin_txfee_estimate!: BitcoinTransactionFeeEstimate | null;
 	public bitcoin_connections = signal<PublicPort[]>([]);
 	public lightning_info!: LightningInfo | null;
-	public lightning_balance!: LightningBalance | null;
 	public lightning_accounts!: LightningAccount[] | null;
 	public lightning_channels!: LightningChannel[] | null;
 	public lightning_closed_channels!: LightningClosedChannel[] | null;
@@ -89,9 +102,18 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 	public mint_info!: MintInfo | null;
 	public mint_balances!: MintBalance[] | null;
 	public mint_keysets!: MintKeyset[] | null;
+	public mint_reserves: MintReserves | null = null;
 	public mint_activity_summary = signal<MintActivitySummary | null>(null);
 	public mint_icon_data!: string | null;
 	public mint_connections = signal<PublicUrl[]>([]);
+
+	public readonly ecash_balances = signal<EcashBalance[]>([]);
+	public readonly ecash_mints = signal<EcashMint[]>([]);
+	public readonly ecash_seed = signal<EcashSeed | null>(null);
+	public readonly loading_ecash_balances = signal<boolean>(true);
+	public readonly loading_ecash_mints = signal<boolean>(true);
+	public readonly loading_ecash_seed = signal<boolean>(true);
+	public readonly is_admin = signal<boolean>(false);
 
 	public bitcoin_txfee_form: FormGroup = new FormGroup({
 		target: new FormControl(1),
@@ -150,6 +172,7 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 		this.initLightning();
 		this.initTaprootAssets();
 		this.initMint();
+		this.initEcash();
 	}
 	private initBitcoin(): void {
 		this.loading_bitcoin = this.enabled_bitcoin ? true : false;
@@ -175,16 +198,44 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 	private initMint(): void {
 		this.loading_mint = this.enabled_mint ? true : false;
 		this.loading_mint_icon = this.enabled_mint ? true : false;
+		this.loading_mint_reserves = this.enabled_mint ? true : false;
 		if (this.enabled_mint) {
 			this.getMint();
+			this.getMintReserves();
 			this.loadMintActivitySummary(MintActivityPeriod.Day);
 		}
 		this.cdr.detectChanges();
 	}
+	/** Every user has a wallet: its balances, mints and seed each load on their own, so one failing leaves the others, and whether the user is the admin who issues */
+	private initEcash(): void {
+		this.subscriptions.add(this.getUserSubscription());
+		this.subscriptions.add(this.loadEcash(this.ecashService.loadBalances(), this.ecash_balances, this.loading_ecash_balances));
+		this.subscriptions.add(this.loadEcash(this.ecashService.loadMints(), this.ecash_mints, this.loading_ecash_mints));
+		this.subscriptions.add(this.loadEcash(this.ecashService.loadSeed(), this.ecash_seed, this.loading_ecash_seed));
+	}
+
+	/** Loads one part of the wallet into its signal */
+	private loadEcash<T>(source: Observable<T>, value: WritableSignal<T>, loading: WritableSignal<boolean>): Subscription {
+		return source.subscribe({
+			next: (data) => {
+				value.set(data);
+				loading.set(false);
+			},
+			error: (error) => {
+				console.error(error);
+				loading.set(false);
+			},
+		});
+	}
 
 	/* *******************************************************
-		Subscriptions                      
+		Subscriptions
 	******************************************************** */
+
+	/** Tracks whether the current user is an admin */
+	private getUserSubscription(): Subscription {
+		return this.crewService.user$.subscribe((user) => this.is_admin.set(user?.is_admin ?? false));
+	}
 
 	private getBitcoinBlockSubscription(): Subscription {
 		return this.bitcoinService.bitcoin_blockcount$.subscribe((blockcount: BitcoinBlockCount | null) => {
@@ -320,15 +371,13 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 	private getLightning(): void {
 		forkJoin({
 			info: this.lightningService.loadLightningInfo(),
-			balance: this.lightningService.loadLightningBalance(),
 			accounts: this.lightningService.loadLightningAccounts(),
 			channels: this.lightningService.loadLightningChannels(),
 			closed_channels: this.lightningService.loadLightningClosedChannels(),
 		})
 			.pipe(
-				tap(({info, balance, accounts, channels, closed_channels}) => {
+				tap(({info, accounts, channels, closed_channels}) => {
 					this.lightning_info = info;
-					this.lightning_balance = balance;
 					this.lightning_accounts = accounts;
 					this.lightning_channels = channels;
 					this.lightning_closed_channels = closed_channels;
@@ -390,6 +439,28 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 					this.loading_mint = false;
 					this.setMintIcon();
 					this.setMintConnections();
+					this.cdr.detectChanges();
+				}),
+			)
+			.subscribe();
+	}
+
+	/** Loads the reserves backing the mint, apart from the mint itself so a failure here never hides it */
+	private getMintReserves(): void {
+		this.loading_mint_reserves = true;
+		this.errors_mint_reserves = [];
+		this.mintService
+			.loadMintReserves()
+			.pipe(
+				tap((reserves) => {
+					this.mint_reserves = reserves;
+				}),
+				catchError((error) => {
+					this.errors_mint_reserves = error.errors;
+					return EMPTY;
+				}),
+				finalize(() => {
+					this.loading_mint_reserves = false;
 					this.cdr.detectChanges();
 				}),
 			)
@@ -473,6 +544,11 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 		this.router.navigate([`/${route}`]);
 	}
 
+	/** Goes to the wallet page, which opens what was picked here in the same unit */
+	public onEcashOpen(intent: EcashWalletIntent): void {
+		this.router.navigate(['/ecash'], {state: {ecash: intent}});
+	}
+
 	public onTargetChange(): void {
 		this.getBitcoinFeeEstimate();
 	}
@@ -480,6 +556,20 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 	public onMintActivityPeriodChange(period: MintActivityPeriod): void {
 		this.mintService.clearActivityCache();
 		this.loadMintActivitySummary(period);
+	}
+
+	/** Saves the reserve sources, then reloads reserves */
+	public onReserveSourcesChange(sources: MintReserveSource[]): void {
+		this.settingAppService.updateSettings([SettingKey.MintReserveSources], [JSON.stringify(sources)]).subscribe({
+			next: () => {
+				this.mintService.clearSolvencyCache();
+				this.getMintReserves();
+			},
+			error: (error: unknown) => {
+				const message = getRequestErrorMessage(error);
+				if (message) this.eventService.registerEvent(new EventData({type: 'ERROR', message}));
+			},
+		});
 	}
 
 	/* *******************************************************

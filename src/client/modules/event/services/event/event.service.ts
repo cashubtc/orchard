@@ -4,7 +4,7 @@ import {Injectable} from '@angular/core';
 import {Subject, Observable} from 'rxjs';
 import {DateTime} from 'luxon';
 /* Native Dependencies */
-import {EventData} from 'src/client/modules/event/classes/event-data.class';
+import {EventData} from '@client/modules/event/classes/event-data.class';
 
 @Injectable({
 	providedIn: 'root',

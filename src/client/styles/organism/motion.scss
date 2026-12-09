@@ -1,0 +1,405 @@
+@use 'molecule/molecule';
+
+// Motion inside an open panel. The panel shell carries FormPanelMotionService's direction as data-nav before a screen changes; these rules read it.
+
+$fast: 90ms;
+$quick: 150ms;
+$medium: 210ms;
+$slow: 300ms;
+$sheet-rise: 350ms;
+$sheet-drop: 250ms;
+$emphasized: cubic-bezier(0.2, 0, 0, 1);
+$decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+$accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+$pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+$rows: 5;
+
+$slide-in:
+    orc-motion-fade-in $medium $decelerate $fast both,
+    orc-motion-slide-in $slow $emphasized both;
+$slide-out:
+    orc-motion-fade-out $fast $accelerate both,
+    orc-motion-slide-out $slow $emphasized both;
+$roll-in:
+    orc-motion-fade-in $quick $decelerate 60ms both,
+    orc-motion-roll-in 250ms $decelerate 60ms both;
+$roll-out:
+    orc-motion-fade-out $fast $accelerate both,
+    orc-motion-roll-out $quick $accelerate both;
+$crossfade-in: orc-motion-fade-in $quick linear both;
+$crossfade-out: orc-motion-fade-out $quick linear both;
+
+// What moves when screens cross; the header line, close button and footer bar stay put
+$moving: '.orc-form-panel-content, .orc-form-panel-sheet > :not(.orc-form-panel-sheet-header), .orc-form-panel-title';
+$bar: '.orc-form-panel-footer, .orc-form-panel-sheet-actions';
+$label: '.orc-form-panel-footer > .orc-form-panel-body, .orc-form-panel-sheet-actions > *';
+
+// One cell, so a leaving and an arriving screen overlap without a layout jump; a screen made inert steps away under the one covering it
+.orc-panel-stack {
+    @extend %grid;
+    @extend %h-full;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    gap: inherit;
+
+    > * {
+        @extend %z-index-1;
+        grid-area: 1 / 1;
+    }
+
+    > .orc-panel-screen-out,
+    > [inert] {
+        @extend %z-index-0;
+    }
+}
+
+// A sheet scrolls as a whole, so its screens grow with their content instead of spilling past the sheet's height
+.orc-form-sheet .orc-panel-stack {
+    @extend %auto-height;
+}
+
+// A step inside one screen spaces its parts like the panel body around it
+.orc-panel-step {
+    @extend %flex;
+    @extend %flex-column;
+    @extend %flex-items-center;
+    @extend %w-full;
+    gap: inherit;
+}
+
+// Angular removes a screen once its own animation ends, so it holds for the whole cross while its parts move
+.orc-panel-screen-in {
+    animation: orc-motion-hold 640ms;
+}
+
+.orc-panel-screen-out {
+    animation: orc-motion-hold $slow;
+    pointer-events: none;
+}
+
+// Classes that only animate in some directions still end, so Angular always takes them off
+.orc-form-panel-back-in,
+.orc-motion-roll-in,
+.orc-motion-pop,
+.orc-motion-burst {
+    animation: orc-motion-hold 1ms;
+}
+
+// Shared axis: deeper slides in from the right, back from the left
+@each $nav, $from, $to in (forward, 30px, -30px), (back, -30px, 30px) {
+    [data-nav='#{$nav}'] {
+        .orc-panel-screen-in {
+            #{$moving} {
+                --orc-motion-x: #{$from};
+                animation: $slide-in;
+            }
+
+            #{$label} {
+                animation: $roll-in;
+            }
+        }
+
+        .orc-panel-screen-out {
+            #{$moving} {
+                --orc-motion-x: #{$to};
+                animation: $slide-out;
+            }
+
+            #{$label} {
+                animation: $roll-out;
+            }
+        }
+
+        // A step inside one screen moves as a whole
+        .orc-panel-step.orc-panel-screen-in {
+            --orc-motion-x: #{$from};
+            animation: $slide-in;
+        }
+
+        .orc-panel-step.orc-panel-screen-out {
+            --orc-motion-x: #{$to};
+            animation: $slide-out;
+        }
+    }
+}
+
+// In place: a step changes state without moving, its text rolls
+[data-nav='inplace'] {
+    .orc-panel-step.orc-panel-screen-in {
+        animation: $roll-in;
+    }
+
+    .orc-panel-step.orc-panel-screen-out {
+        animation: $roll-out;
+    }
+}
+
+// A screen kept alive under a deeper one slides away and comes back the way it went
+.orc-panel-stack > * {
+    #{$moving} {
+        transition:
+            opacity $medium $decelerate $fast,
+            transform $slow $emphasized;
+    }
+
+    #{$bar} {
+        transition:
+            opacity $medium $decelerate $fast,
+            transform $slow $decelerate;
+    }
+}
+
+.orc-panel-stack > [inert] {
+    @extend %invisible;
+    transition: visibility 0s linear $slow;
+
+    #{$moving} {
+        opacity: 0;
+        transform: translateX(-30px);
+        transition:
+            opacity $fast $accelerate,
+            transform $slow $emphasized;
+    }
+
+    // The deeper screens have no footer, so the bar drops away and rises again on the way back
+    #{$bar} {
+        opacity: 0;
+        transform: translateY(100%);
+        transition:
+            opacity $fast $accelerate,
+            transform $sheet-drop $accelerate;
+    }
+}
+
+// The back arrow arrives with the deeper screen and leaves with it
+[data-nav='forward'] .orc-form-panel-back-in {
+    animation:
+        orc-motion-fade-in $medium $decelerate $fast both,
+        orc-motion-back-in $slow $emphasized both;
+}
+
+[data-nav='back'] .orc-form-panel-back-out,
+[data-nav='back'] .orc-panel-screen-out .orc-form-panel-back {
+    animation:
+        orc-motion-fade-out $fast $accelerate both,
+        orc-motion-back-out $slow $emphasized both;
+}
+
+[data-nav='inplace'] .orc-form-panel-back-in {
+    animation: orc-motion-fade-in $quick $decelerate both;
+}
+
+[data-nav='inplace'] .orc-form-panel-back-out {
+    animation: orc-motion-fade-out $fast $accelerate both;
+}
+
+// The first rows of a list arriving deeper rise one after another
+@for $i from 1 through $rows {
+    [data-nav='forward'] .orc-panel-screen-in .orc-panel-row:nth-child(#{$i}) {
+        $delay: 110ms + ($i - 1) * 35ms;
+        animation:
+            orc-motion-fade-in 220ms $decelerate $delay both,
+            orc-motion-row-in 380ms $decelerate $delay both;
+    }
+}
+
+// Text that changes in place rolls, unless its whole screen or the button around it is already moving
+.orc-motion-roll {
+    display: inline-grid;
+
+    > * {
+        grid-area: 1 / 1;
+    }
+}
+
+[data-nav] .orc-motion-roll-in:not(.orc-panel-screen-in *, .orc-motion-roll-in *) {
+    animation: $roll-in;
+}
+
+[data-nav] .orc-motion-roll-out:not(.orc-panel-screen-out *, .orc-motion-roll-out *) {
+    animation: $roll-out;
+}
+
+// Success: the icon pops and one ring bursts from it
+[data-nav='inplace'] .orc-motion-pop {
+    animation: orc-motion-pop $slow $pop both;
+}
+
+.orc-motion-ring {
+    @extend %absolute;
+    @extend %inset-0;
+    @extend %orc-corner-full;
+    @extend %border-0-125;
+    @extend %border-solid;
+    @extend %opacity-0;
+    border-color: currentColor;
+    pointer-events: none;
+}
+
+[data-nav='inplace'] .orc-motion-burst {
+    animation: orc-motion-burst 600ms $decelerate both;
+}
+
+// Sheet over sheet: a second sheet rises over the form and drops away, its scrim fading in its own time
+.orc-motion-sheet {
+    animation: orc-motion-sheet-rise $sheet-rise $decelerate both;
+
+    &.orc-motion-sheet-closing {
+        animation: orc-motion-sheet-drop $sheet-drop $accelerate both;
+    }
+}
+
+// A sheet dropping away lets taps through to what's under it
+.cdk-overlay-pane:has(> .orc-motion-sheet-closing) {
+    pointer-events: none;
+}
+
+.orc-motion-scrim {
+    transition-duration: 200ms;
+}
+
+// Reduced motion: no slides, scales or bursts; everything crossfades
+@media (prefers-reduced-motion: reduce) {
+    [data-nav] {
+        .orc-panel-screen-in {
+            #{$moving},
+            #{$label} {
+                animation: $crossfade-in;
+            }
+        }
+
+        .orc-panel-screen-out {
+            #{$moving},
+            #{$label} {
+                animation: $crossfade-out;
+            }
+        }
+
+        .orc-panel-step.orc-panel-screen-in,
+        .orc-form-panel-back-in,
+        .orc-motion-roll-in:not(.orc-panel-screen-in *, .orc-motion-roll-in *),
+        .orc-motion-pop {
+            animation: $crossfade-in;
+        }
+
+        .orc-panel-step.orc-panel-screen-out,
+        .orc-form-panel-back-out,
+        .orc-panel-screen-out .orc-form-panel-back,
+        .orc-motion-roll-out:not(.orc-panel-screen-out *, .orc-motion-roll-out *) {
+            animation: $crossfade-out;
+        }
+
+        .orc-panel-screen-in .orc-panel-row:nth-child(n),
+        .orc-motion-burst {
+            animation: orc-motion-hold 1ms;
+        }
+    }
+
+    .orc-panel-stack > *,
+    .orc-panel-stack > [inert] {
+        #{$moving},
+        #{$bar} {
+            transform: none;
+            transition: opacity $quick linear;
+        }
+    }
+
+    // Still ends, so the sheet leaves the page
+    .orc-motion-sheet {
+        animation: $crossfade-in;
+
+        &.orc-motion-sheet-closing {
+            animation: $crossfade-out;
+        }
+    }
+}
+
+@keyframes orc-motion-hold {
+    to {
+        --orc-motion-hold: 1;
+    }
+}
+
+@keyframes orc-motion-fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes orc-motion-fade-out {
+    to {
+        opacity: 0;
+    }
+}
+
+@keyframes orc-motion-slide-in {
+    from {
+        transform: translateX(var(--orc-motion-x));
+    }
+}
+
+@keyframes orc-motion-slide-out {
+    to {
+        transform: translateX(var(--orc-motion-x));
+    }
+}
+
+@keyframes orc-motion-roll-in {
+    from {
+        transform: translateY(8px);
+    }
+}
+
+@keyframes orc-motion-roll-out {
+    to {
+        transform: translateY(-8px);
+    }
+}
+
+@keyframes orc-motion-row-in {
+    from {
+        transform: translateY(12px);
+    }
+}
+
+@keyframes orc-motion-back-in {
+    from {
+        transform: translateX(30px) scale(0.6);
+    }
+}
+
+@keyframes orc-motion-back-out {
+    to {
+        transform: translateX(30px) scale(0.6);
+    }
+}
+
+@keyframes orc-motion-pop {
+    from {
+        opacity: 0;
+        transform: scale(0.4);
+    }
+}
+
+@keyframes orc-motion-burst {
+    from {
+        opacity: 0.55;
+        transform: scale(1);
+    }
+
+    to {
+        opacity: 0;
+        transform: scale(1.9);
+    }
+}
+
+@keyframes orc-motion-sheet-rise {
+    from {
+        transform: translateY(100%);
+    }
+}
+
+@keyframes orc-motion-sheet-drop {
+    to {
+        transform: translateY(100%);
+    }
+}

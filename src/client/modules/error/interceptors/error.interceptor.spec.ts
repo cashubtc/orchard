@@ -1,6 +1,6 @@
 /* Core Dependencies */
 import {TestBed} from '@angular/core/testing';
-import {HttpClient, provideHttpClient, withInterceptors} from '@angular/common/http';
+import {HttpClient, provideHttpClient, withInterceptors, withXhr} from '@angular/common/http';
 import {HttpTestingController, provideHttpClientTesting} from '@angular/common/http/testing';
 import {Router} from '@angular/router';
 import {of} from 'rxjs';
@@ -21,7 +21,7 @@ describe('errorInterceptor', () => {
 
 		TestBed.configureTestingModule({
 			providers: [
-				provideHttpClient(withInterceptors([errorInterceptor])),
+				provideHttpClient(withXhr(), withInterceptors([errorInterceptor])),
 				provideHttpClientTesting(),
 				{provide: AuthService, useValue: authServiceSpy},
 				{provide: Router, useValue: routerSpy},
@@ -54,7 +54,7 @@ describe('errorInterceptor', () => {
 		});
 
 		const req = httpTesting.expectOne('/api/test');
-		req.flush({errors: [{extensions: {code: 10003}}]});
+		req.flush({errors: [{message: 'AuthenticationExpiredError', extensions: {code: 10003}}]});
 	});
 
 	it('should attempt token refresh on auth error (code 10002) when the request carried a token', () => {
@@ -65,7 +65,7 @@ describe('errorInterceptor', () => {
 		http.get('/api/test', {observe: 'response', headers: {Authorization: 'Bearer stale-token'}}).subscribe();
 
 		const req = httpTesting.expectOne('/api/test');
-		req.flush({errors: [{extensions: {code: 10002}}]});
+		req.flush({errors: [{message: 'AuthenticationError', extensions: {code: 10002}}]});
 
 		const retried_req = httpTesting.expectOne('/api/test');
 		expect(authServiceSpy.refreshToken).toHaveBeenCalledTimes(1);
@@ -84,7 +84,7 @@ describe('errorInterceptor', () => {
 		});
 
 		const req = httpTesting.expectOne('/api/test');
-		req.flush({errors: [{extensions: {code: 10002}}]});
+		req.flush({errors: [{message: 'AuthenticationError', extensions: {code: 10002}}]});
 
 		// No token was on the request — not an expired session: no refresh
 		// attempt, no /auth redirect (would clobber pre-auth deep links like

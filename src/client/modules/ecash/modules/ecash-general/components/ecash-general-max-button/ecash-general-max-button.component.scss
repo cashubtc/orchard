@@ -1,0 +1,11 @@
+@use 'molecule/molecule';
+
+:host {
+	@extend %flex;
+	@extend %flex-shrink-0;
+}
+
+.ecash-max-button {
+	@extend %flex-justify-center;
+	min-width: 3.5rem;
+}

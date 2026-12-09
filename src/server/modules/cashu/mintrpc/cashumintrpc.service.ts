@@ -1,6 +1,7 @@
 /* Core Dependencies */
 import {Injectable, Logger, type OnModuleInit} from '@nestjs/common';
 import {ConfigService} from '@nestjs/config';
+import {EventEmitter2} from '@nestjs/event-emitter';
 /* Vendor Dependencies */
 import {Metadata, type ServiceError, status} from '@grpc/grpc-js';
 /* Application Dependencies */
@@ -9,12 +10,14 @@ import {NutshellService} from '#server/modules/cashu/nutshell/nutshell.service';
 import {OrchardErrorCode} from '#server/modules/error/error.types';
 import {MintType} from '#server/modules/cashu/cashu.enums';
 /* Local Dependencies */
-import type {CashuMintInfoRpc} from './cashumintrpc.types.js';
+import type {CashuMintInfoRpc, CashuMintWalletBalanceRpc} from './cashumintrpc.types.js';
+import {CASHU_MINT_URLS_UPDATED} from './cashumintrpc.constants.js';
 
 @Injectable()
 export class CashuMintRpcService implements OnModuleInit {
 	private readonly logger = new Logger(CashuMintRpcService.name);
 	private grpc_client: any = null;
+	private grpc_wallet_client: any = null;
 	private grpc_metadata: Metadata = new Metadata();
 	private type: MintType;
 
@@ -22,6 +25,7 @@ export class CashuMintRpcService implements OnModuleInit {
 		private configService: ConfigService,
 		private cdkService: CdkService,
 		private nutshellService: NutshellService,
+		private eventEmitter: EventEmitter2,
 	) {}
 
 	public onModuleInit() {
@@ -33,17 +37,23 @@ export class CashuMintRpcService implements OnModuleInit {
 	private initializeGrpcClient() {
 		if (this.type === 'cdk') {
 			this.grpc_client = this.cdkService.initializeGrpcClient();
+			this.grpc_wallet_client = this.cdkService.initializeWalletClient();
 			this.grpc_metadata.set('x-cdk-protocol-version', '1.0.0');
 		}
 		if (this.type === 'nutshell') this.grpc_client = this.nutshellService.initializeGrpcClient();
 	}
 
-	private makeGrpcRequest(method: string, request: any): Promise<any> {
-		if (!this.grpc_client) throw OrchardErrorCode.MintRpcConnectionError;
+	/** Whether a management client was built for the configured mint */
+	isConfigured(): boolean {
+		return this.type != null && this.grpc_client != null;
+	}
+
+	private makeGrpcRequest(method: string, request: any, client: any = this.grpc_client): Promise<any> {
+		if (!client) throw OrchardErrorCode.MintRpcConnectionError;
 
 		return new Promise((resolve, reject) => {
-			if (!(method in this.grpc_client)) reject(OrchardErrorCode.MintSupportError);
-			this.grpc_client[method](request, this.grpc_metadata, (error: ServiceError | null, response: any) => {
+			if (!(method in client)) reject(OrchardErrorCode.MintSupportError);
+			client[method](request, this.grpc_metadata, (error: ServiceError | null, response: any) => {
 				if (error) {
 					this.logger.debug(`gRPC error: ${error.message}`);
 
@@ -102,11 +112,18 @@ export class CashuMintRpcService implements OnModuleInit {
 	}
 
 	async addUrl({url}: {url: string}): Promise<{}> {
-		return this.makeGrpcRequest('AddUrl', {url});
+		return this.updateUrls('AddUrl', url);
 	}
 
 	async removeUrl({url}: {url: string}): Promise<{}> {
-		return this.makeGrpcRequest('RemoveUrl', {url});
+		return this.updateUrls('RemoveUrl', url);
+	}
+
+	/** Add or remove a URL the mint publishes, announcing the change once the mint accepts it */
+	private async updateUrls(method: 'AddUrl' | 'RemoveUrl', url: string): Promise<{}> {
+		const response = await this.makeGrpcRequest(method, {url});
+		this.eventEmitter.emit(CASHU_MINT_URLS_UPDATED);
+		return response;
 	}
 
 	async addContact({method, info}: {method: string; info: string}): Promise<{}> {
@@ -204,5 +221,18 @@ export class CashuMintRpcService implements OnModuleInit {
 		// Nullish, not undefined-only: an explicit null would encode as proto3 0 (epoch), stamping a bogus expiry.
 		if (final_expiry != null) request.final_expiry = final_expiry;
 		return this.makeGrpcRequest('RotateNextKeyset', request);
+	}
+
+	/** Balance of the mint's own on-chain wallet, or null when the mint has none configured; cdk only */
+	async getMintWalletBalance(): Promise<CashuMintWalletBalanceRpc | null> {
+		if (this.type !== 'cdk')
+			throw {code: OrchardErrorCode.MintSupportError, details: 'On-chain wallets are only supported in CDK mints'};
+		try {
+			return await this.makeGrpcRequest('GetBalance', {}, this.grpc_wallet_client);
+		} catch (error) {
+			// cdk's wallet service fails this precondition only when no on-chain wallet is configured
+			if ((error as ServiceError)?.code === status.FAILED_PRECONDITION) return null;
+			throw error;
+		}
 	}
 }

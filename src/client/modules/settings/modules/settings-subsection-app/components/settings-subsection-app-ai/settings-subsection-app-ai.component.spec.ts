@@ -1,6 +1,10 @@
 /* Core Dependencies */
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {FormGroup, FormControl} from '@angular/forms';
+/* Vendor Dependencies */
+import {of} from 'rxjs';
+/* Application Dependencies */
+import {FormPanelService} from '@client/modules/form/services/form-panel/form-panel.service';
 /* Native Dependencies */
 import {OrcSettingsSubsectionAppModule} from '@client/modules/settings/modules/settings-subsection-app/settings-subsection-app.module';
 /* Local Dependencies */
@@ -9,10 +13,13 @@ import {SettingsSubsectionAppAiComponent} from './settings-subsection-app-ai.com
 describe('SettingsSubsectionAppAiComponent', () => {
 	let component: SettingsSubsectionAppAiComponent;
 	let fixture: ComponentFixture<SettingsSubsectionAppAiComponent>;
+	let form_panel_service: {open: jasmine.Spy};
 
 	beforeEach(async () => {
+		form_panel_service = {open: jasmine.createSpy('open').and.returnValue({afterClosed: () => of(undefined)})};
 		await TestBed.configureTestingModule({
 			imports: [OrcSettingsSubsectionAppModule],
+			providers: [{provide: FormPanelService, useValue: form_panel_service}],
 		}).compileComponents();
 
 		fixture = TestBed.createComponent(SettingsSubsectionAppAiComponent);
@@ -36,5 +43,11 @@ describe('SettingsSubsectionAppAiComponent', () => {
 
 	it('should create', () => {
 		expect(component).toBeTruthy();
+	});
+
+	it('opens a new agent job without an agent', () => {
+		component.onOpenAgentSettings({id: 'new'}, 'jobcreate');
+		const [, {data}] = form_panel_service.open.calls.mostRecent().args;
+		expect(data.agent).toBeNull();
 	});
 });

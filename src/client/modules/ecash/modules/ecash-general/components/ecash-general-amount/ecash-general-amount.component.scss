@@ -1,0 +1,16 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+:host {
+	@extend %flex;
+	@extend %flex-column;
+	@extend %flex-items-center;
+	@extend %flex-gap-0-5;
+	@extend %w-full;
+}
+
+// Held at one line's height so a note appearing never shifts the layout
+.ecash-amount-note {
+	@extend %w-full;
+	min-height: 1.125rem;
+}

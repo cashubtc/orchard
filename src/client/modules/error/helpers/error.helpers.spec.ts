@@ -1,7 +1,14 @@
 /* Core Dependencies */
 import {HttpErrorResponse} from '@angular/common/http';
 /* Native Dependencies */
-import {CONNECTION_ERROR_CODE, formatOrchardError, isAuthRedirectError, toConnectionError} from './error.helpers';
+import {
+	CONNECTION_ERROR_CODE,
+	formatOrchardError,
+	getRequestErrorDescription,
+	getRequestErrorMessage,
+	isAuthRedirectError,
+	toConnectionError,
+} from './error.helpers';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
 
 describe('Orchard error formatting', () => {
@@ -27,6 +34,11 @@ describe('Orchard error formatting', () => {
 	it('also gives existing RPC connection errors friendly toast wording', () => {
 		const error = new OrchardErrors([{message: 'MintRpcConnectionError', extensions: {code: 40005}}]).errors[0];
 		expect(error.getFullError()).toBe('Orchard was unable to connect to the mint RPC : 40005');
+	});
+
+	it('explains a throttled request instead of naming the throttler', () => {
+		const error = new OrchardErrors([{message: 'ThrottlerError', extensions: {code: 10005}}]).errors[0];
+		expect(formatOrchardError(error).description).toBe('Too many attempts, please try again later.');
 	});
 
 	it('retains the message and code for errors outside the public message catalog', () => {
@@ -58,6 +70,33 @@ describe('isAuthRedirectError', () => {
 	it('ignores Orchard errors and non-objects', () => {
 		const orchard_error = new OrchardErrors([{message: 'MintRpcActionError', extensions: {code: 40006}}]);
 		for (const error of [orchard_error, null, undefined, 'auth_error', 40006]) expect(isAuthRedirectError(error)).toBeFalse();
+	});
+});
+
+describe('getRequestErrorMessage', () => {
+	it("gives Orchard's own error with its code", () => {
+		const errors = new OrchardErrors([{message: 'EcashWalletError', extensions: {code: 70001, details: 'Mint not found'}}]);
+		expect(getRequestErrorMessage(errors)).toBe('Mint not found : 70001');
+	});
+
+	it("explains a request that never reached Orchard's server", () => {
+		expect(getRequestErrorMessage(new HttpErrorResponse({status: 0}))).toBe(
+			"Orchard's server did not respond. Check that it is running, then retry.",
+		);
+	});
+
+	it('stays quiet while the session redirect handles the failure', () => {
+		expect(getRequestErrorMessage({type: 'auth_error'})).toBeNull();
+	});
+});
+
+describe('getRequestErrorDescription', () => {
+	it("gives Orchard's own error without its code, or why the server couldn't be reached", () => {
+		const errors = new OrchardErrors([{message: 'EcashWalletError', extensions: {code: 70001, details: 'Mint not found'}}]);
+		expect(getRequestErrorDescription(errors)).toBe('Mint not found');
+		expect(getRequestErrorDescription(new HttpErrorResponse({status: 0}))).toBe(
+			"Orchard's server did not respond. Check that it is running, then retry.",
+		);
 	});
 });
 

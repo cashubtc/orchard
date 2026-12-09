@@ -1,0 +1,23 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+// The wallet page's balance and actions: side by side on desktop in its proportions, stacked elsewhere
+.ecash-enabled-container {
+	@extend %flex;
+	@extend %flex-column;
+	@extend %flex-gap-2;
+
+	&.desktop {
+		@extend %flex-row;
+		@extend %flex-items-start;
+
+		.ecash-enabled-balance {
+			@extend %w-min-0;
+			flex: 1.7 1 0;
+		}
+
+		.ecash-enabled-actions {
+			@extend %flex-1;
+		}
+	}
+}

@@ -3,6 +3,7 @@
     #{$c}font-weight-extra-light { font-weight: 200; }
     #{$c}font-weight-light { font-weight: 300; }
     #{$c}font-weight-regular { font-weight: 400; }
+    #{$c}font-weight-medium { font-weight: 500; }
     #{$c}font-weight-semi-bold { font-weight: 600; }
     #{$c}font-weight-bold { font-weight: 700; }
 
@@ -18,6 +19,7 @@
 
     // Font Family
     #{$c}font-family-inherit { font-family: inherit; }
+    #{$c}font-family-mono { font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace; }
 
     // Text Alignment
     #{$c}text-center { text-align: center; }

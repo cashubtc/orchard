@@ -1,0 +1,62 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+:host {
+	@extend %flex;
+	@extend %flex-column;
+	@extend %flex-items-center;
+	@extend %flex-gap-0-5;
+	@extend %w-full;
+}
+
+// A square the camera fills, or the reason it can't, on the surface the panel's cards use
+.scan-view-frame {
+	@extend %relative;
+	@extend %flex;
+	@extend %flex-column;
+	@extend %flex-items-center;
+	@extend %flex-justify-center;
+	@extend %flex-gap-0-5;
+	@extend %w-full;
+	@extend %overflow-hidden;
+	@extend %orc-corner-extra-large;
+	@extend %orc-surface-container-bg;
+	@extend %text-center;
+	@extend %p-2;
+	max-width: 22.5rem;
+	aspect-ratio: 1;
+	box-sizing: border-box;
+}
+
+.scan-view-video {
+	@extend %absolute;
+	@extend %inset-0;
+	@extend %w-full;
+	@extend %h-full;
+	object-fit: cover;
+}
+
+.scan-view-text {
+	max-width: 16.25rem;
+}
+
+// Viewfinder corners, in the primary colour their borders take from the text colour
+.scan-view-corner {
+	@extend %absolute;
+	@extend %border-solid;
+	width: 2.75rem;
+	height: 2.75rem;
+	border-width: 0;
+
+	@each $v in top, bottom {
+		@each $h in left, right {
+			&.#{$v}-#{$h} {
+				#{$v}: 1.75rem;
+				#{$h}: 1.75rem;
+				border-#{$v}-width: 3px;
+				border-#{$h}-width: 3px;
+				border-#{$v}-#{$h}-radius: var(--mat-sys-corner-large);
+			}
+		}
+	}
+}

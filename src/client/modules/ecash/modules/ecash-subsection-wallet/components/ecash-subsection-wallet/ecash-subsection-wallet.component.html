@@ -1,0 +1,67 @@
+<div class="ecash-wallet-container" [class.desktop]="device_type() === 'desktop'">
+	@if (device_type() === 'desktop') {
+		<div class="ecash-wallet-column">
+			<ng-container *ngTemplateOutlet="balance"></ng-container>
+			<ng-container *ngTemplateOutlet="wallet_mints"></ng-container>
+		</div>
+		<div class="ecash-wallet-column ecash-wallet-column-side">
+			<ng-container *ngTemplateOutlet="actions"></ng-container>
+			<ng-container *ngTemplateOutlet="activity"></ng-container>
+		</div>
+	} @else {
+		<ng-container *ngTemplateOutlet="balance"></ng-container>
+		<ng-container *ngTemplateOutlet="actions"></ng-container>
+		<ng-container *ngTemplateOutlet="wallet_mints"></ng-container>
+		<ng-container *ngTemplateOutlet="activity"></ng-container>
+	}
+</div>
+
+<ng-template #balance>
+	<orc-ecash-general-balance
+		[balances]="balances()"
+		[mints]="mints()"
+		[loading]="loading_balances()"
+		[bitcoin_oracle_enabled]="bitcoin_oracle_enabled"
+		[bitcoin_oracle_price]="bitcoin_oracle_price()"
+		[device_type]="device_type()"
+		[selected]="page_unit()"
+		[backup_due]="backup_due()"
+		(select)="onSelectUnit($event)"
+		(backup)="onBackup()"
+	></orc-ecash-general-balance>
+</ng-template>
+
+<ng-template #actions>
+	<orc-ecash-general-actions
+		[can_issue]="can_issue()"
+		[issue_blocked]="issue_blocked()"
+		[can_send]="can_send()"
+		[device_type]="device_type()"
+		(issue)="onIssue()"
+		(send)="onSend()"
+		(receive)="onReceive()"
+	></orc-ecash-general-actions>
+</ng-template>
+
+<ng-template #wallet_mints>
+	<orc-ecash-general-mints
+		[mints]="mints()"
+		[statuses]="mint_statuses()"
+		[balances]="balances()"
+		[reserves]="mint_reserves()"
+		[loading]="loading_mints()"
+		[loading_statuses]="loading_mint_statuses()"
+		(add)="onAddMint()"
+		(view)="onViewMint($event)"
+	></orc-ecash-general-mints>
+</ng-template>
+
+<ng-template #activity>
+	<orc-ecash-general-activity
+		[operations]="operations()"
+		[loading]="loading_operations()"
+		[bitcoin_oracle_enabled]="bitcoin_oracle_enabled"
+		[bitcoin_oracle_price]="bitcoin_oracle_price()"
+		(open)="onOpenOperation($event)"
+	></orc-ecash-general-activity>
+</ng-template>
