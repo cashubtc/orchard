@@ -23,8 +23,11 @@ export class FetchService implements OnModuleDestroy {
 	constructor(private configService: ConfigService) {
 		const server_proxy = this.configService.get('server.proxy');
 		if (!server_proxy) return;
-		this.logger.log(`Using tor proxy for external requests: ${server_proxy}`);
-		this.agent = new SocksProxyAgent(server_proxy);
+		/* socks5: and socks4: resolve hostnames locally, outside Tor; their remote-resolving forms don't */
+		const proxy = server_proxy.replace(/^socks5:/i, 'socks5h:').replace(/^socks4:/i, 'socks4a:');
+		if (proxy !== server_proxy) this.logger.warn(`TOR_PROXY_SERVER resolves DNS outside Tor; using ${proxy}`);
+		this.logger.log(`Using tor proxy for external requests: ${proxy}`);
+		this.agent = new SocksProxyAgent(proxy);
 	}
 
 	/**
