@@ -2,7 +2,7 @@
 import {LOCALE_ID, NgModule, inject, provideAppInitializer} from '@angular/core';
 import {RouterOutlet as CoreRouterOutlet} from '@angular/router';
 import {BrowserModule as CoreBrowserModule} from '@angular/platform-browser';
-import {provideHttpClient, withInterceptors} from '@angular/common/http';
+import {provideHttpClient, withInterceptors, withXhr} from '@angular/common/http';
 import {registerLocaleData} from '@angular/common';
 import localeAr from '@angular/common/locales/ar';
 import localeBn from '@angular/common/locales/bn';
@@ -84,7 +84,7 @@ for (const data of [
 				return Intl.DateTimeFormat().resolvedOptions().locale;
 			},
 		},
-		provideHttpClient(withInterceptors([authInterceptor, errorInterceptor])),
+		provideHttpClient(withXhr(), withInterceptors([authInterceptor, errorInterceptor])),
 		provideLuxonDateAdapter(),
 		provideAppInitializer(() => {
 			const settingAppService = inject(SettingAppService);

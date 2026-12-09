@@ -1,5 +1,14 @@
 /* Core Dependencies */
-import {Component, EnvironmentInjector, Injector, ViewContainerRef, WritableSignal, createEnvironmentInjector, signal} from '@angular/core';
+import {
+	Component,
+	EnvironmentInjector,
+	Injector,
+	ViewContainerRef,
+	WritableSignal,
+	createEnvironmentInjector,
+	signal,
+	ChangeDetectionStrategy,
+} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 /* Vendor Dependencies */
 import {Subject} from 'rxjs';
@@ -11,7 +20,7 @@ import {FormPanelService} from './form-panel.service';
 import {FormPanelRef} from './form-panel-ref';
 import {FORM_PANEL_COMPONENT, FORM_PANEL_DATA} from './form-panel.types';
 
-@Component({selector: 'orc-test-panel', template: ''})
+@Component({selector: 'orc-test-panel', changeDetection: ChangeDetectionStrategy.Eager, template: ''})
 class TestPanelComponent {}
 
 describe('FormPanelService', () => {

@@ -1,5 +1,5 @@
 import {TestBed} from '@angular/core/testing';
-import {CanMatchFn, Route, UrlSegment} from '@angular/router';
+import {CanMatchFn, PartialMatchRouteSnapshot, Route, UrlSegment} from '@angular/router';
 
 import {ConfigService} from '@client/modules/config/services/config.service';
 
@@ -12,6 +12,7 @@ describe('mintMetricsGuard', () => {
 
 	const route = {} as Route;
 	const segments = [] as UrlSegment[];
+	const current_snapshot = {} as PartialMatchRouteSnapshot;
 
 	beforeEach(() => {
 		config_service_mock = {config: {mint: {metrics: true}}};
@@ -25,11 +26,11 @@ describe('mintMetricsGuard', () => {
 	});
 
 	it('should match the system route when mint metrics are configured', () => {
-		expect(executeGuard(route, segments)).toBeTrue();
+		expect(executeGuard(route, segments, current_snapshot)).toBeTrue();
 	});
 
 	it('should not match the system route when mint metrics are not configured', () => {
 		config_service_mock.config.mint.metrics = false;
-		expect(executeGuard(route, segments)).toBeFalse();
+		expect(executeGuard(route, segments, current_snapshot)).toBeFalse();
 	});
 });

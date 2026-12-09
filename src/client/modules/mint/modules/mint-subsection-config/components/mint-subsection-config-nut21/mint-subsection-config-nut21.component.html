@@ -9,7 +9,7 @@
 								<mat-form-field appearance="fill" class="w-full orc-dynamic-form-field orc-cold-form-field">
 									<mat-label>OpenID Discovery URL</mat-label>
 									<textarea
-										[value]="nut21()?.openid_discovery"
+										[value]="nut21()?.openid_discovery ?? ''"
 										matInput
 										[disabled]="true"
 										[formAutogrow]="true"
@@ -37,7 +37,7 @@
 								<div class="orc-small-form-field-wrapper">
 									<mat-form-field appearance="fill" class="w-full orc-dynamic-form-field orc-cold-form-field">
 										<mat-label>Client ID</mat-label>
-										<input type="text" [value]="nut21()?.client_id" matInput [disabled]="true" />
+										<input type="text" [value]="nut21()?.client_id ?? ''" matInput [disabled]="true" />
 									</mat-form-field>
 								</div>
 							</orc-form-field-dynamic>
