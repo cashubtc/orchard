@@ -301,8 +301,9 @@ export class CashuMintDatabaseService implements OnModuleInit {
 		});
 	}
 
+	/** Dumps the mint database as a pg_dump custom-format archive */
 	private async createBackupPostgres(): Promise<Buffer> {
-		const backup_path = path.resolve('data/tmp/postgres-backup.sql');
+		const backup_path = path.resolve('data/tmp/postgres-backup.dump');
 		try {
 			const connection_string = this.configService.get('cashu.database');
 			const {host, port, username, password, db_name} = this.parsePostgresConnection(connection_string);
@@ -312,8 +313,7 @@ export class CashuMintDatabaseService implements OnModuleInit {
 				`--port=${port}`,
 				`--username=${username}`,
 				`--dbname=${db_name}`,
-				`--clean`,
-				`--if-exists`,
+				`--format=custom`,
 				`--file=${backup_path}`,
 			];
 
@@ -343,25 +343,41 @@ export class CashuMintDatabaseService implements OnModuleInit {
 		}
 	}
 
+	/** Restores a pg_dump custom-format archive with pg_restore; any other file is refused */
 	private async restoreBackupPostgres(filebase64: string): Promise<void> {
-		const restore_path = path.resolve('data/tmp/postgres-restore.sql');
+		const database_buffer: Buffer = Buffer.from(filebase64, 'base64');
+		if (database_buffer.subarray(0, 5).toString('latin1') !== 'PGDMP') {
+			this.logger.error('Invalid file: Not a pg_dump custom-format archive');
+			throw {
+				code: OrchardErrorCode.MintDatabaseRestoreInvalidError,
+				details: 'Not a pg_dump archive; restore .sql backups with psql',
+			};
+		}
+		const restore_path = path.resolve('data/tmp/postgres-restore.dump');
 		try {
-			const database_buffer: Buffer = Buffer.from(filebase64, 'base64');
 			await fs.writeFile(restore_path, database_buffer);
 			const connection_string = this.configService.get('cashu.database');
 			const {host, port, username, password, db_name} = this.parsePostgresConnection(connection_string);
 			const env = {...process.env, PGPASSWORD: password};
-			const args = [`--host=${host}`, `--port=${port}`, `--username=${username}`, `--dbname=${db_name}`, `--file=${restore_path}`];
+			const args = [
+				`--host=${host}`,
+				`--port=${port}`,
+				`--username=${username}`,
+				`--dbname=${db_name}`,
+				`--clean`,
+				`--if-exists`,
+				restore_path,
+			];
 			await new Promise<void>((resolve, reject) => {
-				const psql_process = spawn(`psql`, args, {
+				const pg_restore_process = spawn(`pg_restore`, args, {
 					env,
 					stdio: ['ignore', 'pipe', 'inherit'],
 				});
-				psql_process.on('close', (code) => {
+				pg_restore_process.on('close', (code) => {
 					if (code === 0) resolve();
 					else reject(OrchardErrorCode.MintDatabaseRestoreError);
 				});
-				psql_process.on('error', (error) => {
+				pg_restore_process.on('error', (error) => {
 					reject(error);
 				});
 			});
