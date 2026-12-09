@@ -23,11 +23,11 @@ import {EcashOperation} from '@client/modules/ecash/classes/ecash-operation.clas
 import {EcashMintQuote} from '@client/modules/ecash/classes/ecash-mint-quote.class';
 import {EcashSeed} from '@client/modules/ecash/classes/ecash-seed.class';
 import {EcashGeneralBackupComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-backup/ecash-general-backup.component';
-import {EcashGeneralIssueComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-issue/ecash-general-issue.component';
-import {EcashGeneralMintAddComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-mint-add/ecash-general-mint-add.component';
-import {EcashGeneralMintViewComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-mint-view/ecash-general-mint-view.component';
-import {EcashGeneralSendReceiveComponent} from '@client/modules/ecash/modules/ecash-general/components/ecash-general-send-receive/ecash-general-send-receive.component';
 import {EcashWalletIntent} from '@client/modules/ecash/modules/ecash-general/types/ecash-general.types';
+import {EcashSubsectionWalletIssueComponent} from '@client/modules/ecash/modules/ecash-subsection-wallet/components/ecash-subsection-wallet-issue/ecash-subsection-wallet-issue.component';
+import {EcashSubsectionWalletMintAddComponent} from '@client/modules/ecash/modules/ecash-subsection-wallet/components/ecash-subsection-wallet-mint-add/ecash-subsection-wallet-mint-add.component';
+import {EcashSubsectionWalletMintViewComponent} from '@client/modules/ecash/modules/ecash-subsection-wallet/components/ecash-subsection-wallet-mint-view/ecash-subsection-wallet-mint-view.component';
+import {EcashSubsectionWalletSendReceiveComponent} from '@client/modules/ecash/modules/ecash-subsection-wallet/components/ecash-subsection-wallet-send-receive/ecash-subsection-wallet-send-receive.component';
 /* Shared Dependencies */
 import {UserRole, WalletOperationState, WalletOperationType} from '@shared/generated.types';
 /* Local Dependencies */
@@ -133,9 +133,9 @@ describe('EcashSubsectionWalletComponent', () => {
 
 	it('stacks the cards in one column off desktop, and in two independent columns on desktop', async () => {
 		await create();
-		const selector = 'orc-ecash-general-balance, orc-ecash-general-actions, orc-ecash-general-mints, orc-ecash-general-activity';
-		const cards = (root: Element) =>
-			Array.from(root.querySelectorAll(selector), (card) => card.tagName.toLowerCase().replace('orc-ecash-general-', ''));
+		const selector =
+			'orc-ecash-general-balance, orc-ecash-general-actions, orc-ecash-subsection-wallet-mints, orc-ecash-subsection-wallet-activity';
+		const cards = (root: Element) => Array.from(root.querySelectorAll(selector), (card) => card.localName.split('-').at(-1));
 
 		component.device_type.set('mobile');
 		fixture.detectChanges();
@@ -207,7 +207,7 @@ describe('EcashSubsectionWalletComponent', () => {
 
 		component.onIssue();
 		const [panel, {data}] = form_panel_service.open.calls.mostRecent().args;
-		expect(panel).toBe(EcashGeneralIssueComponent);
+		expect(panel).toBe(EcashSubsectionWalletIssueComponent);
 		expect(data.mint).toBe(mints[0]);
 		expect(data.reserves()).toBe(reserves);
 		expect(data.status().state).toBe('disabled');
@@ -226,7 +226,7 @@ describe('EcashSubsectionWalletComponent', () => {
 		form_panel_service.open.and.returnValue({afterClosed: () => of(false)});
 		component.onReceive();
 		const [panel, {data}] = form_panel_service.open.calls.mostRecent().args;
-		expect(panel).toBe(EcashGeneralSendReceiveComponent);
+		expect(panel).toBe(EcashSubsectionWalletSendReceiveComponent);
 		expect(data.direction).toBe('receive');
 		expect(data.mints()).toEqual(mints);
 		expect(data.balances()).toEqual(balances);
@@ -254,7 +254,7 @@ describe('EcashSubsectionWalletComponent', () => {
 		form_panel_service.open.and.returnValue({afterClosed: () => of(false)});
 		component.onSend();
 		const [panel, {data}] = form_panel_service.open.calls.mostRecent().args;
-		expect(panel).toBe(EcashGeneralSendReceiveComponent);
+		expect(panel).toBe(EcashSubsectionWalletSendReceiveComponent);
 		expect(data.direction).toBe('send');
 		expect(data.unit).toBe('usd');
 		expect(data.balances()).toEqual(held);
@@ -282,7 +282,7 @@ describe('EcashSubsectionWalletComponent', () => {
 		data.receive();
 		expect(form_panel_service.open.calls.mostRecent().args[1].data.direction).toBe('receive');
 		data.issue();
-		expect(form_panel_service.open.calls.mostRecent().args[0]).toBe(EcashGeneralIssueComponent);
+		expect(form_panel_service.open.calls.mostRecent().args[0]).toBe(EcashSubsectionWalletIssueComponent);
 		data.add_url();
 		expect(form_panel_service.close).toHaveBeenCalled();
 		expect(router.navigate).toHaveBeenCalledWith(['/mint', 'info']);
@@ -428,7 +428,7 @@ describe('EcashSubsectionWalletComponent', () => {
 		const sent = new EcashOperation({...operation, type: WalletOperationType.Send, state: WalletOperationState.Pending});
 		component.onOpenOperation(sent);
 		const [panel, {data}] = form_panel_service.open.calls.mostRecent().args;
-		expect(panel).toBe(EcashGeneralSendReceiveComponent);
+		expect(panel).toBe(EcashSubsectionWalletSendReceiveComponent);
 		expect(data.direction).toBe('send');
 		expect(data.sent).toBe(sent);
 
@@ -497,7 +497,7 @@ describe('EcashSubsectionWalletComponent', () => {
 		form_panel_service.open.and.returnValue({afterClosed: () => of(undefined)});
 		component.onAddMint();
 		const [panel, {data}] = form_panel_service.open.calls.mostRecent().args;
-		expect(panel).toBe(EcashGeneralMintAddComponent);
+		expect(panel).toBe(EcashSubsectionWalletMintAddComponent);
 		expect(data.mints()).toEqual(mints);
 		expect(ecash_service.loadMints).not.toHaveBeenCalled();
 
@@ -517,7 +517,7 @@ describe('EcashSubsectionWalletComponent', () => {
 		form_panel_service.open.and.returnValue({afterClosed: () => of(undefined)});
 		component.onViewMint(mints[0]);
 		const [panel, {data}] = form_panel_service.open.calls.mostRecent().args;
-		expect(panel).toBe(EcashGeneralMintViewComponent);
+		expect(panel).toBe(EcashSubsectionWalletMintViewComponent);
 		expect(data.mint()).toBe(mints[0]);
 		expect(data.balances()).toEqual(balances);
 		expect(data.checked_at()).toBeNull();
@@ -598,7 +598,7 @@ describe('EcashSubsectionWalletComponent', () => {
 		expect(component.page_unit()).toBe('usd');
 		expect(form_panel_service.open).toHaveBeenCalledTimes(1);
 		const [panel, {data}] = form_panel_service.open.calls.mostRecent().args;
-		expect(panel).toBe(EcashGeneralSendReceiveComponent);
+		expect(panel).toBe(EcashSubsectionWalletSendReceiveComponent);
 		expect([data.direction, data.unit]).toEqual(['receive', 'usd']);
 
 		fixture.detectChanges();
