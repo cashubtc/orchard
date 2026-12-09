@@ -67,7 +67,9 @@ describe('PublicUrlService', () => {
 
 	it('handles network errors and returns defaults', async () => {
 		fetchService.fetchPublic.mockRejectedValue(new Error('boom'));
+		const warn = jest.spyOn(publicUrlService['logger'], 'warn').mockImplementation(() => undefined);
 		const result = await publicUrlService.getUrlsData(['https://bad/x']);
+		expect(warn).toHaveBeenCalledWith('URL check failed for https://bad/x: boom');
 		expect(result[0]).toBeInstanceOf(OrchardPublicUrl);
 		expect(result[0].status).toBe(null);
 		expect(result[0].has_data).toBe(false);

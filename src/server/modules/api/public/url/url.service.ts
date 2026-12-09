@@ -44,7 +44,8 @@ export class PublicUrlService {
 				signal: AbortSignal.timeout(this.FETCH_TIMEOUT),
 				size: this.FETCH_MAX_BYTES,
 			});
-		} catch {
+		} catch (error) {
+			this.logger.warn(`URL check failed for ${url}: ${error instanceof Error ? error.message : error}`);
 			return new OrchardPublicUrl(url, null, ip_address, has_data);
 		}
 

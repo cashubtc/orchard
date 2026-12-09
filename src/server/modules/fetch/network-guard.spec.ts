@@ -45,6 +45,8 @@ describe('network-guard', () => {
 	});
 
 	describe('assertPublicHost', () => {
+		afterEach(() => jest.restoreAllMocks());
+
 		it('rejects loopback IPs', async () => {
 			await expect(assertPublicHost('127.0.0.1')).rejects.toThrow('private/reserved');
 			await expect(assertPublicHost('127.255.255.255')).rejects.toThrow('private/reserved');
@@ -105,13 +107,11 @@ describe('network-guard', () => {
 				{address: 'fd00::7', family: 6},
 			] as any);
 			await expect(assertPublicHost('mint.example')).rejects.toThrow("private/reserved IP 'fd00::7'");
-			jest.restoreAllMocks();
 		});
 
 		it('returns null for a host that does not resolve', async () => {
 			jest.spyOn(dns, 'lookup').mockRejectedValue(new Error('ENOTFOUND'));
 			expect(await assertPublicHost('typo.example')).toBeNull();
-			jest.restoreAllMocks();
 		});
 	});
 

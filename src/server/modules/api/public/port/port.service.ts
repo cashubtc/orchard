@@ -5,7 +5,7 @@ import * as net from 'net';
 /* Vendor Dependencies */
 import {SocksClient} from 'socks';
 /* Application Dependencies */
-import {assertPublicHost} from '#server/modules/fetch/network-guard';
+import {assertPublicHost, lookupPublic} from '#server/modules/fetch/network-guard';
 /* Local Dependencies */
 import {OrchardPublicPort} from './port.model.js';
 import {PublicPortInput} from './port.input.js';
@@ -60,7 +60,7 @@ export class PublicPortService {
 			if (address === null) {
 				return new OrchardPublicPort(host, port, false, 'Could not resolve host', null);
 			}
-			return await this.testPortDirect(host, address, port);
+			return await this.testPortDirect(host, port);
 		} catch (error) {
 			const message = error instanceof Error ? error.message : 'Unknown error';
 			this.logger.warn(`TCP test failed for ${host}:${port}: ${message}`);
@@ -68,8 +68,8 @@ export class PublicPortService {
 		}
 	}
 
-	/** Direct TCP connect via net.Socket to the address the guard checked, reported under the host asked for */
-	private testPortDirect(host: string, address: string, port: number): Promise<OrchardPublicPort> {
+	/** Direct TCP connect via net.Socket, falling back across the host's addresses and refusing any private one it would dial */
+	private testPortDirect(host: string, port: number): Promise<OrchardPublicPort> {
 		return new Promise((resolve) => {
 			const start = Date.now();
 			const socket = new net.Socket();
@@ -91,7 +91,7 @@ export class PublicPortService {
 				resolve(new OrchardPublicPort(host, port, false, err.message, null));
 			});
 
-			socket.connect(port, address);
+			socket.connect({port, host: host.replace(/^\[|\]$/g, ''), lookup: lookupPublic});
 		});
 	}
 

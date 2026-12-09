@@ -4,7 +4,7 @@ import {ConfigService} from '@nestjs/config';
 import {Agent as HttpAgent} from 'http';
 import {Agent as HttpsAgent} from 'https';
 /* Vendor Dependencies */
-import fetch, {Response} from 'node-fetch';
+import fetch, {Response, type RequestInit} from 'node-fetch';
 import {SocksProxyAgent} from 'socks-proxy-agent';
 /* Local Dependencies */
 import {assertPublicDestination, isLocalAddress, lookupPublic} from './network-guard.js';
@@ -43,18 +43,20 @@ export class FetchService implements OnModuleDestroy {
 	/**
 	 * Fetch from public addresses only, checking the destination of every redirect hop
 	 * @param {string} url - URL to fetch
-	 * @param {any} options - Fetch options (signal, size, etc.); redirects are followed here, up to PUBLIC_REDIRECTS_MAX
+	 * @param {Pick<RequestInit, 'signal' | 'size'>} options - Timeout signal and body size cap; always a plain GET, redirects followed here up to PUBLIC_REDIRECTS_MAX
 	 * @returns {Promise<Response>} The final response, or the last redirect once the limit is reached
 	 * @throws Error if a hop is refused or its host doesn't resolve
 	 */
-	async fetchPublic(url: string, options?: any): Promise<Response> {
+	async fetchPublic(url: string, options: Pick<RequestInit, 'signal' | 'size'> = {}): Promise<Response> {
+		const {signal, size} = options;
 		let target = url;
 		for (let hops = 0; ; hops++) {
 			if (!(await assertPublicDestination(target, !!this.agent)))
 				throw new Error(`Could not resolve host ${new URL(target).hostname}`);
-			const response = await this.fetchWithProxy(target, {...options, redirect: 'manual'}, true);
+			const response = await this.fetchWithProxy(target, {signal, size, redirect: 'manual'}, true);
 			const location = response.status >= 300 && response.status < 400 ? response.headers.get('location') : null;
 			if (!location || hops >= PUBLIC_REDIRECTS_MAX) return response;
+			response.body?.resume();
 			target = new URL(location, target).href;
 		}
 	}

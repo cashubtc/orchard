@@ -60,18 +60,21 @@ describe('FetchService', () => {
 	describe('fetchPublic', () => {
 		afterEach(() => jest.restoreAllMocks());
 
-		/** A response stub with a status and, for redirects, a location */
+		/** A response stub with a status, a drainable body and, for redirects, a location */
 		function fakeResponse(status: number, location: string | null = null): any {
-			return {status, headers: {get: (name: string) => (name === 'location' ? location : null)}};
+			return {status, body: {resume: jest.fn()}, headers: {get: (name: string) => (name === 'location' ? location : null)}};
 		}
 
-		it('follows a redirect to another public address, fetching each hop manually', async () => {
+		it('follows a redirect to another public address as a plain GET, draining the redirect', async () => {
+			const redirect = fakeResponse(302, 'https://203.0.113.11/next');
 			const fetch_spy = jest
 				.spyOn(fetchService, 'fetchWithProxy')
-				.mockResolvedValueOnce(fakeResponse(302, 'https://203.0.113.11/next'))
+				.mockResolvedValueOnce(redirect)
 				.mockResolvedValueOnce(fakeResponse(200));
-			const response = await fetchService.fetchPublic('https://203.0.113.10/', {size: 10});
+			const options = {size: 10, method: 'POST', headers: {authorization: 'secret'}} as any;
+			const response = await fetchService.fetchPublic('https://203.0.113.10/', options);
 			expect(response.status).toBe(200);
+			expect(redirect.body.resume).toHaveBeenCalled();
 			expect(fetch_spy).toHaveBeenLastCalledWith('https://203.0.113.11/next', {size: 10, redirect: 'manual'}, true);
 		});
 
