@@ -24,4 +24,14 @@ describe('CashuNoteComponent', () => {
 	it('should create', () => {
 		expect(component).toBeTruthy();
 	});
+
+	it('stacks one note per quantity without duplicate track keys', () => {
+		const warn = spyOn(console, 'warn');
+		fixture.componentRef.setInput('quantity', 3);
+		fixture.detectChanges();
+		fixture.componentRef.setInput('quantity', 4);
+		fixture.detectChanges();
+		expect(fixture.nativeElement.querySelectorAll('.stacked-note').length).toBe(4);
+		expect(warn).not.toHaveBeenCalled();
+	});
 });

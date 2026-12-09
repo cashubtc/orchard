@@ -2,10 +2,10 @@
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 /* Application Dependencies */
 import {MintReserves} from '@client/modules/mint/classes/mint-reserves.class';
-/* Shared Dependencies */
-import {MintReserveSource, MintReserveStatus} from '@shared/generated.types';
 /* Native Dependencies */
 import {OrcEcashSubsectionWalletModule} from '@client/modules/ecash/modules/ecash-subsection-wallet/ecash-subsection-wallet.module';
+/* Shared Dependencies */
+import {MintReserveSource, MintReserveStatus} from '@shared/generated.types';
 /* Local Dependencies */
 import {EcashSubsectionWalletSolvencyComponent} from './ecash-subsection-wallet-solvency.component';
 

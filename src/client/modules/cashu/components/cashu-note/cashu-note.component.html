@@ -1,7 +1,7 @@
 <div class="cashu-note-box">
 	<div class="text-nowrap" [innerHTML]="amount() | localAmount: unit() : 'mint'"></div>
 	@if (quantity(); as quantity) {
-		@for (_ of [].constructor(quantity); track _; let i = $index) {
+		@for (_ of [].constructor(quantity); track $index; let i = $index) {
 			<div class="stacked-note" [class]="'stack-height-' + (i <= 3 ? i : 'high')"></div>
 		}
 	}
