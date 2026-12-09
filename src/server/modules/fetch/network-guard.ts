@@ -73,13 +73,13 @@ function ipv6ToBigInt(ip: string): bigint {
 
 /** Expands a shorthand IPv6 address to its full 8-group form */
 function expandIPv6(ip: string): string {
-	/* Handle IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1) */
-	const v4_match = ip.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+	/* Handle an embedded IPv4 tail in any form (e.g. ::ffff:127.0.0.1, 0:0:0:0:0:ffff:127.0.0.1) */
+	const v4_match = ip.match(/:(\d+\.\d+\.\d+\.\d+)$/);
 	if (v4_match) {
 		const parts = v4_match[1].split('.').map(Number);
 		const hex1 = ((parts[0] << 8) | parts[1]).toString(16);
 		const hex2 = ((parts[2] << 8) | parts[3]).toString(16);
-		ip = ip.replace(/::ffff:(\d+\.\d+\.\d+\.\d+)$/i, `::ffff:${hex1}:${hex2}`);
+		ip = ip.slice(0, -v4_match[1].length) + `${hex1}:${hex2}`;
 	}
 
 	if (ip.includes('::')) {
@@ -115,14 +115,20 @@ function isBlockedIp(ip: string): boolean {
 	return false;
 }
 
+/** A host without the brackets a URL puts around an IPv6 address */
+export function unbracketHost(host: string): string {
+	return host.replace(/^\[|\]$/g, '');
+}
+
 /**
- * Resolves a hostname to its IP addresses and validates that none
- * fall within blocked private/internal ranges. Returns the resolved
- * IP address on success.
+ * Resolves a hostname the way a socket will and validates that none of its
+ * addresses fall within blocked private/internal ranges. Returns the first
+ * resolved address, or null for a .onion host or one that doesn't resolve.
  *
  * @throws Error if the hostname resolves to a blocked IP range
  */
-export async function assertPublicHost(host: string): Promise<string | null> {
+export async function assertPublicHost(raw_host: string): Promise<string | null> {
+	const host = unbracketHost(raw_host);
 	/* Block known metadata hostnames */
 	const lower = host.toLowerCase();
 	if (BLOCKED_HOSTNAMES.has(lower)) {
@@ -142,16 +148,12 @@ export async function assertPublicHost(host: string): Promise<string | null> {
 		return null;
 	}
 
-	/* Resolve DNS and check all returned addresses */
+	/* Resolve with the system resolver sockets use (hosts file, numeric forms, both families) and check every address */
 	let addresses: string[];
 	try {
-		addresses = await dns.resolve4(host);
+		addresses = (await dns.lookup(host, {all: true, order: 'verbatim'})).map((entry) => entry.address);
 	} catch {
-		try {
-			addresses = await dns.resolve6(host);
-		} catch {
-			return null;
-		}
+		return null;
 	}
 
 	for (const addr of addresses) {
@@ -220,7 +222,7 @@ export function isLocalAddress(url: string): boolean {
 export async function assertPublicDestination(url: string, via_tor: boolean): Promise<boolean> {
 	const {protocol, hostname} = new URL(url);
 	if (protocol !== 'http:' && protocol !== 'https:') throw new Error(`Blocked: scheme '${protocol}' is not allowed`);
-	const host = hostname.replace(/^\[|\]$/g, '');
+	const host = unbracketHost(hostname);
 	if (host.endsWith('.onion')) {
 		if (!via_tor) throw new Error('Onion addresses need a Tor proxy; set TOR_PROXY_SERVER');
 		return true;
