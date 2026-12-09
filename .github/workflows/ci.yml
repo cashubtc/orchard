@@ -68,8 +68,8 @@ jobs:
         run: node --input-type=module -e "await import('./dist/app.module.js')"
 
       - name: Upload dist
-        if: success()
+        if: success() && matrix.node-version == '24'
         uses: actions/upload-artifact@v4
         with:
-          name: dist-node-${{ matrix.node-version }}
+          name: dist
           path: dist/
