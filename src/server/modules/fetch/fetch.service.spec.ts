@@ -14,12 +14,16 @@ import {FetchService} from './fetch.service.js';
 describe('FetchService', () => {
 	let fetchService: FetchService;
 
-	beforeEach(async () => {
+	/** A FetchService built with the given Tor proxy setting */
+	async function createService(proxy: string | null): Promise<FetchService> {
 		const module: TestingModule = await Test.createTestingModule({
-			providers: [FetchService, {provide: ConfigService, useValue: {get: jest.fn()}}],
+			providers: [FetchService, {provide: ConfigService, useValue: {get: jest.fn().mockReturnValue(proxy)}}],
 		}).compile();
+		return module.get<FetchService>(FetchService);
+	}
 
-		fetchService = module.get<FetchService>(FetchService);
+	beforeEach(async () => {
+		fetchService = await createService(null);
 	});
 
 	it('should be defined', () => {
@@ -32,10 +36,7 @@ describe('FetchService', () => {
 	});
 
 	it('should initialize with Tor proxy when configured, skipping it for local addresses', async () => {
-		const module: TestingModule = await Test.createTestingModule({
-			providers: [FetchService, {provide: ConfigService, useValue: {get: jest.fn().mockReturnValue('socks5h://127.0.0.1:9050')}}],
-		}).compile();
-		const service_with_proxy = module.get<FetchService>(FetchService);
+		const service_with_proxy = await createService('socks5h://127.0.0.1:9050');
 		expect(service_with_proxy['agent']).toBeDefined();
 		expect(service_with_proxy['agent']).toBeInstanceOf(SocksProxyAgent);
 		expect(service_with_proxy.agentFor('wss://mint.example/v1/ws')).toBeInstanceOf(SocksProxyAgent);
@@ -46,10 +47,7 @@ describe('FetchService', () => {
 		['socks5://127.0.0.1:9050', 5],
 		['socks4://127.0.0.1:9050', 4],
 	])('resolves hostnames through Tor when configured as %s', async (proxy, type) => {
-		const module: TestingModule = await Test.createTestingModule({
-			providers: [FetchService, {provide: ConfigService, useValue: {get: jest.fn().mockReturnValue(proxy)}}],
-		}).compile();
-		const agent = module.get<FetchService>(FetchService)['agent']!;
+		const agent = (await createService(proxy))['agent']!;
 		expect(agent.shouldLookup).toBe(false);
 		expect(agent.proxy.type).toBe(type);
 	});
@@ -72,12 +70,12 @@ describe('FetchService', () => {
 	describe('fetchPublic', () => {
 		afterEach(() => jest.restoreAllMocks());
 
-		/** A response stub with a status, a drainable body and, for redirects, a location */
+		/** A response stub with a status, a discardable body and, for redirects, a location */
 		function fakeResponse(status: number, location: string | null = null): any {
-			return {status, body: {resume: jest.fn()}, headers: {get: (name: string) => (name === 'location' ? location : null)}};
+			return {status, body: {destroy: jest.fn()}, headers: {get: (name: string) => (name === 'location' ? location : null)}};
 		}
 
-		it('follows a redirect to another public address as a plain GET, draining the redirect', async () => {
+		it('follows a redirect to another public address as a plain GET, discarding the redirect', async () => {
 			const redirect = fakeResponse(302, 'https://203.0.113.11/next');
 			const fetch_spy = jest
 				.spyOn(fetchService, 'fetchWithProxy')
@@ -86,7 +84,7 @@ describe('FetchService', () => {
 			const options = {size: 10, method: 'POST', headers: {authorization: 'secret'}} as any;
 			const response = await fetchService.fetchPublic('https://203.0.113.10/', options);
 			expect(response.status).toBe(200);
-			expect(redirect.body.resume).toHaveBeenCalled();
+			expect(redirect.body.destroy).toHaveBeenCalled();
 			expect(fetch_spy).toHaveBeenLastCalledWith('https://203.0.113.11/next', {size: 10, redirect: 'manual'}, true);
 		});
 

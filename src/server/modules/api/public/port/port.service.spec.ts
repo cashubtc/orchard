@@ -27,12 +27,6 @@ describe('PublicPortService', () => {
 		expect(service).toBeDefined();
 	});
 
-	it('blocks numeric loopback forms, resolved as a socket would', async () => {
-		const result = await service.getPortsData([{host: '127.1', port: 3322}]);
-		expect(result[0].reachable).toBe(false);
-		expect(result[0].error).toContain('private/reserved');
-	});
-
 	it('refuses a host that does not resolve without connecting', async () => {
 		jest.spyOn(dns, 'lookup').mockRejectedValue(new Error('ENOTFOUND'));
 		const connect = jest.spyOn(net.Socket.prototype, 'connect');
@@ -61,12 +55,12 @@ describe('PublicPortService', () => {
 		expect(result[0].error).toContain("Blocked: 'localhost' resolves to private/reserved IP");
 	});
 
-	it('blocks private IPs (SSRF protection)', async () => {
-		const result = await service.getPortsData([{host: '127.0.0.1', port: 99999}]);
+	it.each(['127.0.0.1', '127.1'])('blocks the private address %s (SSRF protection)', async (host) => {
+		const result = await service.getPortsData([{host, port: 99999}]);
 
 		expect(result).toHaveLength(1);
 		expect(result[0]).toBeInstanceOf(OrchardPublicPort);
-		expect(result[0].host).toBe('127.0.0.1');
+		expect(result[0].host).toBe(host);
 		expect(result[0].reachable).toBe(false);
 		expect(result[0].error).toContain('private/reserved');
 	});

@@ -5,6 +5,8 @@ import {expect} from '@jest/globals';
 import {assertPublicDestination, assertPublicHost, assertPublicUrl} from './network-guard.js';
 
 describe('network-guard', () => {
+	afterEach(() => jest.restoreAllMocks());
+
 	describe('assertPublicUrl', () => {
 		it('rejects non-HTTP schemes', async () => {
 			await expect(assertPublicUrl('ftp://example.com')).rejects.toThrow('scheme');
@@ -45,8 +47,6 @@ describe('network-guard', () => {
 	});
 
 	describe('assertPublicHost', () => {
-		afterEach(() => jest.restoreAllMocks());
-
 		it('rejects loopback IPs', async () => {
 			await expect(assertPublicHost('127.0.0.1')).rejects.toThrow('private/reserved');
 			await expect(assertPublicHost('127.255.255.255')).rejects.toThrow('private/reserved');
@@ -116,8 +116,6 @@ describe('network-guard', () => {
 	});
 
 	describe('assertPublicDestination', () => {
-		afterEach(() => jest.restoreAllMocks());
-
 		it('checks resolved addresses without Tor', async () => {
 			jest.spyOn(dns, 'lookup').mockResolvedValue([{address: '10.0.0.7', family: 4}] as any);
 			await expect(assertPublicDestination('https://mint.example', false)).rejects.toThrow('private/reserved');
@@ -126,14 +124,14 @@ describe('network-guard', () => {
 		});
 
 		it('resolves nothing outside Tor, refusing only what Tor would not carry', async () => {
-			const resolve = jest.spyOn(dns, 'lookup');
+			const lookup = jest.spyOn(dns, 'lookup');
 			expect(await assertPublicDestination('https://mint.example', true)).toBe(true);
 			expect(await assertPublicDestination('http://cedarmintq7v3xabcdefghij.onion', true)).toBe(true);
 			await expect(assertPublicDestination('http://nutshell:3338', true)).rejects.toThrow('local address');
 			await expect(assertPublicDestination('http://mint.lan', true)).rejects.toThrow('local address');
 			await expect(assertPublicDestination('http://100.64.0.1', true)).rejects.toThrow('private/reserved');
 			await expect(assertPublicDestination('http://metadata.google.internal', true)).rejects.toThrow('not allowed');
-			expect(resolve).not.toHaveBeenCalled();
+			expect(lookup).not.toHaveBeenCalled();
 		});
 
 		it('refuses onion addresses without Tor, and schemes other than http(s)', async () => {

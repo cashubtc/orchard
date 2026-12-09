@@ -115,15 +115,20 @@ function isBlockedIp(ip: string): boolean {
 	return false;
 }
 
+/** A host without the brackets a URL puts around an IPv6 address */
+export function unbracketHost(host: string): string {
+	return host.replace(/^\[|\]$/g, '');
+}
+
 /**
  * Resolves a hostname the way a socket will and validates that none of its
  * addresses fall within blocked private/internal ranges. Returns the first
- * resolved address, or null when the host doesn't resolve.
+ * resolved address, or null for a .onion host or one that doesn't resolve.
  *
  * @throws Error if the hostname resolves to a blocked IP range
  */
 export async function assertPublicHost(raw_host: string): Promise<string | null> {
-	const host = raw_host.replace(/^\[|\]$/g, '');
+	const host = unbracketHost(raw_host);
 	/* Block known metadata hostnames */
 	const lower = host.toLowerCase();
 	if (BLOCKED_HOSTNAMES.has(lower)) {
@@ -217,7 +222,7 @@ export function isLocalAddress(url: string): boolean {
 export async function assertPublicDestination(url: string, via_tor: boolean): Promise<boolean> {
 	const {protocol, hostname} = new URL(url);
 	if (protocol !== 'http:' && protocol !== 'https:') throw new Error(`Blocked: scheme '${protocol}' is not allowed`);
-	const host = hostname.replace(/^\[|\]$/g, '');
+	const host = unbracketHost(hostname);
 	if (host.endsWith('.onion')) {
 		if (!via_tor) throw new Error('Onion addresses need a Tor proxy; set TOR_PROXY_SERVER');
 		return true;

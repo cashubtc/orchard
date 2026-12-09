@@ -3,6 +3,7 @@ import {Injectable, Logger, type OnModuleDestroy} from '@nestjs/common';
 import {ConfigService} from '@nestjs/config';
 import {Agent as HttpAgent} from 'http';
 import {Agent as HttpsAgent} from 'https';
+import type {Readable} from 'stream';
 /* Vendor Dependencies */
 import fetch, {Response, type RequestInit} from 'node-fetch';
 import {SocksProxyAgent} from 'socks-proxy-agent';
@@ -59,7 +60,7 @@ export class FetchService implements OnModuleDestroy {
 			const response = await this.fetchWithProxy(target, {signal, size, redirect: 'manual'}, true);
 			const location = response.status >= 300 && response.status < 400 ? response.headers.get('location') : null;
 			if (!location || hops >= PUBLIC_REDIRECTS_MAX) return response;
-			response.body?.resume();
+			(response.body as Readable | null)?.destroy();
 			target = new URL(location, target).href;
 		}
 	}

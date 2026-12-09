@@ -116,14 +116,14 @@ describe('CashuWalletMintTransportService', () => {
 
 	it('resolves no mint host outside Tor, still refusing a local mint', async () => {
 		config_service.get.mockReturnValue('socks://127.0.0.1:9050');
-		const resolve = jest.spyOn(dns, 'resolve4');
+		const lookup = jest.spyOn(dns, 'lookup');
 		fetch_service.fetchWithProxy.mockResolvedValue(response({name: 'Cedar Mint'}));
 		await expect(service.guardedRequest(false)({endpoint: 'https://mint.cedar.example/v1/info'})).resolves.toEqual({
 			name: 'Cedar Mint',
 		});
 		await expect(service.guardedRequest(false)({endpoint: 'http://nutshell:3338/v1/info'})).rejects.toThrow('local address');
-		expect(resolve).not.toHaveBeenCalled();
-		resolve.mockRestore();
+		expect(lookup).not.toHaveBeenCalled();
+		lookup.mockRestore();
 	});
 
 	it('refuses to follow a redirect, saying where it points', async () => {

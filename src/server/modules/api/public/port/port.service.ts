@@ -5,7 +5,7 @@ import * as net from 'net';
 /* Vendor Dependencies */
 import {SocksClient} from 'socks';
 /* Application Dependencies */
-import {assertPublicHost, lookupPublic} from '#server/modules/fetch/network-guard';
+import {assertPublicHost, lookupPublic, unbracketHost} from '#server/modules/fetch/network-guard';
 /* Local Dependencies */
 import {OrchardPublicPort} from './port.model.js';
 import {PublicPortInput} from './port.input.js';
@@ -91,7 +91,7 @@ export class PublicPortService {
 				resolve(new OrchardPublicPort(host, port, false, err.message, null));
 			});
 
-			socket.connect({port, host: host.replace(/^\[|\]$/g, ''), lookup: lookupPublic});
+			socket.connect({port, host: unbracketHost(host), lookup: lookupPublic});
 		});
 	}
 
