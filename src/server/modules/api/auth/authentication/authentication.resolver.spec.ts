@@ -4,8 +4,11 @@ import {expect} from '@jest/globals';
 /* Application Dependencies */
 import {PUBLIC_KEY} from '#server/modules/auth/decorators/auth.decorator';
 import {GqlRefreshGuard} from '#server/modules/security/guards/refresh.guard';
-/* Local Dependencies */
-import {AuthAuthenticationResolver} from './authentication.resolver.js';
+
+// CJS throttler can't require ESM @nestjs/common under Jest on Node <24.9; drop when Node 22 leaves CI.
+jest.unstable_mockModule('@nestjs/throttler', () => ({Throttle: () => () => undefined, seconds: (n: number) => n * 1000}));
+
+const {AuthAuthenticationResolver} = await import('./authentication.resolver.js');
 
 describe('AuthAuthenticationResolver guard metadata', () => {
 	/**
