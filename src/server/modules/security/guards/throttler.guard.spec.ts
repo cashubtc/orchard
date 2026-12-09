@@ -4,8 +4,10 @@ import {expect} from '@jest/globals';
 /* Local Dependencies */
 import type {GqlThrottlerGuard as GqlThrottlerGuardType} from './throttler.guard.js';
 
-// CJS throttler can't require ESM @nestjs/common under Jest on Node <24.9; drop when Node 22 leaves CI.
-jest.unstable_mockModule('@nestjs/throttler', () => ({ThrottlerGuard: class {}, ThrottlerStorage: Symbol('ThrottlerStorage')}));
+// CJS throttler can't require ESM @nestjs/common under Jest on Node 22; drop when Node 22 leaves CI.
+if (Number(process.versions.node.split('.')[0]) < 24) {
+	jest.unstable_mockModule('@nestjs/throttler', () => ({ThrottlerGuard: class {}, ThrottlerStorage: Symbol('ThrottlerStorage')}));
+}
 
 const {ThrottlerStorage} = await import('@nestjs/throttler');
 const {GqlThrottlerGuard} = await import('./throttler.guard.js');

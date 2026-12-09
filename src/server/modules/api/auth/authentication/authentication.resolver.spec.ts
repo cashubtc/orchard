@@ -5,8 +5,10 @@ import {expect} from '@jest/globals';
 import {PUBLIC_KEY} from '#server/modules/auth/decorators/auth.decorator';
 import {GqlRefreshGuard} from '#server/modules/security/guards/refresh.guard';
 
-// CJS throttler can't require ESM @nestjs/common under Jest on Node <24.9; drop when Node 22 leaves CI.
-jest.unstable_mockModule('@nestjs/throttler', () => ({Throttle: () => () => undefined, seconds: (n: number) => n * 1000}));
+// CJS throttler can't require ESM @nestjs/common under Jest on Node 22; drop when Node 22 leaves CI.
+if (Number(process.versions.node.split('.')[0]) < 24) {
+	jest.unstable_mockModule('@nestjs/throttler', () => ({Throttle: () => () => undefined, seconds: (n: number) => n * 1000}));
+}
 
 const {AuthAuthenticationResolver} = await import('./authentication.resolver.js');
 
