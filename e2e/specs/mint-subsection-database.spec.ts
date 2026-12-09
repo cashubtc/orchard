@@ -329,11 +329,9 @@ test.describe('mint-subsection-database — restore form', {tag: '@mint'}, () =>
 	test('malformed payload is rejected without taking the daemon down', async ({page}, testInfo) => {
 		// Both restore handlers reject a malformed payload by header
 		// before touching the DB: sqlite's `validateSqliteFile`, and
-		// postgres's pg_dump archive check (mutation returns errors[]).
-		// The safety property we care about: **the daemon does not
-		// break**. We therefore don't assert on the response shape — only
-		// that the mutation completes and the daemon is still serving
-		// NUT-06 afterwards.
+		// postgres's pg_dump archive check. Both answer with
+		// `MintDatabaseRestoreInvalidError` (40011), and the daemon must
+		// still be serving NUT-06 afterwards.
 		const config = getConfig(testInfo.project.name);
 
 		const host = await openDatabasePage(page);
@@ -360,12 +358,11 @@ test.describe('mint-subsection-database — restore form', {tag: '@mint'}, () =>
 		// only catches future responses.
 		const responsePromise = page.waitForResponse(matchGql('mint_database_restore'));
 		await confirmChip(page);
-		await responsePromise;
+		const body = await (await responsePromise).json();
+		expect(body.errors?.[0]?.extensions?.code, 'a malformed restore should be refused by header').toBe(40011);
 
-		// Daemon-still-alive proof: `/v1/info` still answers. The point
-		// of the test is the safety property — a malformed restore must
-		// not knock the daemon out, regardless of what the mutation
-		// reports back.
+		// Daemon-still-alive proof: `/v1/info` still answers — a malformed
+		// restore must not knock the daemon out.
 		expect(() => mint.getInfo(config, {fresh: true})).not.toThrow();
 
 		// Cleanup: close the form if it's still open (the ERROR branch

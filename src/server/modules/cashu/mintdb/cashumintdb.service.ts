@@ -36,6 +36,7 @@ import type {
 	CashuMintFeesArgs,
 } from './cashumintdb.interfaces.js';
 import {MintDatabaseType} from './cashumintdb.enums.js';
+import {getPgToolError} from './cashumintdb.helpers.js';
 
 @Injectable()
 export class CashuMintDatabaseService implements OnModuleInit {
@@ -350,7 +351,7 @@ export class CashuMintDatabaseService implements OnModuleInit {
 			this.logger.error('Invalid file: Not a pg_dump custom-format archive');
 			throw {
 				code: OrchardErrorCode.MintDatabaseRestoreInvalidError,
-				details: 'Not a pg_dump archive; restore .sql backups with psql',
+				details: 'Needs a pg_dump -Fc archive; restore .sql files with psql',
 			};
 		}
 		const restore_path = path.resolve('data/tmp/postgres-restore.dump');
@@ -366,30 +367,38 @@ export class CashuMintDatabaseService implements OnModuleInit {
 				`--dbname=${db_name}`,
 				`--clean`,
 				`--if-exists`,
+				`--no-owner`,
+				`--single-transaction`,
 				restore_path,
 			];
 			await new Promise<void>((resolve, reject) => {
 				const pg_restore_process = spawn(`pg_restore`, args, {
 					env,
-					stdio: ['ignore', 'pipe', 'inherit'],
+					stdio: ['ignore', 'pipe', 'pipe'],
 				});
+				let stderr = '';
+				pg_restore_process.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
 				pg_restore_process.on('close', (code) => {
-					if (code === 0) resolve();
-					else reject(OrchardErrorCode.MintDatabaseRestoreError);
+					if (stderr.trim()) this.logger.error(stderr.trim());
+					if (code === 0) return resolve();
+					const details = getPgToolError(stderr);
+					reject(
+						details ? {code: OrchardErrorCode.MintDatabaseRestoreError, details} : OrchardErrorCode.MintDatabaseRestoreError,
+					);
 				});
 				pg_restore_process.on('error', (error) => {
-					reject(error);
+					reject({code: OrchardErrorCode.MintDatabaseRestoreError, details: error.message});
 				});
 			});
 
 			await fs.unlink(restore_path);
 			this.logger.log('PostgreSQL database backup restored successfully');
 		} catch (error) {
-			this.logger.error(`Error restoring PostgreSQL database: ${error}`);
+			this.logger.error(`Error restoring PostgreSQL database: ${error?.details ?? error}`);
 			try {
 				await fs.unlink(restore_path);
 			} catch {}
-			throw OrchardErrorCode.MintDatabaseRestoreError;
+			throw error?.details ? error : OrchardErrorCode.MintDatabaseRestoreError;
 		}
 	}
 

@@ -314,43 +314,80 @@ describe('CashuMintDatabaseService', () => {
 			expect(spy_postgres).toHaveBeenCalled();
 		});
 
-		it('restoreBackup postgres: success runs pg_restore and unlinks', async () => {
+		/** A pg_restore process that writes stderr, then closes with the exit code or fails to start */
+		function mockRestoreProcess(exit: number | Error, stderr = ''): any {
+			return {
+				stderr: {on: (evt: string, cb: (chunk: Buffer) => void) => evt === 'data' && stderr && cb(Buffer.from(stderr))},
+				on: (evt: string, cb: (result: number | Error) => void) => {
+					if (evt === 'close' && typeof exit === 'number') cb(exit);
+					if (evt === 'error' && exit instanceof Error) cb(exit);
+				},
+			};
+		}
+
+		it('restoreBackup postgres: success runs pg_restore in one transaction and unlinks', async () => {
 			configService.get.mockImplementation((k: string) => (k === 'cashu.database' ? 'postgres://u:p@h:5432/d' : (undefined as any)));
 			jest.spyOn(fs_promises, 'writeFile').mockResolvedValue(undefined as any);
 			const unlink = jest.spyOn(fs_promises, 'unlink').mockResolvedValue(undefined as any);
 			const spawn_mock = child_process.spawn as unknown as jest.Mock;
-			spawn_mock.mockImplementation((): any => {
-				return {
-					on: (evt: string, cb: (code?: number | Error) => void) => {
-						if (evt === 'close') cb(0);
-						return undefined;
-					},
-				};
-			});
+			spawn_mock.mockImplementation(() => mockRestoreProcess(0));
 			await (cashuMintDatabaseService as any).restoreBackupPostgres(Buffer.from('PGDMP-archive').toString('base64'));
 			expect(spawn_mock).toHaveBeenCalledWith(
 				'pg_restore',
-				expect.arrayContaining(['--host=h', '--port=5432', '--username=u', '--dbname=d', '--clean', '--if-exists']),
+				expect.arrayContaining([
+					'--host=h',
+					'--port=5432',
+					'--username=u',
+					'--dbname=d',
+					'--clean',
+					'--if-exists',
+					'--no-owner',
+					'--single-transaction',
+				]),
 				expect.objectContaining({env: expect.objectContaining({PGPASSWORD: 'p'})}),
 			);
+			const args: string[] = spawn_mock.mock.calls.at(-1)![1] as string[];
+			expect(args.at(-1)).toMatch(/postgres-restore\.dump$/);
+			expect(args.some((arg) => arg.startsWith('--file'))).toBe(false);
 			expect(unlink).toHaveBeenCalled();
 		});
 
-		it('restoreBackup postgres: failure throws MintDatabaseRestoreError', async () => {
+		it('restoreBackup postgres: failure passes the pg_restore error through', async () => {
 			configService.get.mockImplementation((k: string) => (k === 'cashu.database' ? 'postgres://u:p@h:5432/d' : (undefined as any)));
 			jest.spyOn(fs_promises, 'writeFile').mockResolvedValue(undefined as any);
 			jest.spyOn(fs_promises, 'unlink').mockResolvedValue(undefined as any);
-			(child_process.spawn as unknown as jest.Mock).mockImplementation((): any => {
-				return {
-					on: (evt: string, cb: (code?: number | Error) => void) => {
-						if (evt === 'close') cb(1);
-						return undefined;
-					},
-				};
+			(child_process.spawn as unknown as jest.Mock).mockImplementation(() =>
+				mockRestoreProcess(1, 'pg_restore: error: could not read from input file: end of file\n'),
+			);
+			await expect(
+				(cashuMintDatabaseService as any).restoreBackupPostgres(Buffer.from('PGDMP-archive').toString('base64')),
+			).rejects.toEqual({
+				code: OrchardErrorCode.MintDatabaseRestoreError,
+				details: 'pg_restore: error: could not read from input file: end of file',
 			});
+		});
+
+		it('restoreBackup postgres: failure without output throws MintDatabaseRestoreError', async () => {
+			configService.get.mockImplementation((k: string) => (k === 'cashu.database' ? 'postgres://u:p@h:5432/d' : (undefined as any)));
+			jest.spyOn(fs_promises, 'writeFile').mockResolvedValue(undefined as any);
+			jest.spyOn(fs_promises, 'unlink').mockResolvedValue(undefined as any);
+			(child_process.spawn as unknown as jest.Mock).mockImplementation(() => mockRestoreProcess(1));
 			await expect(
 				(cashuMintDatabaseService as any).restoreBackupPostgres(Buffer.from('PGDMP-archive').toString('base64')),
 			).rejects.toBe(OrchardErrorCode.MintDatabaseRestoreError);
+		});
+
+		it('restoreBackup postgres: a pg_restore that fails to start reports why', async () => {
+			configService.get.mockImplementation((k: string) => (k === 'cashu.database' ? 'postgres://u:p@h:5432/d' : (undefined as any)));
+			jest.spyOn(fs_promises, 'writeFile').mockResolvedValue(undefined as any);
+			const unlink = jest.spyOn(fs_promises, 'unlink').mockResolvedValue(undefined as any);
+			(child_process.spawn as unknown as jest.Mock).mockImplementation(() =>
+				mockRestoreProcess(new Error('spawn pg_restore ENOENT')),
+			);
+			await expect(
+				(cashuMintDatabaseService as any).restoreBackupPostgres(Buffer.from('PGDMP-archive').toString('base64')),
+			).rejects.toEqual({code: OrchardErrorCode.MintDatabaseRestoreError, details: 'spawn pg_restore ENOENT'});
+			expect(unlink).toHaveBeenCalled();
 		});
 
 		it('restoreBackup postgres: refuses a file that is not a pg_dump archive', async () => {
