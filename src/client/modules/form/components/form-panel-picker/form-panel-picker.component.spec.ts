@@ -1,5 +1,5 @@
 /* Core Dependencies */
-import {Component, signal} from '@angular/core';
+import {Component, signal, ChangeDetectionStrategy} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 /* Vendor Dependencies */
 import {MatBottomSheetRef} from '@angular/material/bottom-sheet';
@@ -13,6 +13,7 @@ import {FormPanelPickerComponent} from './form-panel-picker.component';
 @Component({
 	selector: 'orc-test-picker-host',
 	standalone: false,
+	changeDetection: ChangeDetectionStrategy.Eager,
 	template: `
 		<div [inert]="picker.covering()"><button type="button" class="opener" (click)="open.set(true)">Mint</button></div>
 		<orc-form-panel-picker #picker title="Send from" [open]="open()" (close)="open.set(false)">

@@ -214,7 +214,7 @@
 						>
 					</div>
 					<div class="flex flex-items-center flex-gap-0-5">
-						@if (data.agent?.agent_key !== null) {
+						@if (is_keyed_agent()) {
 							<button matButton [disabled]="is_default_system_message()" (click)="onResetSystemMessage()">
 								<span class="font-size-xs">Default Prompt</span>
 							</button>
@@ -281,7 +281,7 @@
 					<span [class.orc-error-color]="form.get('tools')?.invalid && submitted()">Tools</span>
 				</div>
 				<div class="flex flex-items-center flex-gap-0-5">
-					@if (data.agent?.agent_key !== null) {
+					@if (is_keyed_agent()) {
 						<button matButton [disabled]="is_default_tools()" (click)="onResetTools()">
 							<span class="font-size-xs">Default Tools</span>
 						</button>

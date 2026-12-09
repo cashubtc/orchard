@@ -4,7 +4,7 @@ import {BrowserTestingModule, platformBrowserTesting} from '@angular/platform-br
 
 import {provideLuxonDateAdapter} from '@angular/material-luxon-adapter';
 import {MatIconTestingModule} from '@angular/material/icon/testing';
-import {provideHttpClient} from '@angular/common/http';
+import {provideHttpClient, withXhr} from '@angular/common/http';
 import {provideHttpClientTesting} from '@angular/common/http/testing';
 
 // Set up global test config
@@ -51,6 +51,6 @@ getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting(),
 beforeEach(() => {
 	TestBed.configureTestingModule({
 		imports: [MatIconTestingModule],
-		providers: [provideLuxonDateAdapter(), provideHttpClient(), provideHttpClientTesting()],
+		providers: [provideLuxonDateAdapter(), provideHttpClient(withXhr()), provideHttpClientTesting()],
 	});
 });

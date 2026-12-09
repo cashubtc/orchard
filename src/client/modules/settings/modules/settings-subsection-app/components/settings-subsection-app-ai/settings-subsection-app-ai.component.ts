@@ -206,7 +206,7 @@ export class SettingsSubsectionAppAiComponent {
 
 	/** Opens the settings panel for the agent */
 	public onOpenAgentSettings(event: {id: string; fullscreen_system_message?: boolean}, mode: AgentFormMode): void {
-		const agent = this.agents().get(event.id);
+		const agent = this.agents().get(event.id) ?? null;
 		const ref = this.formPanelService.open(SettingsSubsectionAppAiAgentFormComponent, {
 			data: {
 				mode: mode,

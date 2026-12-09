@@ -4,7 +4,7 @@ import {Router} from '@angular/router';
 /* Vendor Dependencies */
 import {MatBottomSheet} from '@angular/material/bottom-sheet';
 /* Application Dependencies */
-import {EventData} from 'src/client/modules/event/classes/event-data.class';
+import {EventData} from '@client/modules/event/classes/event-data.class';
 import {DeviceType} from '@client/modules/layout/types/device.types';
 /* Native Dependencies */
 import {NavService} from '@client/modules/nav/services/nav/nav.service';
