@@ -48,7 +48,6 @@ describe('BitcoinMempoolService', () => {
 				fees: {base: 1, modified: 1, ancestor: 1, descendant: 1},
 				depends: [],
 				spentby: [],
-				'bip125-replaceable': false,
 				unbroadcast: false,
 			},
 		} as any);

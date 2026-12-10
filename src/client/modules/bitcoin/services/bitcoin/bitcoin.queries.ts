@@ -90,7 +90,6 @@ export const BITCOIN_MEMPOOL_TRANSACTIONS_QUERY = `{
         }
         depends
         spentby
-        bip125_replaceable
         unbroadcast
     }
 }`;

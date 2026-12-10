@@ -14,7 +14,6 @@ export class BitcoinTransaction {
 	public fees: OrchardBitcoinMempoolFees;
 	public depends: string[];
 	public spentby: string[];
-	public bip125_replaceable: boolean;
 	public unbroadcast: boolean;
 
 	constructor(tx: OrchardBitcoinMempoolTransaction) {
@@ -31,7 +30,6 @@ export class BitcoinTransaction {
 		this.fees = tx.fees;
 		this.depends = tx.depends;
 		this.spentby = tx.spentby;
-		this.bip125_replaceable = tx.bip125_replaceable;
 		this.unbroadcast = tx.unbroadcast;
 	}
 }
