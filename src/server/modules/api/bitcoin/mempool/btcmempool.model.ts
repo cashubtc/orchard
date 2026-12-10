@@ -67,8 +67,8 @@ export class OrchardBitcoinMempoolTransaction {
 	@Field(() => [String], {description: 'Transaction IDs that spend outputs of this transaction'})
 	spentby: string[];
 
-	@Field(() => Boolean, {description: 'Whether the transaction is BIP125 replaceable'})
-	bip125_replaceable: boolean;
+	@Field(() => Boolean, {nullable: true, description: 'Whether the transaction is BIP125 replaceable; null if the node omits it'})
+	bip125_replaceable: boolean | null;
 
 	@Field(() => Boolean, {description: 'Whether the transaction has not yet been broadcast'})
 	unbroadcast: boolean;
@@ -87,7 +87,7 @@ export class OrchardBitcoinMempoolTransaction {
 		this.fees = tx.fees;
 		this.depends = tx.depends;
 		this.spentby = tx.spentby;
-		this.bip125_replaceable = tx['bip125-replaceable'];
+		this.bip125_replaceable = tx['bip125-replaceable'] ?? null;
 		this.unbroadcast = tx.unbroadcast;
 	}
 }
