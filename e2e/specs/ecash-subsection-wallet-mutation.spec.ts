@@ -2,7 +2,8 @@
  * Mutation spec: the admin's ecash wallet on `/ecash` moving real money —
  * issue, receive and pay over BOLT 11, send and reclaim a token, swap tokens
  * with a second wallet, and back up the seed; on cln-cdk, also receive over
- * BOLT 12 and onchain, and send onchain.
+ * BOLT 12 and onchain, and send onchain; on fake-cdk (no Lightning), Issue
+ * refused by the mint, BOLT 11 receive in sat and USD, and home's unit hand-off.
  *
  * Oracles:
  *   - the admin's spendable balance → `orchard.ecashBalance`, asserted as an
@@ -23,8 +24,9 @@
  *     offers them)
  *   - adding or removing a second mint, receiving from an unknown mint
  *     (`stack-only` — one mint per stack)
- *   - "Tokens need a public URL", BOLT 12 pay (same melt saga), animated QR,
- *     share, activity grouping (`unit-better`)
+ *   - "Tokens need a public URL", BOLT 12 pay (same melt saga), msat receive
+ *     (same path, another unit), animated QR, share, activity grouping
+ *     (`unit-better`)
  *   - camera scan (`synthetic` — the paste path is covered)
  *   - lost connection, the double-pay guard, melt failure → Try again
  *     (`disruptive`)
@@ -100,6 +102,15 @@ async function openReceive(page: Page, method: 'bolt11' | 'bolt12' | 'onchain'):
 		.click();
 }
 
+/** Receive → BOLT 11 → `amount`, in the unit whose chip reads `unit` → Create invoice. */
+async function createMintQuote(page: Page, amount: number, unit?: string): Promise<void> {
+	await openReceive(page, 'bolt11');
+	const quote_new = page.locator('orc-ecash-subsection-wallet-mint-quote-new');
+	if (unit) await quote_new.getByRole('group', {name: 'Unit'}).getByRole('button', {name: unit, exact: true}).click();
+	await quote_new.getByRole('textbox', {name: 'Amount'}).fill(String(amount));
+	await quote_new.locator('.ecash-mint-quote-new-submit').click();
+}
+
 /** Click a Copy button and return what it put on the clipboard. */
 async function copyFrom(page: Page, button: Locator): Promise<string> {
 	await page.evaluate(() => navigator.clipboard.writeText(''));
@@ -169,10 +180,7 @@ test.describe('ecash wallet money loop — /ecash', {tag: '@ecash-loop'}, () => 
 	test('Receive by BOLT 11: an invoice paid from another node lands as ecash', async ({page}, testInfo) => {
 		const config = getConfig(testInfo.project.name);
 		const before = adminSats(config);
-		await openReceive(page, 'bolt11');
-		const quote_new = page.locator('orc-ecash-subsection-wallet-mint-quote-new');
-		await quote_new.getByRole('textbox', {name: 'Amount'}).fill('500');
-		await quote_new.locator('.ecash-mint-quote-new-submit').click();
+		await createMintQuote(page, 500);
 		const bolt11 = await copyFrom(page, page.locator('orc-ecash-subsection-wallet-mint-quote .ecash-mint-quote-submit'));
 		expect(bolt11).toMatch(/^lnbcrt/);
 
@@ -358,5 +366,60 @@ test.describe('ecash wallet methods — /ecash', () => {
 		const operation = orchard.latestWalletOperation(config, TEST_ADMIN.name, 'MELT');
 		expect(operation).toMatchObject({state: 'FINALIZED', amount: 2_000});
 		await expect.poll(() => adminSats(config)).toBe(before - 2_000 - (operation!.fee ?? 0));
+	});
+});
+
+test.describe('ecash wallet without Lightning — /ecash', {tag: '@ecash-loop'}, () => {
+	test.describe.configure({mode: 'serial'});
+
+	test.beforeEach(async ({}, testInfo) => {
+		test.skip(getConfig(testInfo.project.name).ln !== false, 'needs the fake Lightning backend, which pays invoices itself');
+	});
+
+	test('The mint refuses Issue while its payment override is off', async ({page}, testInfo) => {
+		const config = getConfig(testInfo.project.name);
+		const before = adminSats(config);
+		await openWallet(page, 'Issue');
+		const issue = page.locator('orc-ecash-subsection-wallet-issue');
+		await issue.getByRole('textbox', {name: 'Amount'}).fill('100');
+		await issue.locator('.ecash-issue-submit').click();
+		// fake's mintd.toml leaves `allow_mint_quote_payment_override` off
+		await expect(eventToast(page)).toContainText('Mint quote state override is disabled');
+		await expect(issue).toBeVisible();
+
+		expect(orchard.latestWalletOperation(config, TEST_ADMIN.name, 'ISSUE')).toMatchObject({state: 'FAILED', amount: 100});
+		expect(adminSats(config)).toBe(before);
+	});
+
+	test('Receive 100 sat by BOLT 11; the fake backend pays it', async ({page}, testInfo) => {
+		const config = getConfig(testInfo.project.name);
+		const before = adminSats(config);
+		await createMintQuote(page, 100);
+		await expect(receivedTitle(page)).toHaveText('Received', {timeout: 10_000});
+
+		await expect.poll(() => adminSats(config)).toBe(before + 100);
+		expectQuoteIssued(config, 'MINT', 100);
+	});
+
+	test('Receive $1.00 by BOLT 11 in USD', async ({page}, testInfo) => {
+		const config = getConfig(testInfo.project.name);
+		const usd = (): number => orchard.ecashBalance(config, TEST_ADMIN.name, 'usd');
+		const before = usd();
+		await createMintQuote(page, 1, 'USD');
+		await expect(receivedTitle(page)).toHaveText('Received', {timeout: 10_000});
+
+		await expect.poll(usd, '$1.00 is 100 cents').toBe(before + 100);
+		expectQuoteIssued(config, 'MINT', 100);
+	});
+
+	test("Home's Send opens the wallet in the unit picked on home", async ({page}) => {
+		await page.goto('/');
+		const ecash = page.locator('orc-index-subsection-dashboard-ecash-enabled');
+		// fake shows fiat as a code, so the balance chip reads "1,00 USD"
+		await ecash.getByRole('group', {name: 'Unit'}).getByRole('button', {name: /USD/}).click();
+		await ecash.getByRole('button', {name: /^Send/}).click();
+		await expect(page).toHaveURL(/\/ecash$/);
+		const units = page.locator('orc-ecash-subsection-wallet-pay-to').getByRole('group', {name: 'Unit'});
+		await expect(units.getByRole('button', {name: 'USD', exact: true})).toHaveAttribute('aria-pressed', 'true');
 	});
 });
