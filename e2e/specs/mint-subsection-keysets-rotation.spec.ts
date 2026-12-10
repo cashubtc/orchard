@@ -22,7 +22,7 @@
  * AFTER read is fresh without any recache call. We assert a RELATIVE
  * before/after delta, scoped to one unit, never an absolute count:
  *   +1 keyset for the unit; the old active id now inactive; exactly one
- *   active remains; new active index = old + 1; fee preserved.
+ *   active remains; new active index = old + 1; fee preserved; final expiry set.
  * We also assert the mutation hit the wire (`waitForResponse` + `ok()`),
  * so a UI-only state change can't pass.
  *
@@ -36,17 +36,21 @@
  * States this spec does NOT cover:
  *   - Rotation error (`disruptive` — would need `docker pause` of the mint,
  *     which knocks out sibling specs).
- *   - Editing form fields (unit switch / custom amounts / advanced) — the
- *     structural spec owns the untouched-form validity surface; here we
- *     leave the form pristine so `keyset_v2` stays impl-correct per stack.
+ *   - Editing form fields (custom amounts / keyset version) — the structural
+ *     spec owns the untouched-form validity surface; here we set only the
+ *     final expiry so `keyset_v2` stays impl-correct per stack.
+ *   - Rotating without a final expiry (`stack-only` — nutshell stores 0, and
+ *     wallets reject the resulting keyset id, breaking later ecash specs).
  *   - AI rotation assistant (`stack-only` — cln-cdk-postgres via e2e:test:ai).
  */
 
 import {test, expect, type Locator, type Page} from '@playwright/test';
+import {DateTime} from 'luxon';
 
 import {getConfig, mintUnitsFor} from '@e2e/helpers/config';
 import {mint} from '@e2e/helpers/backend';
 import {matchGql} from '@e2e/helpers/ui/gql-intercept';
+import {appLocale} from '@e2e/helpers/ui/settings';
 import type {ConfigInfo, MintUnit} from '@e2e/types/config';
 
 /** Mount the keysets page: wait for the table host and its first data row
@@ -88,9 +92,21 @@ function activeKeysetCells(table: Locator): Locator {
 	return table.locator('td.mat-column-keyset .keyset-active');
 }
 
+/** Open Advanced and type a final expiry a year out, in the app locale's short date (the datepicker's parse format) */
+async function fillFinalExpiry(page: Page, form: Locator): Promise<void> {
+	const date_str = DateTime.now()
+		.plus({years: 1})
+		.setLocale(await appLocale(page))
+		.toLocaleString(DateTime.DATE_SHORT);
+	await form.getByRole('button', {name: 'Advanced'}).click();
+	const input = form.locator('input[formControlName="final_expiry"]');
+	await input.fill(date_str);
+	await input.blur();
+}
+
 /** Drive one real UI rotation of `unit` and assert the daemon keyset table
  *  mutated exactly as a rotation should. Reads the BEFORE oracle, opens the
- *  form via the FAB (leaving every field untouched so `keyset_v2` stays
+ *  form via the FAB (setting only the final expiry so `keyset_v2` stays
  *  impl-correct), confirms the PENDING chip, and asserts the relative delta
  *  against a fresh `mint.keysets` read. Called once per unit by the serial
  *  tests below. */
@@ -120,6 +136,7 @@ async function rotateUnitAndAssert(page: Page, config: ConfigInfo, unit: MintUni
 		await form.locator('mat-select[formControlName="unit"]').click();
 		await page.getByRole('option', {name: unit.toUpperCase(), exact: true}).click();
 	}
+	await fillFinalExpiry(page, form);
 
 	// Form is open + valid → the PENDING 'Save' chip is registered.
 	await expect(eventChip(page)).toContainText('Save');
@@ -145,6 +162,7 @@ async function rotateUnitAndAssert(page: Page, config: ConfigInfo, unit: MintUni
 	expect(after_active[0].id, 'new active keyset is a fresh id').not.toBe(before_active_id);
 	expect(after_active[0].derivation_path_index, 'new active index = old + 1').toBe(before_active_index + 1);
 	expect(after_active[0].input_fee_ppk, 'rotation preserves the input fee').toBe(before_active_fee);
+	expect(after_active[0].final_expiry ?? 0, 'new keyset carries the final expiry').toBeGreaterThan(DateTime.now().toUnixInteger());
 
 	// Secondary UI cross-check: the reloaded table re-renders from the fresh
 	// `mint_keysets`, so the new generation label must appear. `orc-mint-general-keyset`

@@ -111,6 +111,17 @@ export async function applyLocale(page: Page, locale: string): Promise<void> {
 	await applySyncedComboField(page.locator('orc-settings-subsection-device-locale'), locale);
 }
 
+/** The locale the app formats and parses dates with: the stored device setting, else the browser's */
+export async function appLocale(page: Page): Promise<string> {
+	return page.evaluate(() => {
+		try {
+			const stored = JSON.parse(localStorage.getItem('v0.setting.locale') ?? 'null') as {code?: string} | null;
+			if (stored?.code) return stored.code;
+		} catch {}
+		return Intl.DateTimeFormat().resolvedOptions().locale;
+	});
+}
+
 export async function applyTimezone(page: Page, tz: string): Promise<void> {
 	await applySyncedComboField(page.locator('orc-settings-subsection-device-timezone'), tz);
 }
