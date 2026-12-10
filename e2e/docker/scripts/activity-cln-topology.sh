@@ -127,10 +127,10 @@ cln_pay() {
     cln "$1" pay "$2" > /dev/null
 }
 
-# Pay a bolt11 from lnd-carol.
+# Pay a bolt11 from lnd-carol via the router stream (final update only).
 carol_pay() {
-    resp=$(lnd_carol POST /v1/channels/transactions "{\"payment_request\":\"$1\"}")
-    err=$(printf '%s' "$resp" | jq -r '.payment_error // ""')
+    resp=$(lnd_carol POST /v2/router/send "{\"payment_request\":\"$1\",\"timeout_seconds\":30,\"fee_limit_sat\":1000,\"no_inflight_updates\":true}")
+    err=$(printf '%s' "$resp" | jq -rs 'last | if .result.status == "SUCCEEDED" then "" else (.result.failure_reason // .error.message // "no final payment update") end')
     if [ -n "$err" ]; then
         log "  pay failed: $err"
         return 1
@@ -269,7 +269,8 @@ if [ "$ACTIVITY_SWAPS" -gt 0 ]; then
     i=0
     while [ "$i" -lt "$ACTIVITY_SWAPS" ]; do
         amt=$(rand_sat 10 100)
-        token=$(wallet send -a "$amt" 2>&1 | grep -oE 'cashu[AB][A-Za-z0-9+/_=-]+' | head -1 || true)
+        # --mint-url skips cdk-cli's mint picker when several wallets hold funds.
+        token=$(wallet send --mint-url "$MINT_URL" -a "$amt" 2>&1 | grep -oE 'cashu[AB][A-Za-z0-9+/_=-]+' | head -1 || true)
         if [ -z "$token" ]; then
             log "  swap ${amt} FAILED (no token)"
             i=$((i + 1))

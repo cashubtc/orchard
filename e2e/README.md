@@ -380,7 +380,7 @@ topology, then exits.
 - **cln configs**: [fund-cln-topology.sh](docker/scripts/fund-cln-topology.sh)
   opens `alice → orchard` and `orchard → carol` channels. Drives CLN via
   `docker exec` + `lightning-cli`. Notes:
-    - funds Taproot addresses explicitly because CLN 25.12 signs with BIP86 keys
+    - funds Taproot addresses explicitly because CLN 25.12+ signs with BIP86 keys
     - when `CREATE_RUNE_FOR=<node>` is set, mints a clnrest rune after channels
       open and writes it to `/shared/<node>.rune` for mint containers to read
       (used by `cln-nutshell-postgres` which authenticates nutshell → clnrest
@@ -434,7 +434,7 @@ substitution into the bitcoind command.
 
 ```bash
 # Blocks your host bitcoind ~15-25 min — rewinds to the most recent
-# AssumeUTXO-eligible height (v30: 910000), dumps, then rebuilds to tip.
+# AssumeUTXO-eligible height (e.g. 910000 on Core 30), dumps, then rebuilds to tip.
 npm run e2e:bootstrap-mainchain
 # Writes e2e/.mainchain/utxos.dat (gitignored).
 # Pass `-- --force` to regenerate an existing snapshot.
@@ -473,8 +473,9 @@ npm run e2e:test -- --project=cln-nutshell-postgres:3325
 
 **Host requirements:**
 
-- bitcoind 26+ running on the same machine (we pin v30 in
-  `versions.env`; your host major should match so LevelDB loads).
+- bitcoind 26+ running on the same machine, no newer than the major pinned
+  in `versions.env`: `rollback` dumps at the host's newest AssumeUTXO
+  height, which the container's bitcoind must also know.
 - P2P port 8333 accessible from Docker (default binding is fine on
   Docker Desktop — `host.docker.internal` resolves to the host gateway).
 - No `rpcallowip` change needed — the container talks to your host over

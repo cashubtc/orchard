@@ -29,11 +29,16 @@ volumes:
   shared:
 
 x-cln-defaults: &cln-defaults
-  image: polarlightning/clightning:${CLN_VERSION}
+  image: elementsproject/lightningd:${CLN_VERSION}
   restart: on-failure
   networks: [net]
   depends_on:
     bitcoind: { condition: service_healthy }
+  # The image entrypoint runs `lightningd --network=$LIGHTNINGD_NETWORK "$@"`
+  # and waits for the RPC socket under $LIGHTNINGD_DATA.
+  environment:
+    - LIGHTNINGD_DATA=/home/clightning/.lightning
+    - LIGHTNINGD_NETWORK=regtest
   healthcheck:
     test: ["CMD-SHELL", "lightning-cli --lightning-dir=/home/clightning/.lightning --network=regtest getinfo > /dev/null"]
     interval: 3s
@@ -46,9 +51,15 @@ x-orchard-build: &orchard-build
   target: final
   pull: true
 
+x-setup-build: &setup-build
+  context: ../..
+  dockerfile: setup.Dockerfile
+  args:
+    ALPINE_VERSION: ${ALPINE_VERSION}
+
 services:
   bitcoind:
-    image: polarlightning/bitcoind:${BITCOIND_VERSION}
+    image: bitcoin/bitcoin:${BITCOIND_VERSION}
     container_name: cln-nutshell-postgres-bitcoind
     restart: on-failure
     networks: [net]
@@ -83,7 +94,7 @@ services:
   # (>0) and exercises mempool/block gossip without letting chains diverge.
   # Never mines; not referenced as an RPC target by any LN node or setup script.
   bitcoind-peer:
-    image: polarlightning/bitcoind:${BITCOIND_VERSION}
+    image: bitcoin/bitcoin:${BITCOIND_VERSION}
     container_name: cln-nutshell-postgres-bitcoind-peer
     restart: on-failure
     networks: [net]
@@ -119,7 +130,7 @@ services:
   # confirmations finish first; reuses the bitcoind image purely for the
   # bitcoin-cli binary — no second chain, no new ports.
   block-miner:
-    image: polarlightning/bitcoind:${BITCOIND_VERSION}
+    image: bitcoin/bitcoin:${BITCOIND_VERSION}
     container_name: cln-nutshell-postgres-block-miner
     restart: on-failure
     networks: [net]
@@ -159,8 +170,7 @@ services:
     volumes:
       - cln-orchard-data:/home/clightning/.lightning
     command: >
-      lightningd
-      --network=regtest
+      --lightning-dir=/home/clightning/.lightning
       --bind-addr=0.0.0.0:9735
       --announce-addr=cln-orchard:9735
       --bitcoin-rpcconnect=bitcoind
@@ -182,8 +192,7 @@ services:
     volumes:
       - cln-alice-data:/home/clightning/.lightning
     command: >
-      lightningd
-      --network=regtest
+      --lightning-dir=/home/clightning/.lightning
       --bind-addr=0.0.0.0:9735
       --announce-addr=cln-alice:9735
       --bitcoin-rpcconnect=bitcoind
@@ -196,7 +205,7 @@ services:
       --log-level=info
 
   lnd-carol:
-    image: polarlightning/lnd:${LND_VERSION}
+    image: lightninglabs/lnd:${LND_VERSION}
     container_name: cln-nutshell-postgres-lnd-carol
     restart: on-failure
     networks: [net]
@@ -206,7 +215,7 @@ services:
     volumes:
       - lnd-carol-data:/home/lnd/.lnd
     command: >
-      lnd --noseedbackup --alias=carol --externalip=lnd-carol
+      --lnddir=/home/lnd/.lnd --noseedbackup --alias=carol --externalip=lnd-carol
       --listen=0.0.0.0:9735 --rpclisten=0.0.0.0:10009 --restlisten=0.0.0.0:8080
       --bitcoin.active --bitcoin.regtest --bitcoin.node=bitcoind
       --bitcoind.rpchost=bitcoind:18443
@@ -222,9 +231,7 @@ services:
       retries: 30
 
   setup:
-    build:
-      context: ../..
-      dockerfile: setup.Dockerfile
+    build: *setup-build
     container_name: cln-nutshell-postgres-setup
     networks: [net]
     depends_on:
@@ -379,9 +386,7 @@ services:
   # for the full category breakdown and env-var knobs.
   # ──────────────────────────────────────────────────────────────
   activity:
-    build:
-      context: ../..
-      dockerfile: setup.Dockerfile
+    build: *setup-build
     container_name: cln-nutshell-postgres-activity
     networks: [net]
     depends_on:
@@ -413,9 +418,7 @@ services:
   # to avoid double-dipping. Melt invoices come from cln-alice via
   # LN_INVOICE_NODE; no fixture sidecar needed.
   activity-fake:
-    build:
-      context: ../..
-      dockerfile: setup.Dockerfile
+    build: *setup-build
     container_name: cln-nutshell-postgres-activity-fake
     networks: [net]
     depends_on:

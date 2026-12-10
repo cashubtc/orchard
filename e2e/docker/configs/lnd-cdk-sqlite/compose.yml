@@ -6,8 +6,7 @@
 # litd (integrated tapd) wraps lnd on orchard + alice so `litcli ln fundchannel
 # --asset_id` can open asset-backed channels. Mirrors Polar's litd layout:
 #   - three volumes per node at /home/litd/.lit, /home/litd/.lnd, /home/litd/.tapd
-#     (polar's entrypoint chowns /home/litd recursively — keeps default lit-dir,
-#     lnddir, tapddir paths working without extra flags)
+#     (set by --lit-dir, --lnd.lnddir and --taproot-assets.tapddir)
 #   - integrated lnd + tapd, no sub-server RPC port for tapd (litd proxies all
 #     tapd calls through its unified :8443 HTTPS/gRPC port)
 #   - mock price oracle + custom-message=17 + wumbo + simple-taproot-overlay-chans
@@ -48,7 +47,7 @@ volumes:
   shared:
 
 x-lnd-defaults: &lnd-defaults
-  image: polarlightning/lnd:${LND_VERSION}
+  image: lightninglabs/lnd:${LND_VERSION}
   restart: on-failure
   networks: [net]
   depends_on:
@@ -60,13 +59,12 @@ x-lnd-defaults: &lnd-defaults
     retries: 30
 
 x-litd-defaults: &litd-defaults
-  image: polarlightning/litd:${LITD_VERSION}
+  image: lightninglabs/lightning-terminal:${LITD_VERSION}
   restart: on-failure
   networks: [net]
   depends_on:
     bitcoind: { condition: service_healthy }
-  # Gate on embedded lnd getinfo. lncli needs explicit --lnddir because
-  # docker healthchecks run as root, whose $HOME doesn't match the litd user's.
+  # Gate on embedded lnd getinfo.
   healthcheck:
     test: ["CMD-SHELL", "lncli --lnddir=/home/litd/.lnd --network=regtest getinfo > /dev/null"]
     interval: 3s
@@ -79,9 +77,15 @@ x-orchard-build: &orchard-build
   target: final
   pull: true
 
+x-setup-build: &setup-build
+  context: ../..
+  dockerfile: setup.Dockerfile
+  args:
+    ALPINE_VERSION: ${ALPINE_VERSION}
+
 services:
   bitcoind:
-    image: polarlightning/bitcoind:${BITCOIND_VERSION}
+    image: bitcoin/bitcoin:${BITCOIND_VERSION}
     container_name: lnd-cdk-sqlite-bitcoind
     restart: on-failure
     networks: [net]
@@ -116,7 +120,7 @@ services:
   # (>0) and exercises mempool/block gossip without letting chains diverge.
   # Never mines; not referenced as an RPC target by any LN node or setup script.
   bitcoind-peer:
-    image: polarlightning/bitcoind:${BITCOIND_VERSION}
+    image: bitcoin/bitcoin:${BITCOIND_VERSION}
     container_name: lnd-cdk-sqlite-bitcoind-peer
     restart: on-failure
     networks: [net]
@@ -152,7 +156,7 @@ services:
   # confirmations finish first; reuses the bitcoind image purely for the
   # bitcoin-cli binary — no second chain, no new ports.
   block-miner:
-    image: polarlightning/bitcoind:${BITCOIND_VERSION}
+    image: bitcoin/bitcoin:${BITCOIND_VERSION}
     container_name: lnd-cdk-sqlite-block-miner
     restart: on-failure
     networks: [net]
@@ -180,7 +184,9 @@ services:
       - lnd-orchard-data:/home/litd/.lnd
       - tapd-orchard-data:/home/litd/.tapd
     command: >
-      litd
+      --lit-dir=/home/litd/.lit
+      --lnd.lnddir=/home/litd/.lnd
+      --taproot-assets.tapddir=/home/litd/.tapd
       --httpslisten=0.0.0.0:8443
       --enablerest
       --uipassword=orchard-e2e-lit-ui-password
@@ -249,7 +255,9 @@ services:
       - lnd-alice-data:/home/litd/.lnd
       - tapd-alice-data:/home/litd/.tapd
     command: >
-      litd
+      --lit-dir=/home/litd/.lit
+      --lnd.lnddir=/home/litd/.lnd
+      --taproot-assets.tapddir=/home/litd/.tapd
       --httpslisten=0.0.0.0:8443
       --enablerest
       --uipassword=orchard-e2e-lit-ui-password
@@ -311,7 +319,7 @@ services:
     volumes:
       - lnd-bob-data:/home/lnd/.lnd
     command: >
-      lnd --noseedbackup --alias=bob --externalip=lnd-bob
+      --lnddir=/home/lnd/.lnd --noseedbackup --alias=bob --externalip=lnd-bob
       --listen=0.0.0.0:9735 --rpclisten=0.0.0.0:10009 --restlisten=0.0.0.0:8080
       --bitcoin.active --bitcoin.regtest --bitcoin.node=bitcoind
       --bitcoind.rpchost=bitcoind:18443
@@ -322,9 +330,7 @@ services:
       --accept-keysend --debuglevel=info
 
   setup:
-    build:
-      context: ../..
-      dockerfile: setup.Dockerfile
+    build: *setup-build
     container_name: lnd-cdk-sqlite-setup
     networks: [net]
     depends_on:
@@ -351,9 +357,7 @@ services:
   # anchor output. Talks to tapd via litd's unified :8443 endpoint because
   # integrated tapd doesn't expose its own RPC port.
   tapd-setup:
-    build:
-      context: ../..
-      dockerfile: setup.Dockerfile
+    build: *setup-build
     container_name: lnd-cdk-sqlite-tapd-setup
     networks: [net]
     depends_on:
@@ -374,9 +378,7 @@ services:
   # against the litd integrated lnd + tapd on orchard. Gated behind tapd-setup
   # so TESTASSET exists, and lnd-alice so the peer pubkey resolves.
   tapass-channel-setup:
-    build:
-      context: ../..
-      dockerfile: setup.Dockerfile
+    build: *setup-build
     container_name: lnd-cdk-sqlite-tapass-channel-setup
     networks: [net]
     depends_on:
@@ -486,9 +488,7 @@ services:
   # Activity generator — one-shot.
   # ──────────────────────────────────────────────────────────────
   activity:
-    build:
-      context: ../..
-      dockerfile: setup.Dockerfile
+    build: *setup-build
     container_name: lnd-cdk-sqlite-activity
     networks: [net]
     depends_on:

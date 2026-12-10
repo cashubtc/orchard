@@ -97,11 +97,10 @@ lnd_invoice() {
     lnd "$1" POST /v1/invoices "{\"value\":$2}" | jq -r '.payment_request'
 }
 
-# Pay a bolt11 from an LND node (synchronous legacy sendpayment).
-# /v1/channels/transactions is the simple sync endpoint; v2 router is streaming.
+# Pay a bolt11 from an LND node via the router stream (final update only).
 lnd_pay() {
-    resp=$(lnd "$1" POST /v1/channels/transactions "{\"payment_request\":\"$2\"}")
-    err=$(printf '%s' "$resp" | jq -r '.payment_error // ""')
+    resp=$(lnd "$1" POST /v2/router/send "{\"payment_request\":\"$2\",\"timeout_seconds\":30,\"fee_limit_sat\":1000,\"no_inflight_updates\":true}")
+    err=$(printf '%s' "$resp" | jq -rs 'last | if .result.status == "SUCCEEDED" then "" else (.result.failure_reason // .error.message // "no final payment update") end')
     if [ -n "$err" ]; then
         log "  pay failed: $err"
         return 1
@@ -231,7 +230,8 @@ if [ "$ACTIVITY_SWAPS" -gt 0 ]; then
     i=0
     while [ "$i" -lt "$ACTIVITY_SWAPS" ]; do
         amt=$(rand_sat 10 100)
-        token=$(wallet send -a "$amt" 2>&1 | grep -oE 'cashu[AB][A-Za-z0-9+/_=-]+' | head -1 || true)
+        # --mint-url skips cdk-cli's mint picker when several wallets hold funds.
+        token=$(wallet send --mint-url "$MINT_URL" -a "$amt" 2>&1 | grep -oE 'cashu[AB][A-Za-z0-9+/_=-]+' | head -1 || true)
         if [ -z "$token" ]; then
             log "  swap ${amt} FAILED (no token)"
             i=$((i + 1))
