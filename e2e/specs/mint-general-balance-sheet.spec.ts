@@ -98,6 +98,17 @@ async function waitForBitcoinAssetsSettled(row: Locator): Promise<void> {
 	await expect(row.locator('.assets-cell .orc-amount').first()).toBeVisible({timeout: 25_000});
 }
 
+/** Compare, reloading between tries, until no ecash or channel movement lands between the page's fetch and the backend read */
+async function expectSettled(page: Page, compare: () => Promise<void>): Promise<void> {
+	test.info().setTimeout(test.info().timeout + 60_000);
+	let retry = false;
+	await expect(async () => {
+		if (retry) await page.reload();
+		retry = true;
+		await compare();
+	}).toPass({timeout: 60_000});
+}
+
 /** Bitcoin row sorts first via `currency_order` (sat=2, msat=3, usd=4, eur=5).
  *  Both nutshell and cdk default to `sat`, so this is deterministic on every
  *  current stack. */
@@ -158,16 +169,17 @@ test.describe('mint-general-balance-sheet — card', {tag: '@mint'}, () => {
 		// recovers the underlying integer the DB holds.
 		const config = getConfig(testInfo.project.name);
 		const units = mintUnitsFor(config);
-		const sheet = await openSheet(page);
-		await waitForRows(sheet);
-		const cards = sheet.locator('.balance-sheet-card');
-		await expect(cards).toHaveCount(units.length);
-		for (let i = 0; i < units.length; i++) {
-			const unit = units[i];
-			const expected = mint.balance(config, unit);
-			const ui_text = await cards.nth(i).locator('.liabilities-cell .orc-amount').first().textContent();
-			expect(amountFromText(ui_text), `row ${i} (${unit}) liabilities should match mint DB`).toBe(expected);
-		}
+		await expectSettled(page, async () => {
+			const sheet = await openSheet(page);
+			await waitForRows(sheet);
+			const cards = sheet.locator('.balance-sheet-card');
+			await expect(cards).toHaveCount(units.length);
+			for (let i = 0; i < units.length; i++) {
+				const unit = units[i];
+				const ui_text = await cards.nth(i).locator('.liabilities-cell .orc-amount').first().textContent();
+				expect(amountFromText(ui_text), `row ${i} (${unit}) liabilities should match mint DB`).toBe(mint.balance(config, unit));
+			}
+		});
 	});
 
 	test('msat row liabilities carry the msat code after the amount, never ₿', async ({page}, testInfo) => {
@@ -298,13 +310,12 @@ test.describe('mint-general-balance-sheet — bitcoin row', {tag: '@lightning'},
 		// LND: `lncli channelbalance.local_balance.sat`. CLN: sum of `to_us_msat`
 		// across `CHANNELD_NORMAL` peer channels, truncate-divided by 1000.
 		const config = getConfig(testInfo.project.name);
-		const sheet = await openSheet(page);
-		await waitForRows(sheet);
-		const row = bitcoinRow(sheet);
-		await waitForBitcoinAssetsSettled(row);
-		const expected = ln.localChannelBalance(config);
-		const ui_text = await row.locator('.assets-cell .orc-amount').first().textContent();
-		expect(amountFromText(ui_text), 'bitcoin row assets should match LN node local balance').toBe(expected);
+		await expectSettled(page, async () => {
+			const row = bitcoinRow(await openSheet(page));
+			await waitForBitcoinAssetsSettled(row);
+			const ui_text = await row.locator('.assets-cell .orc-amount').first().textContent();
+			expect(amountFromText(ui_text), 'bitcoin row assets should match LN node local balance').toBe(ln.localChannelBalance(config));
+		});
 	});
 
 	test('renders the visual coin stacks on desktop', async ({page}) => {
@@ -360,23 +371,20 @@ test.describe('mint-general-balance-sheet — bitcoin row', {tag: '@lightning'},
 		// LN local balance for assets, mint DB for liabilities — so a divergence
 		// here would point at the rounding logic in the row class itself.
 		const config = getConfig(testInfo.project.name);
-		const sheet = await openSheet(page);
-		await waitForRows(sheet);
-		const row = bitcoinRow(sheet);
-		await waitForBitcoinAssetsSettled(row);
-		const sat_assets = ln.localChannelBalance(config);
-		const sat_liabilities = mint.balance(config, 'sat');
-		test.skip(sat_liabilities === 0, 'reserve getter returns null when liabilities are zero — UI hides the card');
-		const multiple = Math.ceil(sat_assets) / sat_liabilities;
-		const expected = multiple < 5 ? Math.round(multiple * 10) / 10 : Math.round(multiple);
-
-		await row.locator('.balance-sheet-row').click();
-		const reserve_card = row.locator('.balance-sheet-details .orc-high-card').filter({hasText: 'Liability coverage'});
-		await expect(reserve_card).toBeVisible();
-		const ui_text = (await reserve_card.locator('.font-size-l').first().textContent())?.trim() ?? '';
-		// Template renders as `{{ row.reserve }}x` — drop the trailing 'x', parseFloat handles both "1.5" and "5".
-		const ui_value = parseFloat(ui_text.replace(/x$/, ''));
-		expect(ui_value, 'Liability coverage should equal the row class reserve formula').toBe(expected);
+		test.skip(mint.balance(config, 'sat') === 0, 'reserve getter returns null when liabilities are zero — UI hides the card');
+		await expectSettled(page, async () => {
+			const row = bitcoinRow(await openSheet(page));
+			await waitForBitcoinAssetsSettled(row);
+			await row.locator('.balance-sheet-row').click();
+			const reserve_card = row.locator('.balance-sheet-details .orc-high-card').filter({hasText: 'Liability coverage'});
+			await expect(reserve_card).toBeVisible();
+			const ui_text = (await reserve_card.locator('.font-size-l').first().textContent())?.trim() ?? '';
+			const multiple = Math.ceil(ln.localChannelBalance(config)) / mint.balance(config, 'sat');
+			const expected = multiple < 5 ? Math.round(multiple * 10) / 10 : Math.round(multiple);
+			// Template renders as `{{ row.reserve }}x` — drop the trailing 'x', parseFloat handles both "1.5" and "5".
+			const ui_value = parseFloat(ui_text.replace(/x$/, ''));
+			expect(ui_value, 'Liability coverage should equal the row class reserve formula').toBe(expected);
+		});
 	});
 
 	test('expanded row hides the Oracle subcard when the oracle setting is off', async ({page}, testInfo) => {
@@ -658,11 +666,13 @@ test.describe('mint-general-balance-sheet — reserve sources picker values', {t
 
 	test('channel rows split the LN node local balance by active and inactive channels', async ({page}, testInfo) => {
 		const config = getConfig(testInfo.project.name);
-		const menu = await openReservePicker(page);
-		const active = ln.localChannelBalance(config, {activeOnly: true});
-		const inactive = ln.localChannelBalance(config) - active;
-		expect(amountFromText(await sourceValue(menu, 'Active channel outbound').textContent())).toBe(active);
-		expect(amountFromText(await sourceValue(menu, 'Inactive channel outbound').textContent())).toBe(inactive);
+		await expectSettled(page, async () => {
+			const menu = await openReservePicker(page);
+			const active = ln.localChannelBalance(config, {activeOnly: true});
+			const inactive = ln.localChannelBalance(config) - active;
+			expect(amountFromText(await sourceValue(menu, 'Active channel outbound').textContent())).toBe(active);
+			expect(amountFromText(await sourceValue(menu, 'Inactive channel outbound').textContent())).toBe(inactive);
+		});
 	});
 
 	test('Lightning hot wallet row equals the LN node on-chain balance', async ({page}, testInfo) => {
@@ -705,15 +715,17 @@ test.describe('mint-general-balance-sheet — reserve sources picker on cdk', {t
 	}, testInfo) => {
 		const config = getConfig(testInfo.project.name);
 		await page.goto('/');
-		const menu = await openReservePicker(page);
-		const wallet = await mint.walletBalance(config);
-		const value = sourceValue(menu, 'Mint on-chain wallet');
-		if (wallet.error === null) {
-			expect(amountFromText(await value.textContent())).toBe(wallet.sat);
-			return;
-		}
-		await expect(value).toHaveText('Not configured');
-		await expect(sourceRow(menu, 'Mint on-chain wallet').locator('input')).toBeDisabled();
+		await expectSettled(page, async () => {
+			const menu = await openReservePicker(page);
+			const wallet = await mint.walletBalance(config);
+			const value = sourceValue(menu, 'Mint on-chain wallet');
+			if (wallet.error === null) {
+				expect(amountFromText(await value.textContent())).toBe(wallet.sat);
+				return;
+			}
+			await expect(value).toHaveText('Not configured');
+			await expect(sourceRow(menu, 'Mint on-chain wallet').locator('input')).toBeDisabled();
+		});
 	});
 });
 
@@ -786,20 +798,20 @@ test.describe('mint-general-balance-sheet — reserve sources saves', {tag: '@li
 		]);
 
 		const sheet = await openSheet(page);
-		const row = bitcoinRow(sheet);
-		const expected_assets = ln.localChannelBalance(config) + ln.onchainSats(config);
 		await expect(sheet.locator('.reserve-sources-selector button')).toContainText('3 asset sources');
-		await expect(row.locator('.assets-cell')).toContainText('3 asset sources');
-		await expect
-			.poll(async () => amountFromText(await row.locator('.assets-cell .orc-amount').first().textContent()))
-			.toBe(expected_assets);
+		await expect(bitcoinRow(sheet).locator('.assets-cell')).toContainText('3 asset sources');
 
-		const liabilities = mint.balance(config, 'sat');
-		if (liabilities > 0) {
+		await expectSettled(page, async () => {
+			const row = bitcoinRow(await openSheet(page));
+			await waitForBitcoinAssetsSettled(row);
+			const expected_assets = ln.localChannelBalance(config) + ln.onchainSats(config);
+			expect(amountFromText(await row.locator('.assets-cell .orc-amount').first().textContent())).toBe(expected_assets);
+			const liabilities = mint.balance(config, 'sat');
+			if (liabilities === 0) return;
 			await row.locator('.balance-sheet-row').click();
 			const coverage = row.locator('.balance-sheet-details .orc-high-card').filter({hasText: 'Liability coverage'});
 			await expect(coverage.locator('.font-size-l').first()).toHaveText(`${displayMultiple(expected_assets, liabilities)}x`);
-		}
+		});
 
 		await page.reload();
 		await expect((await openSheet(page)).locator('.reserve-sources-selector button')).toContainText('3 asset sources', {

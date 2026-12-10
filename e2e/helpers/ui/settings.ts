@@ -206,6 +206,23 @@ export async function applyReserveSources(page: Page, sources: readonly string[]
 	await reloaded;
 }
 
+/** Publish `url` on the mint through `/mint/info`'s New URL row */
+export async function applyMintUrl(page: Page, url: string): Promise<void> {
+	await page.goto('/mint/info');
+	const host = page.locator('orc-mint-subsection-info');
+	await expect(host.locator('mat-card-content')).toBeVisible();
+	await host.getByRole('button', {name: /new url/i}).click();
+	const input = host.locator('orc-mint-subsection-info-form-url').last().locator('input');
+	await input.click();
+	await input.pressSequentially(url, {delay: 0});
+	await expect(page.locator('orc-event-general-nav-tool:visible').first()).toContainText(/1 update/);
+	const added = page.waitForResponse(matchGql('mint_url_add'));
+	await input.press('Enter');
+	const body = await (await added).json();
+	if (body.errors?.length)
+		throw new Error(`Publishing mint URL ${url} failed: ${body.errors[0].extensions?.details ?? body.errors[0].message}`);
+}
+
 /** Drive `/settings/app` then `/settings/device` per the config's matrix.
  *  Skips either page when the corresponding shape is unset (canary's case). */
 export async function applySettings(page: Page, config: ConfigInfo): Promise<void> {

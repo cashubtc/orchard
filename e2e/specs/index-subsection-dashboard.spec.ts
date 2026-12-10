@@ -85,12 +85,19 @@ test.describe('index dashboard — /', {tag: '@all'}, () => {
 		await expect(ecash.getByRole('button', {name: /Receive/})).toBeVisible();
 	});
 
-	test('ecash Receive goes to the wallet page and opens its receive panel', async ({page}) => {
+	test("ecash Receive goes to the wallet page and opens its receive panel; a reload doesn't reopen it", async ({page}) => {
 		await page
 			.locator('orc-index-subsection-dashboard-ecash-enabled')
 			.getByRole('button', {name: /Receive/})
 			.click();
 		await expect(page).toHaveURL(/\/ecash$/);
 		await expect(page.locator('orc-ecash-subsection-wallet-send-receive')).toBeVisible();
+
+		// The hand-off is taken out of history, so a reload lands on the plain wallet
+		await page.reload();
+		await expect(page.locator('orc-ecash-general-actions').getByRole('button', {name: /Send/})).toBeEnabled();
+		// The page opens a handed-off panel right after Send unlocks; give it time to before asserting it didn't
+		await page.waitForLoadState('networkidle');
+		await expect(page.locator('orc-ecash-subsection-wallet-send-receive')).toHaveCount(0);
 	});
 });

@@ -53,6 +53,7 @@ export function featuresFor(config: ConfigInfo): string[] {
 	if (config.appSettings?.bitcoin_oracle === true) features.push('oracle');
 	if (config.mintMetrics) features.push('mint-metrics');
 	if (config.pecan) features.push('pecan');
+	if (config.ecashLoop) features.push('ecash-loop');
 	return features;
 }
 
@@ -91,6 +92,7 @@ export const CONFIGS: Record<ConfigName, ConfigInfo> = {
 		onchain: false,
 		mainchain: false,
 		mintMetrics: false,
+		ecashLoop: true,
 		orchardUrl: 'http://localhost:3322',
 		...BASE,
 		containers: {
@@ -118,6 +120,7 @@ export const CONFIGS: Record<ConfigName, ConfigInfo> = {
 		// proves the no-backend paths). Enabled via MINT_METRICS_API in the
 		// stack's env file — orchard scrapes the exporter in-network at :9090.
 		mintMetrics: true,
+		ecashLoop: false,
 		orchardUrl: 'http://localhost:3324',
 		...BASE,
 		containers: {
@@ -148,6 +151,8 @@ export const CONFIGS: Record<ConfigName, ConfigInfo> = {
 		onchain: true,
 		mainchain: false,
 		mintMetrics: false,
+		ecashLoop: true,
+		mintUrl: 'http://cdk-mintd:3339',
 		orchardUrl: 'http://localhost:3323',
 		...BASE,
 		containers: {
@@ -181,6 +186,7 @@ export const CONFIGS: Record<ConfigName, ConfigInfo> = {
 		onchain: false,
 		mainchain: true,
 		mintMetrics: false,
+		ecashLoop: false,
 		orchardUrl: 'http://localhost:3325',
 		...BASE,
 		containers: {
@@ -213,6 +219,7 @@ export const CONFIGS: Record<ConfigName, ConfigInfo> = {
 		onchain: false,
 		mainchain: false,
 		mintMetrics: false,
+		ecashLoop: true,
 		orchardUrl: 'http://localhost:3326',
 		...BASE,
 		containers: {mint: 'fake-cdk-postgres-cdk-mintd'},
@@ -240,6 +247,7 @@ export const CONFIGS: Record<ConfigName, ConfigInfo> = {
 		onchain: false,
 		mainchain: false,
 		mintMetrics: false,
+		ecashLoop: false,
 		orchardUrl: 'http://localhost:3332',
 		...BASE,
 		containers: {mint: 'pecan-cdk-sqlite-cdk-mintd'},

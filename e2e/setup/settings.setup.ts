@@ -7,7 +7,8 @@
  */
 
 import {test as setup} from '@playwright/test';
-import {applyReserveSources, applySettings, DEFAULT_RESERVE_SOURCES} from '@e2e/helpers/ui/settings';
+import {mint} from '@e2e/helpers/backend';
+import {applyMintUrl, applyReserveSources, applySettings, DEFAULT_RESERVE_SOURCES} from '@e2e/helpers/ui/settings';
 import {projectConfig, projectStatePath} from '@e2e/helpers/ui/setup';
 
 setup('apply app + device settings', {tag: '@all'}, async ({page}, testInfo) => {
@@ -20,4 +21,10 @@ setup('apply app + device settings', {tag: '@all'}, async ({page}, testInfo) => 
 setup('reset mint reserve sources to the defaults', {tag: '@all'}, async ({page}) => {
 	await page.goto('/');
 	await applyReserveSources(page, DEFAULT_RESERVE_SOURCES);
+});
+
+setup('publish the mint URL tokens carry', {tag: '@all'}, async ({page}, testInfo) => {
+	const config = projectConfig(testInfo, 'settings');
+	if (!config.mintUrl || (mint.getInfo(config, {fresh: true}).urls ?? []).includes(config.mintUrl)) return;
+	await applyMintUrl(page, config.mintUrl);
 });
