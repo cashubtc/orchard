@@ -61,7 +61,7 @@ import {test, expect, type Locator, type Page} from '@playwright/test';
 import {getConfig} from '@e2e/helpers/config';
 import {mint} from '@e2e/helpers/backend';
 import {methodLabel} from '@e2e/helpers/ui/payment-method';
-import type {MintNutLimitBlock, MintNutLimitMethod, MintNutsBlock} from '@e2e/types/mint';
+import type {MintNutLimitMethod, MintNutsBlock} from '@e2e/types/mint';
 
 async function openConfigCard(page: Page): Promise<Locator> {
 	// Only one mount: the /mint subsection dashboard. Scope by selector
@@ -80,7 +80,7 @@ async function openConfigCard(page: Page): Promise<Locator> {
 /** Mirror of the component's `getNutStatus` (mint-general-config.component.ts:81)
  *  — returns the same `GraphicStatusState` string the chip dot's class is
  *  driven from, given a NUT number and the raw value the daemon emitted
- *  under `info.nuts[`nut${N}`]`. Tests read this side-by-side with the
+ *  under `info.nuts[N]`. Tests read this side-by-side with the
  *  daemon truth and assert the chip's `.indicator-circle` carries the
  *  matching class. */
 function expectedNutStatus(num: number, nut: unknown): 'inactive' | 'active' | 'disabled' | 'enabled' {
@@ -114,23 +114,14 @@ const STATUS_BG_CLASS: Record<ReturnType<typeof expectedNutStatus>, string> = {
 const ORCHARD_NUTS = [4, 5, 7, 8, 9, 10, 11, 12, 14, 15, 17, 19, 20, 21, 22, 29] as const;
 
 /** One entry per schema-known NUT, paired with whatever value the daemon
- *  published under that key in `/v1/info`. Daemon keys may be raw cashu
- *  numerics (`"4"`) or Orchard `nutN` form — both are accepted. NUTs the
+ *  published under that key in `/v1/info`. NUTs the
  *  daemon doesn't publish surface as `value: null`, mirroring how the
  *  GraphQL resolver fills missing fields and how the component's
  *  `getNutStatus(num, null)` interprets them as `'disabled'`. Always
  *  returns `ORCHARD_NUTS.length` entries (never filters), so chip-count
  *  and chip-order assertions are stable across daemons. */
 function nutEntries(nuts: MintNutsBlock | undefined): Array<{number: number; value: unknown}> {
-	const by_number = new Map<number, unknown>();
-	if (nuts) {
-		for (const [key, value] of Object.entries(nuts)) {
-			const m = key.match(/^(?:nut)?(\d+)$/);
-			if (!m) continue;
-			by_number.set(parseInt(m[1], 10), value);
-		}
-	}
-	return ORCHARD_NUTS.map((n) => ({number: n, value: by_number.has(n) ? by_number.get(n) : null}));
+	return ORCHARD_NUTS.map((n) => ({number: n, value: nuts?.[n] ?? null}));
 }
 
 /** Strip non-digits to recover the integer the daemon stored. The
@@ -154,20 +145,6 @@ async function readLimitRow(row: Locator): Promise<{min: number; max: number | '
 		min: amountFromText(min_text),
 		max: max_text.trim() === '∞' ? '∞' : amountFromText(max_text),
 	};
-}
-
-/** Pull a specific NUT block by number from the daemon's `/v1/info`,
- *  accepting both cashu-spec numeric keys and Orchard-schema `nutN`
- *  keys. Used for NUT-04 / NUT-05 fetches where the test needs the full
- *  `MintNutLimitBlock` (disabled flag + methods) rather than a raw
- *  `unknown`. Returns undefined if the daemon doesn't publish the NUT. */
-function nutBlock(nuts: MintNutsBlock | undefined, num: number): MintNutLimitBlock | undefined {
-	if (!nuts) return undefined;
-	const direct = nuts[String(num)] ?? nuts[`nut${num}`];
-	if (!direct || typeof direct !== 'object') return undefined;
-	const obj = direct as Record<string, unknown>;
-	if (typeof obj.disabled !== 'boolean' || !Array.isArray(obj.methods)) return undefined;
-	return obj as unknown as MintNutLimitBlock;
 }
 
 function expectedMinDisplay(method: MintNutLimitMethod): number {
@@ -290,8 +267,8 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 		// instead. This test pins the live `active` branch on every stack.
 		const config = getConfig(testInfo.project.name);
 		const info = mint.getInfo(config);
-		const nut4 = nutBlock(info.nuts, 4);
-		const nut5 = nutBlock(info.nuts, 5);
+		const nut4 = info.nuts?.['4'];
+		const nut5 = info.nuts?.['5'];
 		test.skip(!nut4 || !nut5, 'daemon does not publish nut4 or nut5');
 		test.skip(nut4!.disabled || nut5!.disabled, 'fixture toggles disabled: true — covered in karma');
 
@@ -332,7 +309,7 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 		const config = getConfig(testInfo.project.name);
 		// fresh: the mutation spec's saves re-append methods, so a cached order goes stale
 		const info = mint.getInfo(config, {fresh: true});
-		const methods = [...(nutBlock(info.nuts, 4)?.methods ?? []), ...(nutBlock(info.nuts, 5)?.methods ?? [])];
+		const methods = [...(info.nuts?.['4'].methods ?? []), ...(info.nuts?.['5'].methods ?? [])];
 		const expected = [...new Set(methods.map((m) => m.method))];
 		test.skip(expected.length === 0, 'daemon publishes no nut4/nut5 methods — chip set collapses');
 
@@ -347,7 +324,7 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 	test('renders one minting-limit row per `nut4.methods[]` entry', async ({page}, testInfo) => {
 		const config = getConfig(testInfo.project.name);
 		const info = mint.getInfo(config);
-		const nut4 = nutBlock(info.nuts, 4);
+		const nut4 = info.nuts?.['4'];
 		test.skip(!nut4 || nut4.methods.length === 0, 'daemon publishes no nut4 methods — limits column collapses');
 
 		const card = await openConfigCard(page);
@@ -361,7 +338,7 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 	test('renders one melting-limit row per `nut5.methods[]` entry', async ({page}, testInfo) => {
 		const config = getConfig(testInfo.project.name);
 		const info = mint.getInfo(config);
-		const nut5 = nutBlock(info.nuts, 5);
+		const nut5 = info.nuts?.['5'];
 		test.skip(!nut5 || nut5.methods.length === 0, 'daemon publishes no nut5 methods — limits column collapses');
 
 		const card = await openConfigCard(page);
@@ -374,7 +351,7 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 		const config = getConfig(testInfo.project.name);
 		// fresh: the mutation spec's saves re-append methods, so a cached order goes stale
 		const info = mint.getInfo(config, {fresh: true});
-		const nut4 = nutBlock(info.nuts, 4);
+		const nut4 = info.nuts?.['4'];
 		test.skip(!nut4 || nut4.methods.length === 0, 'daemon publishes no nut4 methods');
 
 		const card = await openConfigCard(page);
@@ -389,7 +366,7 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 		const config = getConfig(testInfo.project.name);
 		// fresh: the mutation spec's saves re-append methods, so a cached order goes stale
 		const info = mint.getInfo(config, {fresh: true});
-		const nut5 = nutBlock(info.nuts, 5);
+		const nut5 = info.nuts?.['5'];
 		test.skip(!nut5 || nut5.methods.length === 0, 'daemon publishes no nut5 methods');
 
 		const card = await openConfigCard(page);
@@ -407,8 +384,8 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 		const config = getConfig(testInfo.project.name);
 		// fresh: the mutation spec's saves re-append methods, so a cached order goes stale
 		const info = mint.getInfo(config, {fresh: true});
-		const nut4 = nutBlock(info.nuts, 4);
-		const nut5 = nutBlock(info.nuts, 5);
+		const nut4 = info.nuts?.['4'];
+		const nut5 = info.nuts?.['5'];
 		test.skip(!nut4 || nut4.methods.length === 0, 'daemon publishes no nut4 methods');
 
 		const card = await openConfigCard(page);
@@ -437,7 +414,7 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 		const config = getConfig(testInfo.project.name);
 		// fresh: the mutation spec's saves re-append methods and change limits
 		const info = mint.getInfo(config, {fresh: true});
-		const nut4 = nutBlock(info.nuts, 4);
+		const nut4 = info.nuts?.['4'];
 		test.skip(!nut4 || nut4.methods.length === 0, 'daemon publishes no nut4 methods');
 
 		const card = await openConfigCard(page);
@@ -454,7 +431,7 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 		const config = getConfig(testInfo.project.name);
 		// fresh: the mutation spec's saves re-append methods and change limits
 		const info = mint.getInfo(config, {fresh: true});
-		const nut5 = nutBlock(info.nuts, 5);
+		const nut5 = info.nuts?.['5'];
 		test.skip(!nut5 || nut5.methods.length === 0, 'daemon publishes no nut5 methods');
 
 		const card = await openConfigCard(page);
@@ -479,8 +456,8 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 		// silently leaves the `[style.width.%]` binding unbound.
 		const config = getConfig(testInfo.project.name);
 		const info = mint.getInfo(config);
-		const nut4 = nutBlock(info.nuts, 4);
-		const nut5 = nutBlock(info.nuts, 5);
+		const nut4 = info.nuts?.['4'];
+		const nut5 = info.nuts?.['5'];
 		test.skip(!nut4 || nut4.methods.length === 0, 'daemon publishes no nut4 methods');
 
 		// `== null` throughout: cdk publishes unbounded maxes as literal
