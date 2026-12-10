@@ -203,6 +203,7 @@ export const mint = {
 		derivation_path_index: number;
 		input_fee_ppk: number;
 		valid_from: number | null;
+		final_expiry: number | null;
 	}> {
 		// valid_from as epoch seconds — INTEGER everywhere except nutshell's
 		// postgres TIMESTAMP. Mirrors what the mint_keysets resolver hands the
@@ -212,14 +213,15 @@ export const mint = {
 		// crud.py update_keyset ("valid_from or now()" fallback on in-memory
 		// keysets that never carry the stored value).
 		const valid_from_col = config.mint !== 'cdk' && config.db === 'postgres' ? 'EXTRACT(EPOCH FROM valid_from)::bigint' : 'valid_from';
+		// final_expiry: cdk keeps it in valid_to; nutshell stores 0 for unset.
 		const sql =
 			config.mint === 'cdk'
-				? `SELECT id, unit, active, derivation_path_index, COALESCE(input_fee_ppk, 0), ${valid_from_col} FROM keyset ORDER BY id`
-				: `SELECT id, unit, active, derivation_path, COALESCE(input_fee_ppk, 0), ${valid_from_col} FROM keysets ORDER BY id`;
+				? `SELECT id, unit, active, derivation_path_index, COALESCE(input_fee_ppk, 0), ${valid_from_col}, NULLIF(valid_to, 0) FROM keyset ORDER BY id`
+				: `SELECT id, unit, active, derivation_path, COALESCE(input_fee_ppk, 0), ${valid_from_col}, NULLIF(final_expiry, 0) FROM keysets ORDER BY id`;
 		const out = mintDbQuery(config, sql);
 		if (out === '') return [];
 		return out.split('\n').map((line) => {
-			const [id, unit, active_str, third, ppk_str, valid_from_str] = line.split('|');
+			const [id, unit, active_str, third, ppk_str, valid_from_str, final_expiry_str] = line.split('|');
 			// cdk's third column is the parsed index; nutshell's is the full path
 			// and Orchard extracts the trailing `/N'?` segment as the index.
 			const nutshell_match = third.match(/\/(\d+)'?$/);
@@ -232,6 +234,7 @@ export const mint = {
 				derivation_path_index,
 				input_fee_ppk: parseInt(ppk_str, 10),
 				valid_from: valid_from_str === '' || valid_from_str === undefined ? null : Math.floor(parseFloat(valid_from_str)),
+				final_expiry: final_expiry_str === '' || final_expiry_str === undefined ? null : parseInt(final_expiry_str, 10),
 			};
 		});
 	},

@@ -372,7 +372,8 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 
 	test('minting-limit row badge matches the daemon method (BOLT 11 etc.)', async ({page}, testInfo) => {
 		const config = getConfig(testInfo.project.name);
-		const info = mint.getInfo(config);
+		// fresh: the mutation spec's saves re-append methods, so a cached order goes stale
+		const info = mint.getInfo(config, {fresh: true});
 		const nut4 = nutBlock(info.nuts, 4);
 		test.skip(!nut4 || nut4.methods.length === 0, 'daemon publishes no nut4 methods');
 
@@ -386,7 +387,8 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 
 	test('melting-limit row badge matches the daemon method (BOLT 11 etc.)', async ({page}, testInfo) => {
 		const config = getConfig(testInfo.project.name);
-		const info = mint.getInfo(config);
+		// fresh: the mutation spec's saves re-append methods, so a cached order goes stale
+		const info = mint.getInfo(config, {fresh: true});
 		const nut5 = nutBlock(info.nuts, 5);
 		test.skip(!nut5 || nut5.methods.length === 0, 'daemon publishes no nut5 methods');
 
@@ -403,7 +405,8 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 		// their own disc, and anything else — fake-cdk-postgres's `ora` — to
 		// `graphic-asset-custom`.
 		const config = getConfig(testInfo.project.name);
-		const info = mint.getInfo(config);
+		// fresh: the mutation spec's saves re-append methods, so a cached order goes stale
+		const info = mint.getInfo(config, {fresh: true});
 		const nut4 = nutBlock(info.nuts, 4);
 		const nut5 = nutBlock(info.nuts, 5);
 		test.skip(!nut4 || nut4.methods.length === 0, 'daemon publishes no nut4 methods');
@@ -432,7 +435,8 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 		// `amountFromText` strips formatting so the assertion is locale- and
 		// glyph/code-currency-display-independent.
 		const config = getConfig(testInfo.project.name);
-		const info = mint.getInfo(config);
+		// fresh: the mutation spec's saves re-append methods and change limits
+		const info = mint.getInfo(config, {fresh: true});
 		const nut4 = nutBlock(info.nuts, 4);
 		test.skip(!nut4 || nut4.methods.length === 0, 'daemon publishes no nut4 methods');
 
@@ -448,7 +452,8 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 
 	test('melting-limit row min/max amounts match the daemon (∞ for null max, 1 for null min)', async ({page}, testInfo) => {
 		const config = getConfig(testInfo.project.name);
-		const info = mint.getInfo(config);
+		// fresh: the mutation spec's saves re-append methods and change limits
+		const info = mint.getInfo(config, {fresh: true});
 		const nut5 = nutBlock(info.nuts, 5);
 		test.skip(!nut5 || nut5.methods.length === 0, 'daemon publishes no nut5 methods');
 

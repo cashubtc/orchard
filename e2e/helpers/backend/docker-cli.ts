@@ -19,7 +19,7 @@ export function btcCliJson<T = unknown>(container: string, args: string[]): T {
 	return JSON.parse(btcCli(container, args)) as T;
 }
 
-/** lnddir defaults to polar-lnd's layout. litd containers use /home/litd/.lnd
+/** lnddir defaults to the stacks' lnd layout. litd containers use /home/litd/.lnd
  *  — callers resolve via lndDirForNode(config, node) in helpers/config.ts. */
 export function lndCli(container: string, args: string[], lnddir: string = '/home/lnd/.lnd'): string {
 	return dockerExec(['exec', container, 'lncli', `--lnddir=${lnddir}`, '--network=regtest', ...args]);
