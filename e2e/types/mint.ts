@@ -23,6 +23,7 @@ export type MintNutLimitMethod = {
 	unit: string;
 	min_amount?: number | null;
 	max_amount?: number | null;
+	options?: {confirmations?: number};
 };
 
 /** NUT-04 minting / NUT-05 melting block. `disabled: true` flips the

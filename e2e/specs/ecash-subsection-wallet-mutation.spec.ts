@@ -1,21 +1,26 @@
 /**
  * Mutation spec: the admin's ecash wallet on `/ecash` moving real money —
  * issue, receive and pay over BOLT 11, send and reclaim a token, swap tokens
- * with a second wallet, and back up the seed.
+ * with a second wallet, and back up the seed; on cln-cdk, also receive over
+ * BOLT 12 and onchain, and send onchain.
  *
  * Oracles:
  *   - the admin's spendable balance → `orchard.ecashBalance`, asserted as an
  *     exact delta per test (fees from the operation's own `fee`)
  *   - each operation's end state → `orchard.latestWalletOperation`
- *   - the mint side → `mint.quoteIssued`; the paid node → `invoiceSettled`
+ *   - the mint side → `mint.quoteIssued`; the paid node → `invoiceSettled`;
+ *     the paid address → `receivedByAddress`
  *   - a second wallet → cdk-cli in the stack's `<config>-wallet` container
  *
- * Suite-green: one wallet per stack, so the describe runs serially and every
- * test asserts deltas, never totals. Issued ecash stays in the wallet; the
- * backup confirm runs once per wallet and skips after.
+ * Suite-green: one wallet per stack, so each describe runs serially, the file
+ * runs in order on one worker, and every test asserts deltas, never totals.
+ * Issued ecash stays in the wallet; the backup confirm runs once per wallet
+ * and skips after. Paid offers and addresses are never handed out again, so
+ * each run receives on a fresh one.
  *
  * NOT covered:
- *   - BOLT 12 and onchain receive / onchain pay (methods describe, cln-cdk only)
+ *   - BOLT 12 and onchain on other stacks (`stack-only` — only cln-cdk
+ *     offers them)
  *   - adding or removing a second mint, receiving from an unknown mint
  *     (`stack-only` — one mint per stack)
  *   - "Tokens need a public URL", BOLT 12 pay (same melt saga), animated QR,
@@ -32,14 +37,39 @@ import {test, expect, type Locator, type Page} from '@playwright/test';
 
 import {CANARY, getConfig, TEST_ADMIN} from '@e2e/helpers/config';
 import {mint, orchard} from '@e2e/helpers/backend';
-import {invoiceSettled, newInvoice, payInvoice} from '@e2e/helpers/backend/regtest';
+import {
+	invoiceSettled,
+	mine,
+	newAddress,
+	newInvoice,
+	payInvoice,
+	payOffer,
+	receivedByAddress,
+	sendToAddress,
+} from '@e2e/helpers/backend/regtest';
 import {cdkCliBalance, cdkCliReceive, cdkCliSend, cdkCliTopUp} from '@e2e/helpers/backend/cdk-cli';
 import {matchGql} from '@e2e/helpers/ui/gql-intercept';
+import {methodLabel} from '@e2e/helpers/ui/payment-method';
 import type {ConfigInfo} from '@e2e/types/config';
 
 /** The admin's spendable sats. */
 function adminSats(config: ConfigInfo): number {
 	return orchard.ecashBalance(config, TEST_ADMIN.name, 'sat');
+}
+
+/** The admin's newest `type` operation finalized for `amount`, and the mint issued its quote. */
+function expectQuoteIssued(config: ConfigInfo, type: 'ISSUE' | 'MINT', amount: number): void {
+	const operation = orchard.latestWalletOperation(config, TEST_ADMIN.name, type);
+	expect(operation).toMatchObject({state: 'FINALIZED', amount});
+	expect(mint.quoteIssued(config, operation!.quote_id!), 'the mint issued the quote').toBe(true);
+}
+
+/** Confirmations the mint waits for onchain, as `/v1/info` publishes them; cdk settles sends at the same depth. */
+function onchainConfirmations(config: ConfigInfo): number {
+	const method = mint.getInfo(config).nuts?.['4'].methods.find((m) => m.method === 'onchain' && m.unit === 'sat');
+	const required = method?.options?.confirmations;
+	if (!required) throw new Error(`${config.name}'s mint publishes no onchain confirmations in /v1/info`);
+	return required;
 }
 
 /** SUCCESS / ERROR toast surface. */
@@ -58,6 +88,16 @@ async function openWallet(page: Page, action: 'Issue' | 'Send' | 'Receive'): Pro
 	const actions = page.locator('orc-ecash-general-actions');
 	await expect(actions.getByRole('button', {name: /^Send/})).toBeEnabled();
 	await actions.getByRole('button', {name: new RegExp(`^${action}`)}).click();
+}
+
+/** Receive → Method: ECASH → `method` from the Receive with list. */
+async function openReceive(page: Page, method: 'bolt11' | 'bolt12' | 'onchain'): Promise<void> {
+	await openWallet(page, 'Receive');
+	await page.locator('orc-ecash-subsection-wallet-receive-token').getByRole('button', {name: 'Method: ECASH'}).click();
+	await page
+		.getByRole('radiogroup', {name: 'Receive with'})
+		.getByRole('radio', {name: new RegExp(`^${methodLabel(method)}`)})
+		.click();
 }
 
 /** Click a Copy button and return what it put on the clipboard. */
@@ -97,19 +137,20 @@ async function revealWords(page: Page): Promise<Locator> {
 	return backup;
 }
 
+test.beforeEach(async ({context}, testInfo) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write'], {origin: getConfig(testInfo.project.name).orchardUrl});
+});
+
 test.describe('ecash wallet money loop — /ecash', {tag: '@ecash-loop'}, () => {
 	test.describe.configure({mode: 'serial', timeout: 90_000});
 
-	test.beforeEach(async ({context}, testInfo) => {
-		const config = getConfig(testInfo.project.name);
-		test.skip(config.ln === false, 'no Lightning to pay or be paid from');
-		await context.grantPermissions(['clipboard-read', 'clipboard-write'], {origin: config.orchardUrl});
+	test.beforeEach(async ({}, testInfo) => {
+		test.skip(getConfig(testInfo.project.name).ln === false, 'no Lightning to pay or be paid from');
 	});
 
 	test('Issue adds ecash from the mint without a payment', async ({page}, testInfo) => {
 		const config = getConfig(testInfo.project.name);
-		// cdk's wallet reserves the onchain fee up front, so the methods describe needs headroom
-		const sats = config.onchain ? 20_000 : 2_000;
+		const sats = 2_000;
 		const before = adminSats(config);
 		await openWallet(page, 'Issue');
 		const issue = page.locator('orc-ecash-subsection-wallet-issue');
@@ -122,20 +163,13 @@ test.describe('ecash wallet money loop — /ecash', {tag: '@ecash-loop'}, () => 
 		await expect(issue).toHaveCount(0);
 
 		await expect.poll(() => adminSats(config)).toBe(before + sats);
-		const operation = orchard.latestWalletOperation(config, TEST_ADMIN.name, 'ISSUE');
-		expect(operation).toMatchObject({state: 'FINALIZED', amount: sats});
-		expect(mint.quoteIssued(config, operation!.quote_id!), 'the mint issued the quote').toBe(true);
+		expectQuoteIssued(config, 'ISSUE', sats);
 	});
 
 	test('Receive by BOLT 11: an invoice paid from another node lands as ecash', async ({page}, testInfo) => {
 		const config = getConfig(testInfo.project.name);
 		const before = adminSats(config);
-		await openWallet(page, 'Receive');
-		await page.locator('orc-ecash-subsection-wallet-receive-token').getByRole('button', {name: 'Method: ECASH'}).click();
-		await page
-			.getByRole('radiogroup', {name: 'Receive with'})
-			.getByRole('radio', {name: /^BOLT 11/})
-			.click();
+		await openReceive(page, 'bolt11');
 		const quote_new = page.locator('orc-ecash-subsection-wallet-mint-quote-new');
 		await quote_new.getByRole('textbox', {name: 'Amount'}).fill('500');
 		await quote_new.locator('.ecash-mint-quote-new-submit').click();
@@ -146,9 +180,7 @@ test.describe('ecash wallet money loop — /ecash', {tag: '@ecash-loop'}, () => 
 		await expect(receivedTitle(page)).toHaveText('Received', {timeout: 30_000});
 
 		await expect.poll(() => adminSats(config)).toBe(before + 500);
-		const operation = orchard.latestWalletOperation(config, TEST_ADMIN.name, 'MINT');
-		expect(operation).toMatchObject({state: 'FINALIZED', amount: 500});
-		expect(mint.quoteIssued(config, operation!.quote_id!), 'the mint issued the quote').toBe(true);
+		expectQuoteIssued(config, 'MINT', 500);
 	});
 
 	test('Send pays a BOLT 11 invoice; the balance drops by the amount plus the fee', async ({page}, testInfo) => {
@@ -249,5 +281,82 @@ test.describe('ecash wallet money loop — /ecash', {tag: '@ecash-loop'}, () => 
 		await seed;
 		await expect(page.locator('orc-ecash-general-actions').getByRole('button', {name: /^Send/})).toBeEnabled();
 		await expect(page.getByTestId('ecash-general-balance-backup')).toHaveCount(0);
+	});
+});
+
+test.describe('ecash wallet methods — /ecash', () => {
+	test.describe.configure({mode: 'serial'});
+
+	test('Receive by BOLT 12: a new any-amount offer takes a payment', {tag: '@bolt12'}, async ({page}, testInfo) => {
+		test.setTimeout(60_000);
+		const config = getConfig(testInfo.project.name);
+		const before = adminSats(config);
+		await openReceive(page, 'bolt12');
+		const quote = page.locator('orc-ecash-subsection-wallet-mint-quote');
+		await quote.getByRole('button', {name: 'New offer'}).click();
+		const offer_new = page.locator('orc-ecash-subsection-wallet-offer-new');
+		await expect(offer_new.getByRole('radio', {name: /^Any amount/})).toBeChecked();
+		const created = page.waitForResponse(matchGql('ecash_mint_quote_new'));
+		await offer_new.locator('.ecash-offer-new-submit').click();
+		const {data} = (await (await created).json()) as {data: {ecash_mint_quote_new: {request: string}}};
+		await expect(offer_new).toHaveCount(0);
+		const total = quote.locator('orc-ecash-subsection-wallet-fact').filter({hasText: 'Total received'});
+		await expect(total).toContainText('Nothing yet');
+		const offer = await copyFrom(page, quote.locator('.ecash-mint-quote-submit'));
+		expect(offer, 'the new offer, not the one the screen opened on').toBe(data.ecash_mint_quote_new.request);
+
+		payOffer(config, 'alice', offer, 400);
+		await expect(total).toContainText('1 payment', {timeout: 30_000});
+
+		await expect.poll(() => adminSats(config)).toBe(before + 400);
+		expectQuoteIssued(config, 'MINT', 400);
+	});
+
+	test('Receive onchain: a deposit shows its confirmations, then lands as ecash', {tag: '@onchain'}, async ({page}, testInfo) => {
+		test.setTimeout(120_000);
+		const config = getConfig(testInfo.project.name);
+		const required = onchainConfirmations(config);
+		const before = adminSats(config);
+		await openReceive(page, 'onchain');
+		const quote = page.locator('orc-ecash-subsection-wallet-mint-quote');
+		const status = quote.locator('orc-ecash-subsection-wallet-fact').filter({hasText: 'Status'});
+		await expect(status, 'a paid address is never handed out again').toContainText('Waiting for deposit');
+		const address = await copyFrom(page, quote.locator('.ecash-mint-quote-submit'));
+		expect(address).toMatch(/^bcrt1/);
+
+		sendToAddress(config, address, 5_000);
+		mine(config, 1);
+		// Orchard counts against the mint's published depth until the mint credits it
+		await expect(status).toContainText(`of ${required} confirmations`, {timeout: 60_000});
+		mine(config, required);
+		await expect(status).toContainText('Received', {timeout: 90_000});
+
+		await expect.poll(() => adminSats(config)).toBe(before + 5_000);
+		expectQuoteIssued(config, 'MINT', 5_000);
+	});
+
+	test('Send onchain pays a Bitcoin address and settles after confirmations', {tag: '@onchain'}, async ({page}, testInfo) => {
+		test.setTimeout(150_000);
+		const config = getConfig(testInfo.project.name);
+		const address = newAddress(config);
+		const before = adminSats(config);
+		await openWallet(page, 'Send');
+		const pay_to = page.locator('orc-ecash-subsection-wallet-pay-to');
+		await pay_to.locator('textarea.ecash-payment-input-text').fill(address);
+		await pay_to.getByRole('textbox', {name: 'Amount'}).fill('2000');
+		await pay_to.locator('.ecash-pay-to-submit').click();
+		const review = page.locator('orc-ecash-subsection-wallet-pay-review');
+		const submit = review.locator('.ecash-pay-review-submit');
+		await expect(submit).toContainText('Send');
+		await submit.click();
+		await expect(review.locator('.ecash-pay-review-status')).toContainText('Sent ·', {timeout: 60_000});
+
+		await expect.poll(() => receivedByAddress(config, address, 0), 'the transaction is broadcast').toBe(2_000);
+		mine(config, onchainConfirmations(config));
+		await expect(review.locator('.ecash-pay-review-icon'), 'the paid check').toBeVisible({timeout: 90_000});
+
+		const operation = orchard.latestWalletOperation(config, TEST_ADMIN.name, 'MELT');
+		expect(operation).toMatchObject({state: 'FINALIZED', amount: 2_000});
+		await expect.poll(() => adminSats(config)).toBe(before - 2_000 - (operation!.fee ?? 0));
 	});
 });
