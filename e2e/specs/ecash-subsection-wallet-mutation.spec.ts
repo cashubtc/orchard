@@ -1,7 +1,7 @@
 /**
  * Mutation spec: the admin's ecash wallet on `/ecash` moving real money —
  * issue, receive and pay over BOLT 11, send and reclaim a token, swap tokens
- * with a second wallet, and back up the seed; on cln-cdk, also receive over
+ * with a second wallet, and back up the seed and restore it in that wallet; on cln-cdk, also receive over
  * BOLT 12 and onchain, and send onchain; on fake-cdk (no Lightning), Issue
  * refused by the mint, BOLT 11 receive in sat and USD, and home's unit hand-off.
  *
@@ -11,12 +11,13 @@
  *   - each operation's end state → `orchard.latestWalletOperation`
  *   - the mint side → `mint.quoteIssued`; the paid node → `invoiceSettled`;
  *     the paid address → `receivedByAddress`
- *   - a second wallet → cdk-cli in the stack's `<config>-wallet` container
+ *   - a second wallet → cdk-cli in the stack's `<config>-wallet` container,
+ *     which also restores the revealed words to `orchard.ecashUnspent`
  *
  * Suite-green: one wallet per stack, so each describe runs serially, the file
  * runs in order on one worker, and every test asserts deltas, never totals.
  * Issued ecash stays in the wallet; the backup confirm runs once per wallet
- * and skips after. Paid offers and addresses are never handed out again, so
+ * and skips after, so only a recreated canary covers it. Paid offers and addresses are never handed out again, so
  * each run receives on a fresh one.
  *
  * NOT covered:
@@ -49,7 +50,7 @@ import {
 	receivedByAddress,
 	sendToAddress,
 } from '@e2e/helpers/backend/regtest';
-import {cdkCliBalance, cdkCliReceive, cdkCliSend, cdkCliTopUp} from '@e2e/helpers/backend/cdk-cli';
+import {cdkCliBalance, cdkCliReceive, cdkCliRestore, cdkCliSend, cdkCliTopUp} from '@e2e/helpers/backend/cdk-cli';
 import {matchGql} from '@e2e/helpers/ui/gql-intercept';
 import {methodLabel} from '@e2e/helpers/ui/payment-method';
 import type {ConfigInfo} from '@e2e/types/config';
@@ -236,7 +237,8 @@ test.describe('ecash wallet money loop — /ecash', {tag: '@ecash-loop'}, () => 
 
 	test('Receive takes a token from another wallet at a known mint', async ({page}, testInfo) => {
 		const config = getConfig(testInfo.project.name);
-		if (cdkCliBalance(config) < 150) cdkCliTopUp(config, 1_000);
+		// Room for the send's input fee
+		if (cdkCliBalance(config) < 200) cdkCliTopUp(config, 1_000);
 		const token = cdkCliSend(config, 150);
 		const before = adminSats(config);
 		await openWallet(page, 'Receive');
@@ -252,9 +254,8 @@ test.describe('ecash wallet money loop — /ecash', {tag: '@ecash-loop'}, () => 
 		await expect.poll(() => adminSats(config)).toBe(before + 150 - (operation!.fee ?? 0));
 	});
 
-	test('Backup refuses a wrong password and shows the 12 recovery words', async ({page}, testInfo) => {
+	test('Backup refuses a wrong password; its 12 words and mint URL restore the wallet in cdk-cli', async ({page}, testInfo) => {
 		const config = getConfig(testInfo.project.name);
-		test.skip(config.name !== CANARY, 'backup runs on the canary only');
 		await page.goto('/settings/user');
 		await page.getByTestId('settings-subsection-user-ecash-backup').click();
 		const backup = page.locator('orc-ecash-general-backup');
@@ -262,11 +263,20 @@ test.describe('ecash wallet money loop — /ecash', {tag: '@ecash-loop'}, () => 
 		await backup.getByTestId('ecash-general-backup-submit').click();
 		await expect(backup).toContainText('That password doesn’t match your account.');
 		await revealWords(page);
+
+		const restore_urls = backup.locator('orc-ecash-general-restore-urls');
+		await expect(restore_urls.getByTestId('ecash-general-restore-urls-count')).toHaveText('1 mint URL');
+		const url = await copyFrom(page, restore_urls.getByRole('button', {name: 'Copy'}));
+		expect(url, 'the URL tokens carry').toBe(mint.getInfo(config).urls?.[0]);
+		// The words stay in the test: never logged or attached
+		const words = await backup.getByTestId('ecash-general-backup-words').locator('li > span:last-child').allTextContents();
+		const unspent = orchard.ecashUnspent(config, TEST_ADMIN.name, 'sat');
+		expect(cdkCliRestore(config, words), 'what the mint still counts unspent').toBe(unspent);
 	});
 
 	test('Confirming the backup clears the reminder on home and /ecash', async ({page}, testInfo) => {
 		const config = getConfig(testInfo.project.name);
-		test.skip(config.name !== CANARY, 'backup runs on the canary only');
+		test.skip(config.name !== CANARY, 'confirming runs on the canary only');
 		test.skip(
 			orchard.walletSeedBackedUp(config, TEST_ADMIN.name),
 			'the admin wallet is already backed up; confirming runs once per wallet',
@@ -412,7 +422,8 @@ test.describe('ecash wallet without Lightning — /ecash', {tag: '@ecash-loop'},
 		expectQuoteIssued(config, 'MINT', 100);
 	});
 
-	test("Home's Send opens the wallet in the unit picked on home", async ({page}) => {
+	test("Home's Send opens the wallet in the unit picked on home", async ({page}, testInfo) => {
+		test.skip(orchard.ecashBalance(getConfig(testInfo.project.name), TEST_ADMIN.name, 'usd') === 0, 'needs the USD receive above');
 		await page.goto('/');
 		const ecash = page.locator('orc-index-subsection-dashboard-ecash-enabled');
 		// fake shows fiat as a code, so the balance chip reads "1,00 USD"

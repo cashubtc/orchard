@@ -300,6 +300,16 @@ export const orchard = {
 		return parseInt(out, 10);
 	},
 
+	/** Ecash the mint still counts unspent for a user in `unit`: READY proofs plus HELD ones in tokens not yet claimed. */
+	ecashUnspent(config: ConfigInfo, username: string, unit: string): number {
+		const out = orchardDbQuery(
+			config,
+			`SELECT COALESCE(SUM(p.amount), 0) FROM cashu_wallet_proofs p JOIN users u ON u.id = p.user_id
+			 WHERE u.name = '${sqlEscape(username)}' AND p.unit = '${sqlEscape(unit)}' AND p.state IN ('READY', 'HELD')`,
+		);
+		return parseInt(out, 10);
+	},
+
 	/** A user's newest wallet operation of `type` (MINT, ISSUE, SEND, RECEIVE, MELT), or null. */
 	latestWalletOperation(
 		config: ConfigInfo,

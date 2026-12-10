@@ -7,6 +7,7 @@
 
 /* Core Dependencies */
 import {spawnSync} from 'child_process';
+import {randomUUID} from 'crypto';
 /* Native Dependencies */
 import {cached} from './_cache';
 import {dockerExec} from './docker-cli';
@@ -26,10 +27,10 @@ function walletMintUrl(config: ConfigInfo): string {
 	return cached(`cdk-cli.mintUrl:${config.name}`, () => dockerExec(['exec', `${config.name}-wallet`, 'printenv', 'MINT_URL']));
 }
 
-/** The cdk-cli wallet's sat balance at its mint. */
-export function cdkCliBalance(config: ConfigInfo): number {
+/** The cdk-cli wallet's sat balance at its mint; `work_dir` picks a wallet other than the container's own. */
+export function cdkCliBalance(config: ConfigInfo, work_dir?: string): number {
 	const url = walletMintUrl(config);
-	const {status, output} = cdkCli(config, 15, ['balance']);
+	const {status, output} = cdkCli(config, 15, work_dir ? ['-w', work_dir, 'balance'] : ['balance']);
 	if (status !== 0) throw new Error(`cdk-cli balance failed (exit ${status}):\n${output}`);
 	for (const line of output.split('\n')) {
 		const match = /^\d+: (\S+) (\d+) sat$/.exec(line.trim());
@@ -50,6 +51,24 @@ export function cdkCliSend(config: ConfigInfo, sats: number): string {
 export function cdkCliReceive(config: ConfigInfo, token: string): void {
 	const {status, output} = cdkCli(config, 30, ['receive', token]);
 	if (status !== 0) throw new Error(`cdk-cli receive failed (exit ${status}):\n${output}`);
+}
+
+/** Restore a fresh cdk-cli wallet from `words` at the container's mint; returns its sat balance. The words go in on stdin, and the scratch wallet is removed after. */
+export function cdkCliRestore(config: ConfigInfo, words: string[]): number {
+	const container = `${config.name}-wallet`;
+	const work_dir = `/tmp/orchard-restore-${randomUUID()}`;
+	const seeded = spawnSync('docker', ['exec', '-i', container, 'sh', '-c', `mkdir -p ${work_dir} && cat > ${work_dir}/seed`], {
+		input: words.join(' '),
+		encoding: 'utf8',
+	});
+	if (seeded.status !== 0) throw new Error(`cdk-cli seed write failed (exit ${seeded.status}):\n${seeded.stderr}`);
+	try {
+		const {status, output} = cdkCli(config, 120, ['-w', work_dir, 'restore', walletMintUrl(config)]);
+		if (status !== 0) throw new Error(`cdk-cli restore failed (exit ${status}):\n${output}`);
+		return cdkCliBalance(config, work_dir);
+	} finally {
+		spawnSync('docker', ['exec', container, 'rm', '-rf', work_dir]);
+	}
 }
 
 /** Fund the cdk-cli wallet with `sats`: quote a bolt11, alice pays it, redeem by quote id. */
