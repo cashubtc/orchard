@@ -81,7 +81,7 @@ test.describe('Pecan — ora/branch compatibility', {tag: '@pecan'}, () => {
 				await expect(range).not.toHaveText(previous ?? '');
 			}
 			await expect(row.getByTestId('cashu-payment-method-label')).toHaveText('BRANCH');
-			await expect(row.locator('.mat-column-unit .text-sm')).toHaveText('ora');
+			await expect(row.locator('.mat-column-unit .text-sm')).toHaveText('ORA');
 			await row.click();
 			const detail = page.locator(`orc-mint-subsection-database-table-${kind}`);
 			await expect(detail.getByText('Payment Request', {exact: true})).toBeVisible();

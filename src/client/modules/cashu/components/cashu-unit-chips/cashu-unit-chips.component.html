@@ -4,6 +4,7 @@
 			<button
 				type="button"
 				class="cashu-unit-chip orc-pill orc-pill-outlined orc-pill-coin"
+				data-testid="cashu-unit-chip"
 				[class.orc-pill-selected]="chip.unit === selected()"
 				[attr.aria-pressed]="chip.unit === selected()"
 				[disabled]="disabled()"
@@ -13,7 +14,7 @@
 				<ng-container *ngTemplateOutlet="chip_content; context: {$implicit: chip}"></ng-container>
 			</button>
 		} @else {
-			<div class="cashu-unit-chip orc-pill orc-pill-outlined orc-pill-coin">
+			<div class="cashu-unit-chip orc-pill orc-pill-outlined orc-pill-coin" data-testid="cashu-unit-chip">
 				<ng-container *ngTemplateOutlet="chip_content; context: {$implicit: chip}"></ng-container>
 			</div>
 		}
@@ -23,7 +24,7 @@
 <ng-template #chip_content let-chip>
 	<orc-graphic-asset [unit]="chip.unit" [height]="'1.75rem'"></orc-graphic-asset>
 	@if (show_unit()) {
-		<span>{{ chip.unit | localUnit }}</span>
+		<span data-testid="cashu-unit-chip-label">{{ chip.unit | localUnit }}</span>
 	} @else {
 		<span [innerHTML]="chip.amount ?? 0 | localAmount: chip.unit : 'mint'"></span>
 	}
