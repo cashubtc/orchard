@@ -78,14 +78,14 @@ lnd() {
     node="$1"; method="$2"; path="$3"; body="${4:-}"
     macaroon_hex=$(xxd -p -c 10000 "/lnd/${node}/data/chain/bitcoin/regtest/admin.macaroon")
     if [ -n "$body" ]; then
-        curl -sS --fail -X "$method" \
+        curl -sS --fail-with-body -X "$method" \
             --cacert "/lnd/${node}/tls.cert" \
             -H "Grpc-Metadata-macaroon: ${macaroon_hex}" \
             -H 'content-type: application/json' \
             -d "$body" \
             "https://lnd-${node}:8080${path}"
     else
-        curl -sS --fail -X "$method" \
+        curl -sS --fail-with-body -X "$method" \
             --cacert "/lnd/${node}/tls.cert" \
             -H "Grpc-Metadata-macaroon: ${macaroon_hex}" \
             "https://lnd-${node}:8080${path}"
@@ -100,11 +100,26 @@ lnd_invoice() {
 # Pay a bolt11 from an LND node via the router stream (final update only).
 lnd_pay() {
     resp=$(lnd "$1" POST /v2/router/send "{\"payment_request\":\"$2\",\"timeout_seconds\":30,\"fee_limit_sat\":1000,\"no_inflight_updates\":true}")
-    err=$(printf '%s' "$resp" | jq -rs 'last | if .result.status == "SUCCEEDED" then "" else (.result.failure_reason // .error.message // "no final payment update") end')
+    err=$(printf '%s' "$resp" | jq -rs 'last | if .result.status == "SUCCEEDED" then "" else (.result.failure_reason // .error.message // .message // "no final payment update") end') \
+        || err="unparseable lnd response"
     if [ -n "$err" ]; then
         log "  pay failed: $err"
         return 1
     fi
+}
+
+# Wait for gossip to carry a route src → dst; fresh stacks reach the forwards before it lands.
+wait_for_route() {
+    dst_pub=$(lnd "$2" GET /v1/getinfo | jq -r '.identity_pubkey')
+    n=0
+    until lnd "$1" GET "/v1/graph/routes/${dst_pub}/100" > /dev/null 2>&1; do
+        n=$((n + 1))
+        if [ "$n" -ge 60 ]; then
+            log "  no route $1 → $2 after 5m; forwards may fail"
+            return 0
+        fi
+        sleep 5
+    done
 }
 
 # Run cdk-cli inside the wallet container. MINT_URL is passed per-subcommand
@@ -137,6 +152,8 @@ rand_sat() {
 # ───── 1. Forwarded LN payments (alice ⇄ bob via orchard) ─────
 if [ "$ACTIVITY_FORWARDS" -gt 0 ]; then
     log "forwarded LN payments: $ACTIVITY_FORWARDS"
+    wait_for_route alice bob
+    wait_for_route bob alice
     i=0
     while [ "$i" -lt "$ACTIVITY_FORWARDS" ]; do
         amt=$(rand_sat 100 5000)

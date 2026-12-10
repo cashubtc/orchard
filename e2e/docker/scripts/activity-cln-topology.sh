@@ -91,14 +91,14 @@ lnd_carol() {
     method="$1"; path="$2"; body="${3:-}"
     macaroon_hex=$(xxd -p -c 10000 /lnd/carol/data/chain/bitcoin/regtest/admin.macaroon)
     if [ -n "$body" ]; then
-        curl -sS --fail -X "$method" \
+        curl -sS --fail-with-body -X "$method" \
             --cacert /lnd/carol/tls.cert \
             -H "Grpc-Metadata-macaroon: ${macaroon_hex}" \
             -H 'content-type: application/json' \
             -d "$body" \
             "https://lnd-carol:8080${path}"
     else
-        curl -sS --fail -X "$method" \
+        curl -sS --fail-with-body -X "$method" \
             --cacert /lnd/carol/tls.cert \
             -H "Grpc-Metadata-macaroon: ${macaroon_hex}" \
             "https://lnd-carol:8080${path}"
@@ -130,7 +130,8 @@ cln_pay() {
 # Pay a bolt11 from lnd-carol via the router stream (final update only).
 carol_pay() {
     resp=$(lnd_carol POST /v2/router/send "{\"payment_request\":\"$1\",\"timeout_seconds\":30,\"fee_limit_sat\":1000,\"no_inflight_updates\":true}")
-    err=$(printf '%s' "$resp" | jq -rs 'last | if .result.status == "SUCCEEDED" then "" else (.result.failure_reason // .error.message // "no final payment update") end')
+    err=$(printf '%s' "$resp" | jq -rs 'last | if .result.status == "SUCCEEDED" then "" else (.result.failure_reason // .error.message // .message // "no final payment update") end') \
+        || err="unparseable lnd response"
     if [ -n "$err" ]; then
         log "  pay failed: $err"
         return 1

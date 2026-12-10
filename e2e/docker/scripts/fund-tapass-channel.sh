@@ -57,9 +57,8 @@ lnd_alice() {
         "https://lnd-alice:8080${path}"
 }
 
-# litcli inside the orchard litd container. docker exec runs as root, whose
-# $HOME doesn't hold the lit config — pass --macaroonpath and --tlscertpath
-# explicitly to hit the litd user's regtest data dir.
+# litcli inside the orchard litd container. The lit dir is set by --lit-dir,
+# not $HOME, so pass --tlscertpath and --macaroonpath explicitly.
 litcli() {
     docker exec "${LITD_CONTAINER}" litcli \
         --tlscertpath=/home/litd/.lit/tls.cert \
