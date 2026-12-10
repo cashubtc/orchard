@@ -128,8 +128,6 @@ export type BitcoinTransaction = {
 	};
 	depends: string[];
 	spentby: string[];
-	/** Removed by Bitcoin Core 32 */
-	'bip125-replaceable'?: boolean;
 	unbroadcast: boolean;
 };
 
