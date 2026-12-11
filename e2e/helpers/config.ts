@@ -18,8 +18,7 @@ export const TEST_ADMIN = {name: 'admin', password: 'tester'} as const;
 
 /** Reader-role user provisioned by `setup/roles.setup.ts` (canary only) —
  *  created through the real UI flow: admin invites via /crew, the reader
- *  signs up via /auth/signup. Reader storage state persists to
- *  `e2e/.auth/<config>.reader.json` for `*.reader.spec.ts` files. */
+ *  signs up via /auth/signup. Its storage state is `CANARY_READER_STATE`. */
 export const TEST_READER = {name: 'reader', password: 'tester-read'} as const;
 
 const BASE = {
@@ -28,6 +27,9 @@ const BASE = {
 
 /** The config-agnostic baseline stack. `@canary`-tagged tests run only here. */
 export const CANARY: ConfigName = 'lnd-nutshell-sqlite';
+
+/** Reader storage state `setup/roles.setup.ts` writes; `*.reader.spec.ts` files `test.use` it. */
+export const CANARY_READER_STATE = `e2e/.auth/${CANARY}.reader.json`;
 
 /** Recover the bare config name from any Playwright project name in this
  *  config — `setup-<config>:<port>`, `settings-<config>:<port>`, or the bare

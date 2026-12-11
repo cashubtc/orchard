@@ -30,12 +30,11 @@ import type {ConfigInfo} from './types/config';
  *                             flow (crew invite → signup) and writes
  *                             `e2e/.auth/<config>.reader.json`. Idempotent —
  *                             once the reader exists it just refreshes state.
- *   6. `<canary> (reader)`  — depends on (5), runs `*.reader.spec.ts` files
- *                             under the reader storage state. Roles live in
- *                             Orchard's own user table, independent of the
- *                             backend matrix, so canary-only coverage is
- *                             intentional. Reader specs are testIgnore'd
- *                             from the regular projects.
+ *   The canary spec project (4) also depends on (5) and runs the
+ *   `*.reader.spec.ts` files, which `test.use` the reader storage state.
+ *   Roles live in Orchard's own user table, independent of the backend
+ *   matrix, so canary-only coverage is intentional: reader specs are
+ *   `@canary`-tagged.
  *
  * The auth split amortizes login across every spec — Orchard's auth throttler
  * (~4 req/10s) would otherwise trip around the 5th login per config. The
@@ -44,14 +43,15 @@ import type {ConfigInfo} from './types/config';
  * so specs continue to start in a fully-configured Orchard. The oracle split
  * stages backend state (price feed) without touching storageState.
  *
- * `workers` is set to one slot per stack so all 6 stacks' setup chains run
- * in parallel and the spec phase distributes spec files across stacks. The
- * setup → settings → specs chain inside each stack is preserved by project
- * `dependencies`, independent of worker count. Tests within a single spec
- * file still run in source order on one worker (`fullyParallel: false`,
- * Playwright's default) — if a spec file mutates shared Orchard state and
- * flakes when run alongside other files, mark that file with
- * `test.describe.configure({mode: 'serial'})`.
+ * `workers` is set to one slot per stack so all 6 stacks run in parallel,
+ * and each stack's spec project is capped at `workers: 1`, so a stack's spec
+ * files run one at a time — one file's mutations (a keyset rotation, a
+ * wallet payment) never land mid-test in another file on the same stack.
+ * The setup → settings → specs chain inside each stack is preserved by
+ * project `dependencies`, independent of worker count. Tests within a single
+ * spec file run in source order (`fullyParallel: false`, Playwright's
+ * default); `test.describe.configure({mode: 'serial'})` additionally skips
+ * the rest of a file's describe after a failure.
  *
  * Storage state path is cwd-relative; `npm run e2e:test` always runs from
  * the repo root, so `e2e/.auth/<name>.json` lands under `e2e/.auth/` where
@@ -144,8 +144,8 @@ function projectsFor(config: ConfigInfo): Project[] {
 	const storageState = `e2e/.auth/${config.name}.json`;
 	const isCanary = config.name === CANARY;
 	// The default spec project waits on the oracle chain, and on canary also
-	// on roles setup — some canary specs (crew-user admin flow) depend on the
-	// READER user roles.setup provisions, and the e2e stacks reset their
+	// on roles setup — the reader specs and the crew-user admin flow depend on
+	// the READER user roles.setup provisions, and the e2e stacks reset their
 	// Orchard DB on recreation, so the reader must be re-provisioned each run.
 	const specDependencies = isCanary ? [oracleName, rolesName] : [oracleName];
 	return [
@@ -176,19 +176,13 @@ function projectsFor(config: ConfigInfo): Project[] {
 			name: projectName,
 			testDir: './specs',
 			testMatch: /.*\.spec\.ts$/,
-			// Reader-role specs run in the dedicated reader project below
-			// with the reader storage state — never as the admin.
-			testIgnore: /.*\.reader\.spec\.ts$/,
 			dependencies: specDependencies,
+			// The stack is one shared resource: its spec files never overlap
+			workers: 1,
 			grep: grepFor(config),
 			use: {...devices['Desktop Chrome'], baseURL, storageState},
 		},
-		// ── Role projects (canary only) ──
-		// Roles live in Orchard's own user table, independent of the
-		// bitcoin/LN/mint backends, so one stack's coverage is the coverage.
-		// `roles-<canary>` provisions the READER through the real UI flow
-		// (crew invite → signup) and persists `<config>.reader.json`;
-		// `<canary> (reader)` runs `*.reader.spec.ts` files under that state.
+		// ── Role setup (canary only) ──
 		...(isCanary
 			? [
 					{
@@ -198,14 +192,6 @@ function projectsFor(config: ConfigInfo): Project[] {
 						dependencies: [settingsName],
 						grep: grepFor(config),
 						use: {...devices['Desktop Chrome'], baseURL, storageState},
-					},
-					{
-						name: `${projectName} (reader)`,
-						testDir: './specs',
-						testMatch: /.*\.reader\.spec\.ts$/,
-						dependencies: [`roles-${projectName}`],
-						grep: grepFor(config),
-						use: {...devices['Desktop Chrome'], baseURL, storageState: `e2e/.auth/${config.name}.reader.json`},
 					},
 				]
 			: []),

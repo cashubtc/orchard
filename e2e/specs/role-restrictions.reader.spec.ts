@@ -39,10 +39,12 @@
 
 import {test, expect, type Locator, type Page} from '@playwright/test';
 
-import {getConfig, TEST_ADMIN, TEST_READER} from '@e2e/helpers/config';
+import {CANARY_READER_STATE, getConfig, TEST_ADMIN, TEST_READER} from '@e2e/helpers/config';
 import {orchard} from '@e2e/helpers/backend';
 import {gql} from '@e2e/helpers/ui/gql';
 import {matchGql} from '@e2e/helpers/ui/gql-intercept';
+
+test.use({storageState: CANARY_READER_STATE});
 
 /** The global event chip — one visible per viewport. */
 function eventChip(page: Page): Locator {
@@ -69,7 +71,7 @@ async function pickRole(page: Page, form: Locator, label: 'Manager' | 'Reader'):
 
 test.describe('reader role restrictions — server-side guards through the UI', {tag: '@canary'}, () => {
 	test('reader /crew shows the user roster but zero invite rows (guarded crew_invites query)', async ({page}, testInfo) => {
-		const config = getConfig(testInfo.project.name.replace(/ \(reader\)$/, ''));
+		const config = getConfig(testInfo.project.name);
 
 		await page.goto('/crew');
 		const rows = page.locator('orc-index-subsection-crew-table tr.entity-row');
@@ -93,7 +95,7 @@ test.describe('reader role restrictions — server-side guards through the UI', 
 	});
 
 	test('invite create as reader is rejected with AuthorizationError and writes nothing', async ({page}, testInfo) => {
-		const config = getConfig(testInfo.project.name.replace(/ \(reader\)$/, ''));
+		const config = getConfig(testInfo.project.name);
 		const PROBE = `e2e-reader-reject-${Date.now()}`;
 
 		await page.goto('/crew');
@@ -123,7 +125,7 @@ test.describe('reader role restrictions — server-side guards through the UI', 
 	});
 
 	test('settings_update as reader is rejected and the setting row is unchanged', async ({page}, testInfo) => {
-		const config = getConfig(testInfo.project.name.replace(/ \(reader\)$/, ''));
+		const config = getConfig(testInfo.project.name);
 
 		await page.goto('/settings/app', {waitUntil: 'networkidle'});
 		const card = page.locator('orc-settings-subsection-app-bitcoin-oracle');
@@ -148,7 +150,7 @@ test.describe('reader role restrictions — server-side guards through the UI', 
 	});
 
 	test('Issue is not offered to a reader, and ecash_issue as reader is rejected and issues nothing', async ({page}, testInfo) => {
-		const config = getConfig(testInfo.project.name.replace(/ \(reader\)$/, ''));
+		const config = getConfig(testInfo.project.name);
 		for (const path of ['/', '/ecash']) {
 			await page.goto(path);
 			const actions = page.locator('orc-ecash-general-actions');
