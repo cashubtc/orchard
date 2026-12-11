@@ -45,7 +45,7 @@
  *     `mint-general-balance-sheet` spec's Lightning local capacity test)
  */
 
-import {test, expect, type Locator, type Page} from '@playwright/test';
+import {test, expect, type Locator, type Page, type Response} from '@playwright/test';
 
 import {getConfig, mintUnitsFor} from '@e2e/helpers/config';
 import type {MintUnit} from '@e2e/types/config';
@@ -138,19 +138,27 @@ function rowAmount(row: unknown): number {
 	return parseInt(amount, 10);
 }
 
+/** Matches the dashboard's `mint_analytics_balances` response for one interval
+ *  (the pre-window call uses `custom`, the window call the selected interval). */
+function isBalancesResponse(interval: AnalyticsIntervalLiteral | 'custom'): (response: Response) => boolean {
+	return (response) =>
+		matchGql('mint_analytics_balances')(response) && (response.request().postData() ?? '').includes(`"interval":"${interval}"`);
+}
+
 /** POST a window query against `/api` using the same shape `loadMintAnalytics`
  *  uses, with explicit `interval` and `units` variables. Returns the rows for
  *  the requested unit only (resolver may return rows for multiple units when
  *  `units: null`, but we always pass an explicit `[unit]` filter here). The
  *  `field` arg picks the wire field the chart reads — `amount` for amount
- *  metrics, `count` for count metrics — so the helper covers both shapes. */
+ *  metrics, `count` for count metrics — so the helper covers both shapes.
+ *  `window_end` is an oracle's exclusive `effective_end`. */
 async function fetchAnalyticsRows(
 	page: Page,
 	query: string,
 	unit: MintUnit,
 	interval: AnalyticsIntervalLiteral,
 	date_start: number,
-	date_end: number,
+	window_end: number,
 	field: 'amount' | 'count',
 ): Promise<Array<{date: number; unit: string; amount?: string; count?: number}>> {
 	const raw = await page.evaluate(() => localStorage.getItem('v0.auth.token'));
@@ -161,9 +169,10 @@ async function fetchAnalyticsRows(
 			date unit ${field}
 		}
 	}`;
+	// The server includes date_end's hour, so stop just before the window's end
 	const response = await page.request.post('/api', {
 		headers,
-		data: {query: gql, variables: {units: [unit], date_start, date_end, interval}},
+		data: {query: gql, variables: {units: [unit], date_start, date_end: window_end - 1, interval}},
 	});
 	expect(response.ok(), `${query} should respond OK`).toBe(true);
 	const body = await response.json();
@@ -324,6 +333,8 @@ test.describe('mint-subsection-dashboard — analytics pipeline', {tag: '@analyt
 		//      from the DOM (Chart.js paints to canvas) — that's covered by
 		//      Karma on the chart-data helpers.
 		const config = getConfig(testInfo.project.name);
+		// The balance before the window, which the chart adds to the window's buckets
+		const pre_body = page.waitForResponse(isBalancesResponse('custom')).then((r) => r.json());
 		const host = await openDashboard(page);
 		await waitForChartGrid(host);
 
@@ -332,11 +343,7 @@ test.describe('mint-subsection-dashboard — analytics pipeline', {tag: '@analyt
 		// The pre-window call also hits the same query name with
 		// `"interval":"custom"`, so filter by post-data substring to avoid
 		// matching the wrong one.
-		const balances_response = page.waitForResponse(
-			(r) =>
-				matchGql('mint_analytics_balances')(r) &&
-				(r.request().postData() ?? '').includes('"interval":"hour"'),
-		);
+		const balances_response = page.waitForResponse(isBalancesResponse('hour'));
 		// mat-select exposes role="combobox" once Material's a11y tree settles
 		// — this is the same pattern `e2e/helpers/ui/settings.ts:applyCurrency`
 		// uses for the currency selects. Plain `.click()` on the wrapping
@@ -349,18 +356,17 @@ test.describe('mint-subsection-dashboard — analytics pipeline', {tag: '@analyt
 		const body = await response.json();
 		expect(body.errors, 'mint_analytics_balances should not error').toBeFalsy();
 
-		const rows = (body.data?.mint_analytics_balances ?? []) as Array<{date: number; unit: string; amount: string}>;
+		const rows = [await pre_body, body].flatMap((b) => b.data?.mint_analytics_balances ?? []) as Array<{unit: string; amount: string}>;
 		const sat_rows = rows.filter((r) => r.unit === 'sat');
 		const sat_balance = mint.balance(config, 'sat');
 		if (sat_balance > 0) {
-			// Daemon has outstanding sat ecash → the analytics archive must
-			// have at least one non-zero sat bucket *somewhere* in the window
-			// (the resolver filters `amount !== '0'` server-side, so empty
-			// here means the archive genuinely has nothing for sat in the
-			// current window). Assert at least one row AND the cumulative
-			// sum across the response is positive — proves the data has the
-			// right sign for "outstanding ecash exists".
-			expect(sat_rows.length, 'archive should have at least one sat bucket when daemon balance > 0').toBeGreaterThan(0);
+			// Daemon has outstanding sat ecash → the archive must have at least
+			// one non-zero sat bucket in or before the window (the resolver
+			// filters `amount !== '0'` server-side). The window alone can be
+			// empty: nutshell resets keyset `valid_from` on rotation, which moves
+			// the window's start (mint genesis) to the rotation. Assert at least
+			// one row AND a positive sum — the sign of "outstanding ecash exists".
+			expect(sat_rows.length, 'archive should have a sat bucket in or before the window when daemon balance > 0').toBeGreaterThan(0);
 			const archive_sum = sat_rows.reduce((acc, r) => acc + rowAmount(r), 0);
 			expect(archive_sum, 'sum of sat issued − redeemed across visible buckets should be positive').toBeGreaterThan(0);
 		} else {
@@ -408,29 +414,13 @@ test.describe('mint-subsection-dashboard — analytics pipeline', {tag: '@analyt
 		const oracle = mint.balanceWindow(config, {unit: 'sat', last_processed_at});
 		test.skip(oracle.issued === 0 && oracle.redeemed === 0, 'no archived sat activity yet on this stack to anchor the differential');
 
-		// Issue the query directly against `/api` with the same shape
-		// `loadMintAnalytics()` uses. `interval: hour` keeps buckets aligned
-		// with how backfill writes the archive (one row per hour); summing
-		// across buckets recovers the cumulative window total.
-		const raw = await page.evaluate(() => localStorage.getItem('v0.auth.token'));
-		const token = raw ? (JSON.parse(raw) as string) : null;
-		const headers: Record<string, string> = token ? {Authorization: `Bearer ${token}`} : {};
-		const query = `query Balances($date_start: UnixTimestamp, $date_end: UnixTimestamp) {
-			mint_analytics_balances(units: ["sat"], date_start: $date_start, date_end: $date_end, interval: hour) {
-				date unit amount
-			}
-		}`;
-		// `epoch_start` is hardcoded to 0 in the resolver pre-window math but the
-		// archive only contains rows from the mint's first activity onwards, so
-		// passing 0 here is safe.
-		const variables = {date_start: 0, date_end: oracle.window.effective_end};
-		const response = await page.request.post('/api', {headers, data: {query, variables}});
-		expect(response.ok(), 'mint_analytics_balances should respond OK').toBe(true);
-		const body = await response.json();
-		expect(body.errors, 'mint_analytics_balances should not error').toBeFalsy();
-		const rows = (body.data.mint_analytics_balances ?? []) as Array<{date: number; unit: string; amount: string}>;
-		const sat_rows = rows.filter((r) => r.unit === 'sat');
-		const archive_sum = sat_rows.reduce((acc, r) => acc + parseInt(r.amount, 10), 0);
+		// `interval: hour` keeps buckets aligned with how backfill writes the
+		// archive (one row per hour); summing across buckets recovers the
+		// cumulative window total. `epoch_start` is hardcoded to 0 in the
+		// resolver pre-window math but the archive only contains rows from
+		// the mint's first activity onwards, so passing 0 here is safe.
+		const rows = await fetchAnalyticsRows(page, 'mint_analytics_balances', 'sat', 'hour', 0, oracle.window.effective_end, 'amount');
+		const archive_sum = rows.reduce((acc, r) => acc + parseInt(r.amount ?? '0', 10), 0);
 		expect(
 			archive_sum,
 			`archive cumulative sum should equal daemon DB issued (${oracle.issued}) − redeemed (${oracle.redeemed}) at ceiling ${oracle.window.effective_end}`,
