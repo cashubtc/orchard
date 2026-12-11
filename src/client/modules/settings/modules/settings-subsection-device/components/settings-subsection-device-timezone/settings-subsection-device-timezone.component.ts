@@ -59,8 +59,11 @@ export class SettingsSubsectionDeviceTimezoneComponent implements OnChanges {
 	}
 
 	private flashTimestamp(): void {
-		this.unix_timestamp_seconds.set(Math.floor(Date.now() / 1000));
-		this.animateFlash();
+		this.unix_timestamp_seconds.set(0);
+		setTimeout(() => {
+			this.unix_timestamp_seconds.set(Math.floor(Date.now() / 1000));
+			this.animateFlash();
+		});
 	}
 
 	private animateFlash(): void {
