@@ -22,6 +22,10 @@ including a mint that has no SAT keyset.
 | `fake-cdk-postgres` | — | — (fake) | cdk | postgres | — | ✓ (sat + msat + usd) |
 | `pecan-cdk-sqlite` | — | — (Pecan) | cdk | sqlite | — | ora only; branch method |
 
+Settings setup publishes `http://cdk-mintd:3339` as a mint URL on
+`cln-cdk-postgres`, so tokens its Orchard wallet creates carry a URL the
+stack's cdk-cli wallet can reach.
+
 ## Directory structure
 
 ```
@@ -165,7 +169,9 @@ CDK 0.18 stores its configuration in the mint database. The shared
 `config init --new-mint`; ordinary restarts preserve changes made through Orchard.
 Public regtest mnemonics are supplied by `docker/cdk-regtest.env` using `env:`
 references. The stacks explicitly allow plaintext management RPC on their test
-networks and retain CDK's default disabled payment-state override.
+networks. The mint quote payment override is on for `cln-cdk-postgres`,
+`lnd-cdk-sqlite` and `pecan-cdk-sqlite` so the wallet can issue ecash, and left
+at CDK's default (off) on `fake-cdk-postgres` to test the refusal.
 
 These fixtures initialize fresh test mints. When moving an old disposable e2e
 stack to 0.18, recreate that stack with `e2e:down <config>` (deletes its test
@@ -259,6 +265,7 @@ stack's grep set.
 | `@mainchain` | Orchard wired to a real mainnet bitcoind | `cln-nutshell-postgres` (overlay always loaded — see [Mainchain overlay](#mainchain-overlay)) |
 | `@mint-metrics` | stack env sets `MINT_METRICS_API` to the cdk-mintd prometheus exporter (config-state) | `lnd-cdk-sqlite` only |
 | `@pecan` | Real custom-unit/custom-method settlement | `pecan-cdk-sqlite` only |
+| `@ecash-loop` | the admin ecash wallet moves real money (serial, one wallet per stack) | `lnd-nutshell-sqlite`, `cln-cdk-postgres`, `fake-cdk-postgres` |
 | `@all` | genuine matrix coverage | all six stacks |
 
 **Prefer app-state tags (`@lightning` / `@no-lightning`) over impl-name

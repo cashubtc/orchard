@@ -70,27 +70,9 @@ query BitcoinBlock($hash: String!) {
     }
 }`;
 
-export const BITCOIN_MEMPOOL_TRANSACTIONS_QUERY = `{
-    bitcoin_mempool_transactions{
-        txid
-        vsize
-        weight
-        time
-        height
-        descendantcount
-        descendantsize
-        ancestorcount
-        ancestorsize
-        wtxid
-        fees{
-            base
-            modified
-            ancestor
-            descendant
-        }
-        depends
-        spentby
-        unbroadcast
+export const BITCOIN_MEMPOOL_INFO_QUERY = `{
+    bitcoin_mempool_info{
+        bytes
     }
 }`;
 

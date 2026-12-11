@@ -1,5 +1,7 @@
 /* Core Dependencies */
 import {ComponentFixture, TestBed} from '@angular/core/testing';
+/* Application Dependencies */
+import {BitcoinOraclePrice} from '@client/modules/bitcoin/classes/bitcoin-oracle-price.class';
 /* Native Dependencies */
 import {OrcMintGeneralModule} from '@client/modules/mint/modules/mint-general/mint-general.module';
 import {MintKeyset} from '@client/modules/mint/classes/mint-keyset.class';
@@ -102,6 +104,26 @@ describe('MintGeneralBalanceSheetComponent', () => {
 			fixture.detectChanges();
 
 			expect(component.rows()[0].assets).toBeNull();
+		});
+	});
+
+	describe('dollar values', () => {
+		it("should convert a unit's total across keysets once, not round each keyset", () => {
+			fixture.componentRef.setInput('keysets', [
+				buildKeyset({id: 'ks_002', derivation_path_index: 1, fees_paid: 3153}),
+				buildKeyset({id: 'ks_001', derivation_path_index: 0, active: false, fees_paid: 4}),
+			]);
+			fixture.componentRef.setInput('balances', [
+				new MintBalance({keyset: 'ks_002', balance: 3153}),
+				new MintBalance({keyset: 'ks_001', balance: 4}),
+			]);
+			fixture.componentRef.setInput('bitcoin_oracle_price', new BitcoinOraclePrice({date: 0, price: 47723}));
+			fixture.componentRef.setInput('loading', false);
+			fixture.detectChanges();
+
+			// 3153 sat (150.47¢) and 4 sat (0.19¢) round to 150¢ + 0¢; their 3157 sat total is 150.66¢
+			expect(component.rows()[0].liabilities_oracle).toBe(151);
+			expect(component.rows()[0].fees_oracle).toBe(151);
 		});
 	});
 

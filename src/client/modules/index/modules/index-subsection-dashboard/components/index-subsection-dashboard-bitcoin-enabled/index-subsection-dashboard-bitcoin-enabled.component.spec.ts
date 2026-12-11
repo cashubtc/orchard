@@ -29,7 +29,7 @@ describe('IndexSubsectionDashboardBitcoinEnabledComponent', () => {
 		fixture.componentRef.setInput('block', null);
 		fixture.componentRef.setInput('block_template', null);
 		fixture.componentRef.setInput('network_info', null);
-		fixture.componentRef.setInput('mempool', []);
+		fixture.componentRef.setInput('mempool_info', null);
 		fixture.componentRef.setInput('txfee_estimate', null);
 		fixture.componentRef.setInput('lightning_accounts', []);
 		fixture.componentRef.setInput('taproot_assets', {assets: []});

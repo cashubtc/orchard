@@ -110,25 +110,13 @@ export type BitcoinNetworkInfo = {
 	Mempool
 ******************************************************** */
 
-export type BitcoinTransaction = {
-	vsize: number;
-	weight: number;
-	time: number;
-	height: number;
-	descendantcount: number;
-	descendantsize: number;
-	ancestorcount: number;
-	ancestorsize: number;
-	wtxid: string;
-	fees: {
-		base: number;
-		modified: number;
-		ancestor: number;
-		descendant: number;
-	};
-	depends: string[];
-	spentby: string[];
-	unbroadcast: boolean;
+export type BitcoinMempoolInfo = {
+	size: number;
+	bytes: number;
+	usage: number;
+	maxmempool: number;
+	mempoolminfee: number;
+	minrelaytxfee: number;
 };
 
 /* *******************************************************

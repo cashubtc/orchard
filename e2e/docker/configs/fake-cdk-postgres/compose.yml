@@ -57,6 +57,9 @@ services:
     container_name: fake-cdk-postgres-cdk-mintd
     restart: on-failure
     networks: [net]
+    # Refuse cdk's mempool.space price fetch so fiat quotes take the fallback rate at once
+    extra_hosts:
+      - "mempool.space:127.0.0.1"
     ports:
       - "3341:3341"
       - "8087:8087"

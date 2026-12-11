@@ -18,7 +18,7 @@ import {BitcoinBlockchainInfo} from '@client/modules/bitcoin/classes/bitcoin-blo
 import {BitcoinNetworkInfo} from '@client/modules/bitcoin/classes/bitcoin-network-info.class';
 import {BitcoinBlockCount} from '@client/modules/bitcoin/classes/bitcoin-blockcount.class';
 import {BitcoinBlock} from '@client/modules/bitcoin/classes/bitcoin-block.class';
-import {BitcoinTransaction} from '@client/modules/bitcoin/classes/bitcoin-transaction.class';
+import {BitcoinMempoolInfo} from '@client/modules/bitcoin/classes/bitcoin-mempool-info.class';
 import {BitcoinBlockTemplate} from '@client/modules/bitcoin/classes/bitcoin-block-template.class';
 import {BitcoinTransactionFeeEstimate} from '@client/modules/bitcoin/classes/bitcoin-transaction-fee-estimate.class';
 import {BitcoinOraclePrice} from '@client/modules/bitcoin/classes/bitcoin-oracle-price.class';
@@ -88,7 +88,7 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 	public bitcoin_network_info!: BitcoinNetworkInfo | null;
 	public bitcoin_blockcount!: BitcoinBlockCount | null;
 	public bitcoin_block!: BitcoinBlock | null;
-	public bitcoin_mempool!: BitcoinTransaction[] | null;
+	public bitcoin_mempool_info!: BitcoinMempoolInfo | null;
 	public bitcoin_block_template!: BitcoinBlockTemplate | null;
 	public bitcoin_txfee_estimate!: BitcoinTransactionFeeEstimate | null;
 	public bitcoin_connections = signal<PublicPort[]>([]);
@@ -324,14 +324,14 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 		forkJoin({
 			block: this.bitcoinService.getBlock(this.bitcoin_blockchain_info?.bestblockhash ?? ''),
 			block_template: this.bitcoinService.getBitcoinBlockTemplate(),
-			mempool: this.bitcoinService.getBitcoinMempoolTransactions(),
+			mempool_info: this.bitcoinService.getBitcoinMempoolInfo(),
 			txfee: this.bitcoinService.getBitcoinTransactionFeeEstimates([this.bitcoin_txfee_form.value.target]),
 		})
 			.pipe(
-				tap(({block, block_template, mempool, txfee}) => {
+				tap(({block, block_template, mempool_info, txfee}) => {
 					this.bitcoin_block = block;
 					this.bitcoin_block_template = block_template;
-					this.bitcoin_mempool = mempool;
+					this.bitcoin_mempool_info = mempool_info;
 					this.bitcoin_txfee_estimate = txfee[0] ?? null;
 				}),
 				catchError((error) => {

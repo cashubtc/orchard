@@ -186,13 +186,13 @@ test.describe('mint subsection keysets — real rotation', {tag: '@mint'}, () =>
 	});
 
 	test('rotating the default (sat) keyset appends one + flips the old active inactive on the daemon', async ({page}, testInfo) => {
-		const config = getConfig(testInfo.project.name.replace(/ \(reader\)$/, '').replace(/:\d+$/, ''));
+		const config = getConfig(testInfo.project.name);
 		const unit: MintUnit = mintUnitsFor(config).includes('sat') ? 'sat' : mintUnitsFor(config)[0];
 		await rotateUnitAndAssert(page, config, unit);
 	});
 
 	test('rotating a second unit rotates that unit independently on multi-unit stacks', async ({page}, testInfo) => {
-		const config = getConfig(testInfo.project.name.replace(/ \(reader\)$/, '').replace(/:\d+$/, ''));
+		const config = getConfig(testInfo.project.name);
 		const default_unit: MintUnit = mintUnitsFor(config).includes('sat') ? 'sat' : mintUnitsFor(config)[0];
 		const second_unit = mintUnitsFor(config).find((u) => u !== default_unit);
 		test.skip(!second_unit, 'stack provisions a single mint unit — no second unit to rotate');

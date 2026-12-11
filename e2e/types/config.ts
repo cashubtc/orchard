@@ -68,6 +68,10 @@ interface BaseConfigInfo {
 	/** Stack ships a `compose.mainchain.yml` overlay. The overlay is always
 	 *  loaded when present, and `@mainchain` is always in this stack's grep. */
 	mainchain: boolean;
+	/** Admin ecash wallet moves money here; tagged `@ecash-loop`. */
+	ecashLoop: boolean;
+	/** Mint URL settings setup publishes, so tokens carry one this stack's cdk-cli can reach. */
+	mintUrl?: string;
 	orchardUrl: string;
 	setupKey: string;
 	/** Real custom-method settlement backend, when this mint uses Pecan. */

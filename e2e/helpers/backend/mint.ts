@@ -153,6 +153,17 @@ export const mint = {
 		return {unit, payment_method, request: request_parts.join('|')};
 	},
 
+	/** Whether the mint has issued ecash for everything paid on a mint quote; false when unpaid or missing. NOT cached. */
+	quoteIssued(config: ConfigInfo, id: string): boolean {
+		const safe_id = id.replace(/'/g, "''");
+		const sql =
+			config.mint === 'cdk'
+				? `SELECT amount_paid > 0 AND amount_issued >= amount_paid FROM mint_quote WHERE id = '${safe_id}'`
+				: `SELECT state = 'ISSUED' FROM mint_quotes WHERE quote = '${safe_id}'`;
+		const out = mintDbQuery(config, sql);
+		return out !== '' && parseSqlBoolean(out);
+	},
+
 	/** Earliest mint-quote `created_time` (unix seconds) in the mint DB, or
 	 *  null when no quotes exist — the "mint has activity since" floor that
 	 *  cache↔DB differentials compare against `orchard.mintArchiveFloor` to

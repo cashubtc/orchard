@@ -111,10 +111,7 @@ export class MintGeneralBalanceSheetComponent {
 					return;
 				}
 				rows_by_unit[unit].liabilities += row.liabilities;
-				if (row.liabilities_oracle !== null)
-					rows_by_unit[unit].liabilities_oracle = (rows_by_unit[unit].liabilities_oracle ?? 0) + row.liabilities_oracle;
 				if (row.fees !== null) rows_by_unit[unit].fees = (rows_by_unit[unit].fees ?? 0) + row.fees;
-				if (row.fees_oracle !== null) rows_by_unit[unit].fees_oracle = (rows_by_unit[unit].fees_oracle ?? 0) + row.fees_oracle;
 			});
 
 		return Object.values(rows_by_unit).sort((a, b) => compareUnits(a.unit_mint.toLowerCase(), b.unit_mint.toLowerCase()));

@@ -33,4 +33,10 @@ describe('IndexSubsectionDashboardBitcoinEnabledBlockchainComponent', () => {
 	it('should create', () => {
 		expect(component).toBeTruthy();
 	});
+
+	it('counts the blocks the mempool would fill from its total vbytes', () => {
+		expect(component.mempool_depth()).toBe(0);
+		fixture.componentRef.setInput('mempool_info', {bytes: 29_056_888});
+		expect(component.mempool_depth()).toBe(30);
+	});
 });

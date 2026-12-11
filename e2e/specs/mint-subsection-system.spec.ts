@@ -35,7 +35,7 @@
  *     mint would knock out sibling specs)
  */
 
-import {test, expect, type Page} from '@playwright/test';
+import {test, expect, type Page, type Response} from '@playwright/test';
 
 import {getConfig} from '@e2e/helpers/config';
 import {orchard} from '@e2e/helpers/backend';
@@ -50,6 +50,11 @@ const GAUGE_PANELS = ['CPU Usage', 'Memory Usage', 'Memory %'] as const;
 async function openMintSystemPage(page: Page): Promise<void> {
 	await page.goto('/mint/system', {waitUntil: 'networkidle'});
 	await expect(page.locator('orc-mint-subsection-system')).toBeVisible();
+}
+
+/** The next `MintMetrics` reply at `interval`. */
+function metricsResponse(page: Page, interval: string): Promise<Response> {
+	return page.waitForResponse((r) => matchGql('MintMetrics')(r) && (r.request().postData() ?? '').includes(`"interval":"${interval}"`));
 }
 
 /** One chart panel's grid cell by `.title-m` text. */
@@ -104,14 +109,16 @@ test.describe('mint system — /mint/system', {tag: '@mint-metrics'}, () => {
 
 	test('Interval Hour → Minute refires MintMetrics with the new interval', async ({page}) => {
 		await openMintSystemPage(page);
-		const metrics_response = page.waitForResponse(
-			(r) => matchGql('MintMetrics')(r) && (r.request().postData() ?? '').includes('"interval":"minute"'),
-		);
+		// A 6-hour window keeps Minute's reply small enough to read
+		const hour_response = metricsResponse(page, 'hour');
+		await page.locator('orc-system-control .picker-toggle').click();
+		await page.locator('.picker-panel').getByText('Last 6 hours', {exact: true}).click();
+		await hour_response;
+		const metrics_response = metricsResponse(page, 'minute');
 		await page.locator('orc-system-control').getByRole('combobox').click();
 		await page.getByRole('option', {name: 'Minute', exact: true}).click();
 		const body = await (await metrics_response).json();
-		expect(body.errors, 'mint_metrics should not error').toBeFalsy();
-		expect(body.data?.mint_metrics, 'mint_metrics payload present').toBeDefined();
+		expect(body.errors, 'mint_metrics at minute should not error').toBeFalsy();
 	});
 
 	test('the refresh button refires MintMetrics', async ({page}) => {

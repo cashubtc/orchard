@@ -23,6 +23,7 @@ export type MintNutLimitMethod = {
 	unit: string;
 	min_amount?: number | null;
 	max_amount?: number | null;
+	options?: {confirmations?: number};
 };
 
 /** NUT-04 minting / NUT-05 melting block. `disabled: true` flips the
@@ -32,16 +33,11 @@ export type MintNutLimitBlock = {
 	methods: MintNutLimitMethod[];
 };
 
-/** The `nuts` map on `/v1/info`. NUT-04 / NUT-05 are always present;
- *  every other key is loosened to `unknown` because the daemon emits
- *  several distinct shapes (some `{supported: boolean}`, some
- *  `{methods: …}`, some `{supported: […]}` arrays, and nutshell sends a
- *  literal `null` for keys it does not implement — e.g. `nut19`).
- *  `orc-mint-general-config`'s `getNutStatus` handles all of these via
- *  duck-typing; tests reading this block do the same. */
+/** The `nuts` map on `/v1/info`, keyed by NUT number as a string (`"4"`).
+ *  NUT-04 / NUT-05 are mandatory; every other key varies in shape, so it stays `unknown`. */
 export type MintNutsBlock = {
-	nut4: MintNutLimitBlock;
-	nut5: MintNutLimitBlock;
+	'4': MintNutLimitBlock;
+	'5': MintNutLimitBlock;
 	[key: string]: unknown;
 };
 

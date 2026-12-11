@@ -48,7 +48,7 @@
 						</div>
 					</div>
 					<div class="flex flex-items-center flex-gap-1">
-						@if (mempool_depth > 1) {
+						@if (mempool_depth() > 1) {
 							<div class="block-half block-template"></div>
 						}
 						<orc-bitcoin-general-block

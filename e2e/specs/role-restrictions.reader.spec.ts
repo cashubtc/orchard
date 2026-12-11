@@ -4,10 +4,12 @@
  * roles-canary project provisions.
  *
  * Orchard's authorization model (verified against the resolvers): the CLIENT
- * hides nothing — nav, routes, forms and FABs all render for a reader. Every
- * restriction is enforced server-side via `@Roles(UserRole.ADMIN)`:
+ * hides almost nothing — nav, routes, forms and FABs all render for a reader;
+ * Issue ecash is the exception. Every restriction is enforced server-side via
+ * `@Roles(UserRole.ADMIN)`:
  *   guarded:   crew_invites (query!), crew_invite_create/update/delete,
- *              crew_user_update/delete (admin-on-other-user), settings_update
+ *              crew_user_update/delete (admin-on-other-user), settings_update,
+ *              ecash_issue
  *   unguarded: crew_users query, self-mutations (name/password/telegram —
  *              exercised by crew-user-mutation.reader-admin.spec.ts)
  *
@@ -19,6 +21,8 @@
  *      (10009), surfaces as an ERROR toast, and writes NOTHING to `invites`.
  *   3. a settings_update (bitcoin-oracle toggle commit) is rejected the same
  *      way and the `settings` row is byte-identical after.
+ *   4. Issue isn't offered on / or /ecash, and an ecash_issue sent anyway is
+ *      rejected (10009) with no ISSUE operation for the reader.
  *
  * Suite-green: rejected mutations mutate nothing by definition — the DB
  * asserts prove exactly that — and localStorage/context state dies with the
@@ -35,9 +39,12 @@
 
 import {test, expect, type Locator, type Page} from '@playwright/test';
 
-import {getConfig, TEST_ADMIN, TEST_READER} from '@e2e/helpers/config';
+import {CANARY_READER_STATE, getConfig, TEST_ADMIN, TEST_READER} from '@e2e/helpers/config';
 import {orchard} from '@e2e/helpers/backend';
+import {gql} from '@e2e/helpers/ui/gql';
 import {matchGql} from '@e2e/helpers/ui/gql-intercept';
+
+test.use({storageState: CANARY_READER_STATE});
 
 /** The global event chip — one visible per viewport. */
 function eventChip(page: Page): Locator {
@@ -64,7 +71,7 @@ async function pickRole(page: Page, form: Locator, label: 'Manager' | 'Reader'):
 
 test.describe('reader role restrictions — server-side guards through the UI', {tag: '@canary'}, () => {
 	test('reader /crew shows the user roster but zero invite rows (guarded crew_invites query)', async ({page}, testInfo) => {
-		const config = getConfig(testInfo.project.name.replace(/ \(reader\)$/, ''));
+		const config = getConfig(testInfo.project.name);
 
 		await page.goto('/crew');
 		const rows = page.locator('orc-index-subsection-crew-table tr.entity-row');
@@ -88,7 +95,7 @@ test.describe('reader role restrictions — server-side guards through the UI', 
 	});
 
 	test('invite create as reader is rejected with AuthorizationError and writes nothing', async ({page}, testInfo) => {
-		const config = getConfig(testInfo.project.name.replace(/ \(reader\)$/, ''));
+		const config = getConfig(testInfo.project.name);
 		const PROBE = `e2e-reader-reject-${Date.now()}`;
 
 		await page.goto('/crew');
@@ -118,7 +125,7 @@ test.describe('reader role restrictions — server-side guards through the UI', 
 	});
 
 	test('settings_update as reader is rejected and the setting row is unchanged', async ({page}, testInfo) => {
-		const config = getConfig(testInfo.project.name.replace(/ \(reader\)$/, ''));
+		const config = getConfig(testInfo.project.name);
 
 		await page.goto('/settings/app', {waitUntil: 'networkidle'});
 		const card = page.locator('orc-settings-subsection-app-bitcoin-oracle');
@@ -140,5 +147,20 @@ test.describe('reader role restrictions — server-side guards through the UI', 
 
 		// Backend truth: the settings row is exactly what it was.
 		expect(orchard.setting(config, 'bitcoin.oracle'), 'bitcoin.oracle must be unchanged').toBe(before);
+	});
+
+	test('Issue is not offered to a reader, and ecash_issue as reader is rejected and issues nothing', async ({page}, testInfo) => {
+		const config = getConfig(testInfo.project.name);
+		for (const path of ['/', '/ecash']) {
+			await page.goto(path);
+			const actions = page.locator('orc-ecash-general-actions');
+			await expect(actions.getByRole('button', {name: /Send/})).toBeEnabled();
+			await expect(actions.getByRole('button', {name: /Issue/}), `Issue offered to a reader on ${path}`).toHaveCount(0);
+		}
+		// Same guard the UI hides: the server rejects it before the wallet is touched
+		await expect(gql(page, 'mutation { ecash_issue(unit: "sat", amount: 1) { id } }')).rejects.toThrow(
+			'GraphQL error: AuthorizationError',
+		);
+		expect(orchard.latestWalletOperation(config, TEST_READER.name, 'ISSUE'), 'no ISSUE operation may exist for the reader').toBeNull();
 	});
 });
