@@ -22,6 +22,16 @@ function cdkCli(config: ConfigInfo, seconds: number, args: string[]): {status: n
 	return {status: res.status, output: `${res.stdout ?? ''}${res.stderr ?? ''}`};
 }
 
+/** Run `use` against a brand-new cdk-cli wallet in a scratch dir, which is removed after. */
+function withScratchWallet<T>(config: ConfigInfo, use: (work_dir: string) => T): T {
+	const work_dir = `/tmp/orchard-scratch-${randomUUID()}`;
+	try {
+		return use(work_dir);
+	} finally {
+		spawnSync('docker', ['exec', `${config.name}-wallet`, 'rm', '-rf', work_dir]);
+	}
+}
+
 /** The mint URL the wallet container is configured with. */
 function walletMintUrl(config: ConfigInfo): string {
 	return cached(`cdk-cli.mintUrl:${config.name}`, () => dockerExec(['exec', `${config.name}-wallet`, 'printenv', 'MINT_URL']));
@@ -47,28 +57,27 @@ export function cdkCliSend(config: ConfigInfo, sats: number): string {
 	return token;
 }
 
-/** Redeem `token` into the cdk-cli wallet. */
+/** Redeem `token` into a brand-new cdk-cli wallet. A wallet can't receive from a keyset it hasn't fetched (cdk bug); a new one fetches them all. */
 export function cdkCliReceive(config: ConfigInfo, token: string): void {
-	const {status, output} = cdkCli(config, 30, ['receive', token]);
-	if (status !== 0) throw new Error(`cdk-cli receive failed (exit ${status}):\n${output}`);
+	withScratchWallet(config, (work_dir) => {
+		const {status, output} = cdkCli(config, 30, ['-w', work_dir, 'receive', '--allow-untrusted', token]);
+		if (status !== 0) throw new Error(`cdk-cli receive failed (exit ${status}):\n${output}`);
+	});
 }
 
-/** Restore a fresh cdk-cli wallet from `words` at the container's mint; returns its sat balance. The words go in on stdin, and the scratch wallet is removed after. */
+/** Restore a fresh cdk-cli wallet from `words` at the container's mint; returns its sat balance. The words go in on stdin. */
 export function cdkCliRestore(config: ConfigInfo, words: string[]): number {
 	const container = `${config.name}-wallet`;
-	const work_dir = `/tmp/orchard-restore-${randomUUID()}`;
-	const seeded = spawnSync('docker', ['exec', '-i', container, 'sh', '-c', `mkdir -p ${work_dir} && cat > ${work_dir}/seed`], {
-		input: words.join(' '),
-		encoding: 'utf8',
-	});
-	if (seeded.status !== 0) throw new Error(`cdk-cli seed write failed (exit ${seeded.status}):\n${seeded.stderr}`);
-	try {
+	return withScratchWallet(config, (work_dir) => {
+		const seeded = spawnSync('docker', ['exec', '-i', container, 'sh', '-c', `mkdir -p ${work_dir} && cat > ${work_dir}/seed`], {
+			input: words.join(' '),
+			encoding: 'utf8',
+		});
+		if (seeded.status !== 0) throw new Error(`cdk-cli seed write failed (exit ${seeded.status}):\n${seeded.stderr}`);
 		const {status, output} = cdkCli(config, 120, ['-w', work_dir, 'restore', walletMintUrl(config)]);
 		if (status !== 0) throw new Error(`cdk-cli restore failed (exit ${status}):\n${output}`);
 		return cdkCliBalance(config, work_dir);
-	} finally {
-		spawnSync('docker', ['exec', container, 'rm', '-rf', work_dir]);
-	}
+	});
 }
 
 /** Fund the cdk-cli wallet with `sats`: quote a bolt11, alice pays it, redeem by quote id. */
