@@ -70,8 +70,8 @@ describe('BitcoinRpcService', () => {
 		expect(coreService.makeRpcRequest).toHaveBeenCalledWith('getnetworkinfo', [], {});
 
 		coreService.makeRpcRequest.mockResolvedValueOnce({} as any);
-		await bitcoinRpcService.getBitcoinMempool();
-		expect(coreService.makeRpcRequest).toHaveBeenCalledWith('getrawmempool', [true], {});
+		await bitcoinRpcService.getBitcoinMempoolInfo();
+		expect(coreService.makeRpcRequest).toHaveBeenCalledWith('getmempoolinfo', [], {});
 
 		coreService.makeRpcRequest.mockResolvedValueOnce({} as any);
 		await bitcoinRpcService.getBitcoinBlockTemplate();

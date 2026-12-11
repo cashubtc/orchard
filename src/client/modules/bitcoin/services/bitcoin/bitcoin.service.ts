@@ -17,7 +17,7 @@ import {BitcoinBlockCount} from '@client/modules/bitcoin/classes/bitcoin-blockco
 import {BitcoinBlockchainInfo} from '@client/modules/bitcoin/classes/bitcoin-blockchain-info.class';
 import {BitcoinNetworkInfo} from '@client/modules/bitcoin/classes/bitcoin-network-info.class';
 import {BitcoinBlock} from '@client/modules/bitcoin/classes/bitcoin-block.class';
-import {BitcoinTransaction} from '@client/modules/bitcoin/classes/bitcoin-transaction.class';
+import {BitcoinMempoolInfo} from '@client/modules/bitcoin/classes/bitcoin-mempool-info.class';
 import {BitcoinTransactionFeeEstimate} from '@client/modules/bitcoin/classes/bitcoin-transaction-fee-estimate.class';
 import {BitcoinBlockTemplate} from '@client/modules/bitcoin/classes/bitcoin-block-template.class';
 import {BitcoinOraclePrice} from '@client/modules/bitcoin/classes/bitcoin-oracle-price.class';
@@ -27,7 +27,7 @@ import {
 	BitcoinBlockCountResponse,
 	BitcoinNetworkInfoResponse,
 	BitcoinBlockResponse,
-	BitcoinMempoolTransactionsResponse,
+	BitcoinMempoolInfoResponse,
 	BitcoinTransactionFeeEstimatesResponse,
 	BitcoinBlockTemplateResponse,
 	BitcoinOraclePriceResponse,
@@ -40,7 +40,7 @@ import {
 	BITCOIN_BLOCK_COUNT_QUERY,
 	BITCOIN_NETWORK_INFO_QUERY,
 	BITCOIN_BLOCK_QUERY,
-	BITCOIN_MEMPOOL_TRANSACTIONS_QUERY,
+	BITCOIN_MEMPOOL_INFO_QUERY,
 	BITCOIN_TRANSACTION_FEE_ESTIMATES_QUERY,
 	BITCOIN_BLOCK_TEMPLATE_QUERY,
 	BITCOIN_ORACLE_PRICE_QUERY,
@@ -234,17 +234,17 @@ export class BitcoinService {
 		);
 	}
 
-	public getBitcoinMempoolTransactions(): Observable<BitcoinTransaction[]> {
-		const query = getApiQuery(BITCOIN_MEMPOOL_TRANSACTIONS_QUERY);
+	public getBitcoinMempoolInfo(): Observable<BitcoinMempoolInfo> {
+		const query = getApiQuery(BITCOIN_MEMPOOL_INFO_QUERY);
 
-		return this.http.post<OrchardRes<BitcoinMempoolTransactionsResponse>>(this.apiService.api, query).pipe(
+		return this.http.post<OrchardRes<BitcoinMempoolInfoResponse>>(this.apiService.api, query).pipe(
 			map((response) => {
 				if (response.errors) throw new OrchardErrors(response.errors);
-				return response.data.bitcoin_mempool_transactions;
+				return response.data.bitcoin_mempool_info;
 			}),
-			map((txs) => txs.map((tx) => new BitcoinTransaction(tx))),
+			map((info) => new BitcoinMempoolInfo(info)),
 			catchError((error) => {
-				console.error('Error loading bitcoin mempool transactions:', error);
+				console.error('Error loading bitcoin mempool info:', error);
 				return throwError(() => error);
 			}),
 		);

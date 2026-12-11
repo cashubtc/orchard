@@ -10,7 +10,7 @@ import type {
 	BitcoinNetworkInfo,
 	BitcoinBlock,
 	BitcoinRawTransaction,
-	BitcoinTransaction,
+	BitcoinMempoolInfo,
 	BitcoinFeeEstimate,
 	BitcoinBlockTemplate,
 	BitcoinRpcOptions,
@@ -94,8 +94,8 @@ export class BitcoinRpcService implements OnModuleInit {
 	   Mempool                      
 	******************************************************** */
 
-	public async getBitcoinMempool(options?: BitcoinRpcOptions): Promise<Record<string, BitcoinTransaction>> {
-		return this.request('getrawmempool', [true], options);
+	public async getBitcoinMempoolInfo(options?: BitcoinRpcOptions): Promise<BitcoinMempoolInfo> {
+		return this.request('getmempoolinfo', [], options);
 	}
 
 	/* *******************************************************

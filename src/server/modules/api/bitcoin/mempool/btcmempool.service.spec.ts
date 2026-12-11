@@ -8,7 +8,7 @@ import {OrchardErrorCode} from '#server/modules/error/error.types';
 import {OrchardApiError} from '#server/modules/graphql/classes/orchard-error.class';
 /* Local Dependencies */
 import {BitcoinMempoolService} from './btcmempool.service.js';
-import {OrchardBitcoinMempoolTransaction} from './btcmempool.model.js';
+import {OrchardBitcoinMempoolInfo} from './btcmempool.model.js';
 
 describe('BitcoinMempoolService', () => {
 	let bitcoinMempoolService: BitcoinMempoolService;
@@ -19,7 +19,7 @@ describe('BitcoinMempoolService', () => {
 		const module: TestingModule = await Test.createTestingModule({
 			providers: [
 				BitcoinMempoolService,
-				{provide: BitcoinRpcService, useValue: {getBitcoinMempool: jest.fn()}},
+				{provide: BitcoinRpcService, useValue: {getBitcoinMempoolInfo: jest.fn()}},
 				{provide: ErrorService, useValue: {resolveError: jest.fn()}},
 			],
 		}).compile();
@@ -33,32 +33,24 @@ describe('BitcoinMempoolService', () => {
 		expect(bitcoinMempoolService).toBeDefined();
 	});
 
-	it('returns OrchardBitcoinMempoolTransaction[]', async () => {
-		bitcoinRpcService.getBitcoinMempool.mockResolvedValue({
-			txid1: {
-				vsize: 100,
-				weight: 400,
-				time: 0,
-				height: 1,
-				descendantcount: 0,
-				descendantsize: 0,
-				ancestorcount: 0,
-				ancestorsize: 0,
-				wtxid: 'w',
-				fees: {base: 1, modified: 1, ancestor: 1, descendant: 1},
-				depends: [],
-				spentby: [],
-				unbroadcast: false,
-			},
-		} as any);
-		const result = await bitcoinMempoolService.getBitcoinMempoolTransactions('TAG');
-		expect(result[0]).toBeInstanceOf(OrchardBitcoinMempoolTransaction);
+	it("returns the mempool's total vbytes from getmempoolinfo", async () => {
+		bitcoinRpcService.getBitcoinMempoolInfo.mockResolvedValue({
+			size: 67475,
+			bytes: 29056888,
+			usage: 161904432,
+			maxmempool: 300000000,
+			mempoolminfee: 0.000001,
+			minrelaytxfee: 0.000001,
+		});
+		const result = await bitcoinMempoolService.getBitcoinMempoolInfo('TAG');
+		expect(result).toBeInstanceOf(OrchardBitcoinMempoolInfo);
+		expect(result.bytes).toBe(29056888);
 	});
 
 	it('wraps errors via resolveError and throws OrchardApiError', async () => {
-		bitcoinRpcService.getBitcoinMempool.mockRejectedValue(new Error('boom'));
+		bitcoinRpcService.getBitcoinMempoolInfo.mockRejectedValue(new Error('boom'));
 		errorService.resolveError.mockReturnValue({code: OrchardErrorCode.BitcoinRPCError});
-		await expect(bitcoinMempoolService.getBitcoinMempoolTransactions('MY_TAG')).rejects.toBeInstanceOf(OrchardApiError);
+		await expect(bitcoinMempoolService.getBitcoinMempoolInfo('MY_TAG')).rejects.toBeInstanceOf(OrchardApiError);
 		const calls = errorService.resolveError.mock.calls;
 		const [, , tag_arg, code_arg] = calls[calls.length - 1];
 		expect(tag_arg).toBe('MY_TAG');

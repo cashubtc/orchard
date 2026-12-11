@@ -11,8 +11,8 @@
  *   - confirmed block shows height, byte size, and tx count that match
  *     `bitcoin-cli getblockcount` / `getblock <hash> 2`
  *   - template block renders with the "~10 min" next-block label
- *   - mempool half-block presence matches the `mempool_depth` snapshot
- *     (empty mempool → no `.block-half.block-template` gradient)
+ *   - mempool half-block presence matches `mempool_depth` from
+ *     `bitcoin-cli getmempoolinfo`
  *
  * States the component supports but this spec does NOT cover:
  *   - tip-change flash animation (hard to observe deterministically)
@@ -149,19 +149,15 @@ test.describe('bitcoin-blockchain panel', {tag: '@canary'}, () => {
 		await expect(template.locator('.block-time').getByText('~10 min', {exact: true})).toBeVisible();
 	});
 
-	test('regtest mempool is empty — no backup half-block appears', async ({page}, testInfo) => {
+	test('backup half-block appears only when the mempool fills more than one block', async ({page}, testInfo) => {
 		const config = getConfig(testInfo.project.name);
-		const mempool = btc.getRawMempool(config) as Record<string, unknown>;
-		test.skip(Object.keys(mempool).length > 0, 'mempool non-empty — skipping the empty-path assertion');
-
-		// `mempool_depth` is computed once in ngOnInit from the mempool
-		// snapshot at mount; if ceil(sum(weight) / 4MWU) is <= 1, the
-		// gradient half-block is NOT rendered to the left of the template.
-		// This selects the half-block that only appears when mempool_depth > 1;
+		// `mempool_depth` is ceil(mempool vbytes / 1M vB); the gradient
+		// half-block left of the template renders only above 1.
 		// `.block-chained` (right of confirmed block) is always rendered
 		// and is excluded from this count.
+		const mempool_depth = Math.ceil(btc.getMempoolInfo(config).bytes / 1_000_000);
 		const panel = await openBlockchain(page);
-		await expect(panel.locator('.block-half.block-template')).toHaveCount(0);
+		await expect(panel.locator('.block-half.block-template')).toHaveCount(mempool_depth > 1 ? 1 : 0);
 	});
 
 	test('chained gradient half is always rendered to the right of the tip', async ({page}) => {

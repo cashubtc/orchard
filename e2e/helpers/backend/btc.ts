@@ -23,9 +23,11 @@ export const btc = {
 		return cached(`btc.getNetworkInfo:${config.name}`, () => btcCliJson(containerBitcoind(config), ['getnetworkinfo']));
 	},
 
-	/** Verbose form — returns an object keyed by txid (Orchard flattens to an array). */
-	getRawMempool(config: ConfigInfo): Record<string, unknown> {
-		return cached(`btc.getRawMempool:${config.name}`, () => btcCliJson(containerBitcoind(config), ['getrawmempool', 'true']));
+	/** Mempool summary — `bytes` is the total vsize Orchard's `bitcoin_mempool_info` reports. */
+	getMempoolInfo(config: ConfigInfo): {bytes: number} {
+		return cached(`btc.getMempoolInfo:${config.name}`, () =>
+			btcCliJson<{bytes: number}>(containerBitcoind(config), ['getmempoolinfo']),
+		);
 	},
 
 	getBestBlockHash(config: ConfigInfo): string {
