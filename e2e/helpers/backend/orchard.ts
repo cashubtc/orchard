@@ -300,12 +300,23 @@ export const orchard = {
 		return parseInt(out, 10);
 	},
 
-	/** Ecash the mint still counts unspent for a user in `unit`: READY proofs plus HELD ones in tokens not yet claimed. */
-	ecashUnspent(config: ConfigInfo, username: string, unit: string): number {
+	/** The keyset of a user's newest proof in `unit`; throws before the wallet holds any. */
+	ecashNewestKeyset(config: ConfigInfo, username: string, unit: string): string {
+		const out = orchardDbQuery(
+			config,
+			`SELECT p.keyset_id FROM cashu_wallet_proofs p JOIN users u ON u.id = p.user_id
+			 WHERE u.name = '${sqlEscape(username)}' AND p.unit = '${sqlEscape(unit)}' ORDER BY p.created_at DESC LIMIT 1`,
+		);
+		if (out === '') throw new Error(`${username} holds no ${unit} proofs yet`);
+		return out;
+	},
+
+	/** Ecash the mint still counts unspent for a user on `keyset_id`: READY proofs plus HELD ones in tokens not yet claimed. */
+	ecashUnspent(config: ConfigInfo, username: string, keyset_id: string): number {
 		const out = orchardDbQuery(
 			config,
 			`SELECT COALESCE(SUM(p.amount), 0) FROM cashu_wallet_proofs p JOIN users u ON u.id = p.user_id
-			 WHERE u.name = '${sqlEscape(username)}' AND p.unit = '${sqlEscape(unit)}' AND p.state IN ('READY', 'HELD')`,
+			 WHERE u.name = '${sqlEscape(username)}' AND p.keyset_id = '${sqlEscape(keyset_id)}' AND p.state IN ('READY', 'HELD')`,
 		);
 		return parseInt(out, 10);
 	},

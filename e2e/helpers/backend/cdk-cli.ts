@@ -28,7 +28,7 @@ function withScratchWallet<T>(config: ConfigInfo, use: (work_dir: string) => T):
 	try {
 		return use(work_dir);
 	} finally {
-		spawnSync('docker', ['exec', `${config.name}-wallet`, 'rm', '-rf', work_dir]);
+		spawnSync('docker', ['exec', `${config.name}-wallet`, 'rm', '-rf', work_dir], {timeout: 15_000});
 	}
 }
 
@@ -37,10 +37,10 @@ function walletMintUrl(config: ConfigInfo): string {
 	return cached(`cdk-cli.mintUrl:${config.name}`, () => dockerExec(['exec', `${config.name}-wallet`, 'printenv', 'MINT_URL']));
 }
 
-/** The cdk-cli wallet's sat balance at its mint; `work_dir` picks a wallet other than the container's own. */
-export function cdkCliBalance(config: ConfigInfo, work_dir?: string): number {
+/** The cdk-cli wallet's sat balance at its mint. */
+export function cdkCliBalance(config: ConfigInfo): number {
 	const url = walletMintUrl(config);
-	const {status, output} = cdkCli(config, 15, work_dir ? ['-w', work_dir, 'balance'] : ['balance']);
+	const {status, output} = cdkCli(config, 15, ['balance']);
 	if (status !== 0) throw new Error(`cdk-cli balance failed (exit ${status}):\n${output}`);
 	for (const line of output.split('\n')) {
 		const match = /^\d+: (\S+) (\d+) sat$/.exec(line.trim());
@@ -62,21 +62,6 @@ export function cdkCliReceive(config: ConfigInfo, token: string): void {
 	withScratchWallet(config, (work_dir) => {
 		const {status, output} = cdkCli(config, 30, ['-w', work_dir, 'receive', '--allow-untrusted', token]);
 		if (status !== 0) throw new Error(`cdk-cli receive failed (exit ${status}):\n${output}`);
-	});
-}
-
-/** Restore a fresh cdk-cli wallet from `words` at the container's mint; returns its sat balance. The words go in on stdin. */
-export function cdkCliRestore(config: ConfigInfo, words: string[]): number {
-	const container = `${config.name}-wallet`;
-	return withScratchWallet(config, (work_dir) => {
-		const seeded = spawnSync('docker', ['exec', '-i', container, 'sh', '-c', `mkdir -p ${work_dir} && cat > ${work_dir}/seed`], {
-			input: words.join(' '),
-			encoding: 'utf8',
-		});
-		if (seeded.status !== 0) throw new Error(`cdk-cli seed write failed (exit ${seeded.status}):\n${seeded.stderr}`);
-		const {status, output} = cdkCli(config, 120, ['-w', work_dir, 'restore', walletMintUrl(config)]);
-		if (status !== 0) throw new Error(`cdk-cli restore failed (exit ${status}):\n${output}`);
-		return cdkCliBalance(config, work_dir);
 	});
 }
 

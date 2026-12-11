@@ -1,7 +1,7 @@
 /**
  * Mutation spec: the admin's ecash wallet on `/ecash` moving real money —
  * issue, receive and pay over BOLT 11, send and reclaim a token, swap tokens
- * with a second wallet, and back up the seed and restore it in that wallet; on cln-cdk, also receive over
+ * with a second wallet, and back up the seed and restore it at the mint; on cln-cdk, also receive over
  * BOLT 12 and onchain, and send onchain; on fake-cdk (no Lightning), Issue
  * refused by the mint, BOLT 11 receive in sat and USD, and home's unit hand-off.
  *
@@ -11,8 +11,9 @@
  *   - each operation's end state → `orchard.latestWalletOperation`
  *   - the mint side → `mint.quoteIssued`; the paid node → `invoiceSettled`;
  *     the paid address → `receivedByAddress`
- *   - a second wallet → cdk-cli in the stack's `<config>-wallet` container,
- *     which also restores the revealed words to `orchard.ecashUnspent`
+ *   - a second wallet → cdk-cli in the stack's `<config>-wallet` container
+ *   - the revealed words → a cashu-ts restore of the newest keyset, matched to
+ *     `orchard.ecashUnspent`
  *
  * Suite-green: one wallet per stack, so each describe runs serially, the file
  * runs in order on one worker, and every test asserts deltas, never totals.
@@ -50,7 +51,8 @@ import {
 	receivedByAddress,
 	sendToAddress,
 } from '@e2e/helpers/backend/regtest';
-import {cdkCliBalance, cdkCliReceive, cdkCliRestore, cdkCliSend, cdkCliTopUp} from '@e2e/helpers/backend/cdk-cli';
+import {cdkCliBalance, cdkCliReceive, cdkCliSend, cdkCliTopUp} from '@e2e/helpers/backend/cdk-cli';
+import {cashuRestoreUnspent} from '@e2e/helpers/backend/cashu-ts';
 import {matchGql} from '@e2e/helpers/ui/gql-intercept';
 import {methodLabel} from '@e2e/helpers/ui/payment-method';
 import type {ConfigInfo} from '@e2e/types/config';
@@ -254,7 +256,7 @@ test.describe('ecash wallet money loop — /ecash', {tag: '@ecash-loop'}, () => 
 		await expect.poll(() => adminSats(config)).toBe(before + 150 - (operation!.fee ?? 0));
 	});
 
-	test('Backup refuses a wrong password; its 12 words and mint URL restore the wallet in cdk-cli', async ({page}, testInfo) => {
+	test('Backup refuses a wrong password, shows the mint URL, and its 12 words restore the newest keyset', async ({page}, testInfo) => {
 		const config = getConfig(testInfo.project.name);
 		await page.goto('/settings/user');
 		await page.getByTestId('settings-subsection-user-ecash-backup').click();
@@ -270,8 +272,10 @@ test.describe('ecash wallet money loop — /ecash', {tag: '@ecash-loop'}, () => 
 		expect(url, 'the URL tokens carry').toBe(mint.getInfo(config).urls?.[0]);
 		// The words stay in the test: never logged or attached
 		const words = await backup.getByTestId('ecash-general-backup-words').locator('li > span:last-child').allTextContents();
-		const unspent = orchard.ecashUnspent(config, TEST_ADMIN.name, 'sat');
-		expect(cdkCliRestore(config, words), 'what the mint still counts unspent').toBe(unspent);
+		const keyset_id = orchard.ecashNewestKeyset(config, TEST_ADMIN.name, 'sat');
+		const unspent = orchard.ecashUnspent(config, TEST_ADMIN.name, keyset_id);
+		expect(unspent, 'the newest keyset holds ecash to restore').toBeGreaterThan(0);
+		expect(await cashuRestoreUnspent(config, words, keyset_id), 'what the mint still counts unspent there').toBe(unspent);
 	});
 
 	test('Confirming the backup clears the reminder on home and /ecash', async ({page}, testInfo) => {
