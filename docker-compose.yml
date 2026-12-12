@@ -6,6 +6,8 @@ services:
       pull: true
     ports:
       - "${SERVER_PORT:-3321}:${SERVER_PORT:-3321}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     env_file:
       - .env
     environment:
