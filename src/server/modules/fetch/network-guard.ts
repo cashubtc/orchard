@@ -3,11 +3,14 @@ import {lookup, promises as dns, type LookupAddress, type LookupOptions} from 'd
 import {URL} from 'url';
 import * as net from 'net';
 
+/** An IP range, tagged with its family so IPv4 masks never test IPv6 addresses */
+type IpRange = {family: 4 | 6; network: bigint; mask: bigint};
+
 /**
  * RFC 1918, loopback, link-local, and cloud metadata IP ranges
  * that must never be probed by agent-initiated requests (SSRF prevention).
  */
-const BLOCKED_CIDRS: {network: bigint; mask: bigint}[] = [
+const BLOCKED_CIDRS: IpRange[] = [
 	/* 10.0.0.0/8        — RFC 1918 */
 	parseCidr('10.0.0.0/8'),
 	/* 172.16.0.0/12     — RFC 1918 */
@@ -38,26 +41,27 @@ const BLOCKED_CIDRS: {network: bigint; mask: bigint}[] = [
 	parseCidr6('::ffff:0:0/96'),
 ];
 
+/** IPv6 ranges whose low 32 bits carry an IPv4 address: IPv4-compatible and NAT64 */
+const IPV4_EMBEDDING_CIDRS: IpRange[] = [parseCidr6('::/96'), parseCidr6('64:ff9b::/96')];
+
 /** Blocked hostnames that resolve to metadata endpoints */
 const BLOCKED_HOSTNAMES = new Set(['metadata.google.internal', 'metadata.google.com', 'instance-data']);
 
 /** Parses an IPv4 CIDR into a network/mask pair as bigints */
-function parseCidr(cidr: string): {network: bigint; mask: bigint} {
+function parseCidr(cidr: string): IpRange {
 	const [ip_str, prefix_str] = cidr.split('/');
 	const prefix = parseInt(prefix_str, 10);
-	const parts = ip_str.split('.').map(Number);
-	const ip = BigInt((parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3]);
-	const mask = prefix === 0 ? 0n : ((1n << 32n) - 1n) << BigInt(32 - prefix);
-	return {network: ip & mask, mask};
+	const mask = (((1n << 32n) - 1n) << BigInt(32 - prefix)) & ((1n << 32n) - 1n);
+	return {family: 4, network: ipv4ToBigInt(ip_str) & mask, mask};
 }
 
 /** Parses an IPv6 CIDR into a network/mask pair as 128-bit bigints */
-function parseCidr6(cidr: string): {network: bigint; mask: bigint} {
+function parseCidr6(cidr: string): IpRange {
 	const [ip_str, prefix_str] = cidr.split('/');
 	const prefix = parseInt(prefix_str, 10);
 	const ip = ipv6ToBigInt(ip_str);
 	const mask = prefix === 0 ? 0n : ((1n << 128n) - 1n) << BigInt(128 - prefix);
-	return {network: ip & mask, mask};
+	return {family: 6, network: ip & mask, mask};
 }
 
 /** Converts an IPv6 address string to a 128-bit bigint */
@@ -96,23 +100,23 @@ function expandIPv6(ip: string): string {
 		.join(':');
 }
 
-/** Converts an IPv4 string to a bigint */
+/** Converts an IPv4 string to an unsigned 32-bit bigint */
 function ipv4ToBigInt(ip: string): bigint {
 	const parts = ip.split('.').map(Number);
-	return BigInt((parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3]);
+	return BigInt(((parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3]) >>> 0);
 }
 
-/** Checks whether the given IP (v4 or v6) falls within any blocked CIDR range */
-function isBlockedIp(ip: string): boolean {
-	const is_v6 = ip.includes(':');
-	const value = is_v6 ? ipv6ToBigInt(ip) : ipv4ToBigInt(ip);
+/** Whether an address of the given family falls within any of the ranges of that family */
+function inRanges(family: 4 | 6, value: bigint, ranges: IpRange[]): boolean {
+	return ranges.some((range) => range.family === family && (value & range.mask) === range.network);
+}
 
-	for (const {network, mask} of BLOCKED_CIDRS) {
-		if ((value & mask) === network) {
-			return true;
-		}
-	}
-	return false;
+/** Checks whether the given IP (v4 or v6) falls within any blocked CIDR range, including an IPv4 address embedded in IPv6 */
+function isBlockedIp(ip: string): boolean {
+	if (!ip.includes(':')) return inRanges(4, ipv4ToBigInt(ip), BLOCKED_CIDRS);
+	const value = ipv6ToBigInt(ip);
+	if (inRanges(6, value, BLOCKED_CIDRS)) return true;
+	return inRanges(6, value, IPV4_EMBEDDING_CIDRS) && inRanges(4, value & 0xffffffffn, BLOCKED_CIDRS);
 }
 
 /** A host without the brackets a URL puts around an IPv6 address */
@@ -185,7 +189,7 @@ export function lookupPublic(
 
 /**
  * Whether a URL is sent direct rather than through Tor: localhost, local TLDs, names with no TLD,
- * and private or link-local IPv4 ranges
+ * private or link-local IPv4 ranges, and private or reserved IPv6 addresses
  * @param {string} url - URL to check
  * @returns {boolean} True if the URL is a local address, false otherwise
  */
@@ -193,7 +197,9 @@ export function isLocalAddress(url: string): boolean {
 	try {
 		const parsed = new URL(url);
 		const hostname = parsed.hostname.toLowerCase();
-		if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1') return true;
+		const host = unbracketHost(hostname);
+		if (net.isIPv6(host)) return isBlockedIp(host);
+		if (hostname === 'localhost' || hostname === '127.0.0.1') return true;
 		if (hostname.endsWith('.local') || hostname.endsWith('.internal') || hostname.endsWith('.lan')) return true;
 		if (!hostname.includes('.')) return true;
 		if (hostname.startsWith('192.168.') || hostname.startsWith('10.')) return true;
