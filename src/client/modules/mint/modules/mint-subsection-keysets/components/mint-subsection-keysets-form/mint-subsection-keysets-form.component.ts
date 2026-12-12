@@ -23,7 +23,7 @@ export class MintSubsectionKeysetsFormComponent {
 	public readonly unit_options = input.required<{value: string; label: string}[]>();
 	public readonly keyset_out = input.required<MintKeyset>();
 	public readonly keyset_out_balance = input.required<MintBalance | undefined>();
-	public readonly median_notes = input.required<number>();
+	public readonly median_notes = input.required<number | null>();
 
 	public readonly close = output<void>();
 	public readonly updateUnit = output<string>();
@@ -42,11 +42,13 @@ export class MintSubsectionKeysetsFormComponent {
 
 	public readonly separatorKeysCodes = [ENTER, COMMA] as const;
 
-	public get keyset_in_fee_estimate(): number {
+	/** Fee for a median transaction at the form's fee rate; null until the median loads */
+	public get keyset_in_fee_estimate(): number | null {
+		const median_notes = this.median_notes();
+		if (median_notes === null) return null;
 		const fee_ppk = this.form_group().get('input_fee_ppk')?.value;
-		const median_notes = this.median_notes;
-		if (fee_ppk > 0 && median_notes() === 0) return 1;
-		return Math.floor((median_notes() * fee_ppk + 999) / 1000);
+		if (fee_ppk > 0 && median_notes === 0) return 1;
+		return Math.floor((median_notes * fee_ppk + 999) / 1000);
 	}
 
 	public onUnitChange(event: MatSelectChange): void {
