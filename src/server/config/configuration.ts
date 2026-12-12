@@ -2,18 +2,6 @@
 import type {Config} from './configuration.type.js';
 import {loadOrCreateCryptoKey, generateEphemeralJwtSecret} from './crypto-key.js';
 
-const replaceLocalhostInDocker = (host: string | undefined): string | undefined => {
-	if (!host) return host;
-	if (!process.env.DOCKER_ENV) return host;
-	return host
-		.replace(/\/\/localhost(?=[:/]|$)/gi, '//host.docker.internal')
-		.replace(/\/\/127\.0\.0\.1(?=[:/]|$)/g, '//host.docker.internal')
-		.replace(/\blocalhost\b/gi, 'host.docker.internal')
-		.replace(/\b127\.0\.0\.1\b/g, 'host.docker.internal')
-		.replace(/\[::1\]/g, 'host.docker.internal')
-		.replace(/::1(?=[:/]|$)/g, 'host.docker.internal');
-};
-
 const getMintRpcMtls = (): boolean => {
 	if (process.env.MINT_RPC_MTLS === 'true') return true;
 	if (process.env.MINT_RPC_MTLS === 'false') return false;
@@ -55,7 +43,7 @@ export const config = (): Config => {
 
 	const bitcoin = {
 		type: process.env.BITCOIN_TYPE,
-		host: replaceLocalhostInDocker(process.env.BITCOIN_RPC_HOST),
+		host: process.env.BITCOIN_RPC_HOST,
 		port: process.env.BITCOIN_RPC_PORT,
 		user: process.env.BITCOIN_RPC_USER,
 		pass: process.env.BITCOIN_RPC_PASSWORD,
@@ -63,7 +51,7 @@ export const config = (): Config => {
 
 	const lightning = {
 		type: process.env.LIGHTNING_TYPE,
-		host: replaceLocalhostInDocker(process.env.LIGHTNING_RPC_HOST),
+		host: process.env.LIGHTNING_RPC_HOST,
 		port: process.env.LIGHTNING_RPC_PORT,
 		macaroon: process.env.LIGHTNING_MACAROON,
 		cert: process.env.LIGHTNING_CERT,
@@ -73,7 +61,7 @@ export const config = (): Config => {
 
 	const taproot_assets = {
 		type: process.env.TAPROOT_ASSETS_TYPE,
-		host: replaceLocalhostInDocker(process.env.TAPROOT_ASSETS_RPC_HOST),
+		host: process.env.TAPROOT_ASSETS_RPC_HOST,
 		port: process.env.TAPROOT_ASSETS_RPC_PORT,
 		macaroon: process.env.TAPROOT_ASSETS_MACAROON,
 		cert: process.env.TAPROOT_ASSETS_CERT,
@@ -81,19 +69,19 @@ export const config = (): Config => {
 
 	const cashu = {
 		type: process.env.MINT_TYPE,
-		api: replaceLocalhostInDocker(process.env.MINT_API),
+		api: process.env.MINT_API,
 		database_type: process.env.MINT_DATABASE?.match(/postgres(ql)?:\/\//) ? 'postgres' : 'sqlite',
-		database: replaceLocalhostInDocker(process.env.MINT_DATABASE),
+		database: process.env.MINT_DATABASE,
 		database_ca: process.env.MINT_DATABASE_CA,
 		database_cert: process.env.MINT_DATABASE_CERT,
 		database_key: process.env.MINT_DATABASE_KEY,
-		rpc_host: replaceLocalhostInDocker(process.env.MINT_RPC_HOST),
+		rpc_host: process.env.MINT_RPC_HOST,
 		rpc_port: process.env.MINT_RPC_PORT,
 		rpc_mtls: getMintRpcMtls(),
 		rpc_key: process.env.MINT_RPC_KEY,
 		rpc_cert: process.env.MINT_RPC_CERT,
 		rpc_ca: process.env.MINT_RPC_CA,
-		metrics_api: replaceLocalhostInDocker(process.env.MINT_METRICS_API),
+		metrics_api: process.env.MINT_METRICS_API,
 	};
 
 	const config = {
