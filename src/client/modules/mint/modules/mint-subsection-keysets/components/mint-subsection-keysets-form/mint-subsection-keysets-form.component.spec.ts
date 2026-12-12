@@ -49,4 +49,19 @@ describe('MintSubsectionKeysetsFormComponent', () => {
 		expect(text).toContain('Final Expiry');
 		expect(fixture.nativeElement.querySelector('mat-datepicker-toggle')).toBeTruthy();
 	});
+
+	it('hides the median fee hint until the median loads', () => {
+		fixture.componentRef.setInput('median_notes', null);
+		fixture.detectChanges();
+		expect(component.keyset_in_fee_estimate).toBeNull();
+		expect(fixture.nativeElement.textContent).not.toContain('Median tx fee');
+	});
+
+	it('estimates the median fee from the median and the fee rate', () => {
+		component.form_group().get('input_fee_ppk')?.setValue(1000);
+		fixture.componentRef.setInput('median_notes', 5);
+		fixture.detectChanges();
+		expect(component.keyset_in_fee_estimate).toBe(5);
+		expect(fixture.nativeElement.textContent).toContain('Median tx fee would be');
+	});
 });

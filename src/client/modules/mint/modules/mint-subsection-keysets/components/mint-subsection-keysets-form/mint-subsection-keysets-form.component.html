@@ -75,17 +75,20 @@
 												formControlName="input_fee_ppk"
 												placeholder="Ex. 100"
 											/>
-											<mat-hint class="font-size-xs orc-outline-color">
-												<span
-													>Median tx fee would be
+											@if (keyset_in_fee_estimate !== null) {
+												<mat-hint class="font-size-xs orc-outline-color">
 													<span
-														class="font-weight-bold"
-														[innerHTML]="
-															keyset_in_fee_estimate | localAmount: form_group().get('unit')?.value : 'mint'
-														"
-													></span
-												></span>
-											</mat-hint>
+														>Median tx fee would be
+														<span
+															class="font-weight-bold"
+															[innerHTML]="
+																keyset_in_fee_estimate
+																	| localAmount: form_group().get('unit')?.value : 'mint'
+															"
+														></span
+													></span>
+												</mat-hint>
+											}
 											<mat-error>
 												<orc-form-error [errors]="form_group().get('input_fee_ppk')?.errors">
 													Invalid input fee PPK

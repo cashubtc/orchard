@@ -73,7 +73,7 @@ export class MintSubsectionKeysetsComponent implements ComponentCanDeactivate, O
 	public unit_options!: {value: string; label: string}[];
 	public keyset_out!: MintKeyset;
 	public keyset_out_balance!: MintBalance;
-	public median_notes!: number;
+	public median_notes: number | null = null;
 	public form_keyset: FormGroup;
 	public device_type = signal<DeviceType>('desktop');
 	public highlighted_keyset_id = signal<string | null>(null);
@@ -274,7 +274,10 @@ export class MintSubsectionKeysetsComponent implements ComponentCanDeactivate, O
 	}
 
 	private async getMintProofGroupStats(): Promise<void> {
-		this.mintService.getMintProofGroupStats(this.keyset_out.unit).subscribe((stats) => {
+		const unit = this.keyset_out.unit;
+		this.median_notes = null;
+		this.mintService.getMintProofGroupStats(unit).subscribe((stats) => {
+			if (unit !== this.keyset_out.unit) return;
 			this.median_notes = stats.mint_proof_group_stats.median;
 			this.cdr.detectChanges();
 		});
@@ -545,6 +548,7 @@ export class MintSubsectionKeysetsComponent implements ComponentCanDeactivate, O
 	public onUpdateUnit(unit: string): void {
 		this.keyset_out = this.getKeysetOut(unit);
 		this.getMintKeysetBalance();
+		this.getMintProofGroupStats();
 		this.cdr.detectChanges();
 	}
 
