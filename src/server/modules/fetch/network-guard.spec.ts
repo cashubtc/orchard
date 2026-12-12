@@ -2,7 +2,7 @@
 import {promises as dns} from 'dns';
 import {expect} from '@jest/globals';
 /* Local Dependencies */
-import {assertPublicDestination, assertPublicHost, assertPublicUrl} from './network-guard.js';
+import {assertPublicDestination, assertPublicHost, assertPublicUrl, isLocalAddress} from './network-guard.js';
 
 describe('network-guard', () => {
 	afterEach(() => jest.restoreAllMocks());
@@ -82,6 +82,59 @@ describe('network-guard', () => {
 			await expect(assertPublicHost('fe80::1')).rejects.toThrow('private/reserved');
 		});
 
+		it.each(['2001:db8::2', '2606:4700:4700::1111', '64:ff9b::101:101'])('allows the public IPv6 host %s', async (host) => {
+			expect(await assertPublicHost(host)).toBe(host);
+		});
+
+		it.each(['64:ff9b::10.0.0.1', '64:ff9b::a9fe:a9fe', '::10.0.0.1'])('rejects the private IPv4 embedded in %s', async (host) => {
+			await expect(assertPublicHost(host)).rejects.toThrow('private/reserved');
+		});
+
+		it.each([
+			'10.255.255.255',
+			'172.16.0.0',
+			'172.31.255.255',
+			'192.168.255.255',
+			'100.64.0.0',
+			'100.127.255.255',
+			'198.18.0.0',
+			'198.19.255.255',
+			'192.0.0.255',
+			'fc00::',
+			'fd00:0:0:0:0:0:0:1',
+			'fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff',
+			'fe80::',
+			'febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff',
+		])('rejects %s, inside a blocked range', async (host) => {
+			await expect(assertPublicHost(host)).rejects.toThrow('private/reserved');
+		});
+
+		it.each([
+			'1.0.0.0',
+			'11.0.0.0',
+			'172.15.255.255',
+			'172.32.0.0',
+			'192.169.0.0',
+			'100.63.255.255',
+			'100.128.0.0',
+			'198.17.255.255',
+			'198.20.0.0',
+			'192.0.1.0',
+			'2001:0db8:0000:0000:0000:0000:0000:0002',
+			'fbff:ffff:ffff:ffff:ffff:ffff:ffff:ffff',
+			'fec0::',
+		])('allows %s, just outside a blocked range', async (host) => {
+			expect(await assertPublicHost(host)).toBe(host);
+		});
+
+		it('allows a dual-stack host whose IPv6 address ends in a small number', async () => {
+			jest.spyOn(dns, 'lookup').mockResolvedValue([
+				{address: '203.0.113.7', family: 4},
+				{address: '2001:db8::2', family: 6},
+			] as any);
+			expect(await assertPublicHost('mint.example')).toBe('203.0.113.7');
+		});
+
 		it('skips validation for .onion hosts', async () => {
 			const result = await assertPublicHost('myservice.onion');
 			expect(result).toBeNull();
@@ -115,6 +168,19 @@ describe('network-guard', () => {
 		});
 	});
 
+	describe('isLocalAddress', () => {
+		it.each([
+			['http://[2001:db8::2]:3338', false],
+			['http://[::1]:3338', true],
+			['http://[fe80::1]/', true],
+			['http://[fd00::1]/', true],
+			['http://localhost:3338', true],
+			['http://mint.example', false],
+		])('classifies %s as local: %s', (url, local) => {
+			expect(isLocalAddress(url)).toBe(local);
+		});
+	});
+
 	describe('assertPublicDestination', () => {
 		it('checks resolved addresses without Tor', async () => {
 			jest.spyOn(dns, 'lookup').mockResolvedValue([{address: '10.0.0.7', family: 4}] as any);
@@ -132,6 +198,12 @@ describe('network-guard', () => {
 			await expect(assertPublicDestination('http://100.64.0.1', true)).rejects.toThrow('private/reserved');
 			await expect(assertPublicDestination('http://metadata.google.internal', true)).rejects.toThrow('not allowed');
 			expect(lookup).not.toHaveBeenCalled();
+		});
+
+		it('allows a public IPv6 address with and without Tor, and refuses a private one through Tor', async () => {
+			expect(await assertPublicDestination('http://[2001:db8::2]:3338', false)).toBe(true);
+			expect(await assertPublicDestination('http://[2001:db8::2]:3338', true)).toBe(true);
+			await expect(assertPublicDestination('http://[fd00::1]:3338', true)).rejects.toThrow('private/reserved');
 		});
 
 		it('refuses onion addresses without Tor, and schemes other than http(s)', async () => {
