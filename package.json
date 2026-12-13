@@ -1,13 +1,13 @@
 {
   "name": "orchard",
-  "version": "1.12.1",
+  "version": "1.13.0",
   "description": "Web application for Cashu mint management",
   "author": "shyguy",
   "private": true,
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": "^22.23.5 || ^24.22.3 || ^26.13.1"
+    "node": "^22.24.0 || ^24.24.0 || ^26.15.0"
   },
   "imports": {
     "#server/*": {
