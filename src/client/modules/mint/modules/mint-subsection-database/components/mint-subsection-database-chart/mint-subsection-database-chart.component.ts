@@ -189,6 +189,7 @@ export class MintSubsectionDatabaseChartComponent implements OnChanges, OnDestro
 				data: data_prepped,
 				label: unit.toUpperCase(),
 				unit: getChartUnit(unit),
+				legend_color: active_color,
 				backgroundColor: (context: any) => this.getPointColor(context, active_color, dimmed_color),
 				borderColor: (context: any) => this.getPointColor(context, active_color, dimmed_color),
 				pointBackgroundColor: (context: any) => this.getPointColor(context, active_color, dimmed_color),
