@@ -96,7 +96,9 @@ describe('BarkService', () => {
 		fetchService.fetchWithProxy.mockRejectedValue(new Error('ECONNREFUSED'));
 		barkService.initialize();
 
-		await expect(barkService.request('GET', '/wallet/balance')).rejects.toMatchObject({code: OrchardErrorCode.ArkRpcConnectionError});
+		const error = (await barkService.request('GET', '/wallet/balance').catch((e: unknown) => e)) as {details: string};
+		expect(error).toMatchObject({code: OrchardErrorCode.ArkRpcConnectionError});
+		expect(error.details).not.toContain('127.0.0.1');
 	});
 
 	it('refuses to run without ARK_API', async () => {

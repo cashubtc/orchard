@@ -62,8 +62,9 @@ export class BarkService {
 				signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
 			});
 		} catch (error) {
-			this.logger.debug(`barkd ${method} ${path} failed: ${error?.message}`);
-			throw this.error(OrchardErrorCode.ArkRpcConnectionError, `barkd at ${this.base_url} unreachable: ${error?.message ?? error}`);
+			// The address stays in the server log; clients only learn that barkd is unreachable.
+			this.logger.warn(`barkd at ${this.base_url} unreachable (${method} ${path}): ${error?.message ?? error}`);
+			throw this.error(OrchardErrorCode.ArkRpcConnectionError, 'barkd is unreachable');
 		}
 
 		const text = await response.text();
