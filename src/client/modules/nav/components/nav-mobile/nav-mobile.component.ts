@@ -150,7 +150,7 @@ export class NavMobileComponent {
 			case 'lightning':
 				return 'bolt';
 			case 'ark':
-				return 'graph_4';
+				return 'ark';
 			case 'mint':
 				return 'account_balance';
 			case 'ecash':

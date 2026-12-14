@@ -24,6 +24,9 @@ export class GraphicService {
 			.addSvgIcon('x', this.domSanitizer.bypassSecurityTrustResourceUrl('icon/x.svg'))
 			.addSvgIcon('minting_disabled_outline', this.domSanitizer.bypassSecurityTrustResourceUrl('icon/minting-disabled-outline.svg'))
 			.addSvgIcon('melting_disabled_outline', this.domSanitizer.bypassSecurityTrustResourceUrl('icon/melting-disabled-outline.svg'))
-			.addSvgIcon('double_bolt', this.domSanitizer.bypassSecurityTrustResourceUrl('icon/double-bolt.svg'));
+			.addSvgIcon('double_bolt', this.domSanitizer.bypassSecurityTrustResourceUrl('icon/double-bolt.svg'))
+			// The Ark logo has no outline cut, so the nav's outline state shows the same mark
+			.addSvgIcon('ark', this.domSanitizer.bypassSecurityTrustResourceUrl('icon/ark.svg'))
+			.addSvgIcon('ark_outline', this.domSanitizer.bypassSecurityTrustResourceUrl('icon/ark.svg'));
 	}
 }
