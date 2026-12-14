@@ -35,6 +35,11 @@ const interior_routes = [
 		canActivateChild: [initializationGuard, authenticationGuard],
 	},
 	{
+		path: 'ark',
+		loadChildren: () => import('@client/modules/ark/modules/ark-section/ark-section.module').then((m) => m.OrcArkSectionModule),
+		canActivateChild: [initializationGuard, authenticationGuard],
+	},
+	{
 		path: 'mint',
 		loadChildren: () => import('@client/modules/mint/modules/mint-section/mint-section.module').then((m) => m.OrcMintSectionModule),
 		canActivateChild: [initializationGuard, authenticationGuard],

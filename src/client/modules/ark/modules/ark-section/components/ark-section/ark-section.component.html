@@ -1,0 +1,40 @@
+<section class="section-container">
+	<orc-nav-secondary>
+		<div nav-secondary-header class="nav-secondary-header">
+			<div class="flex flex-items-center flex-gap-1">
+				<mat-icon class="mat-symbol-outline">graph_4</mat-icon>
+				<div class="text-nowrap">Ark wallet</div>
+				@if (ark_info(); as info) {
+					<div class="font-size-xs orc-outline-color text-nowrap">{{ info.network }}</div>
+				}
+			</div>
+		</div>
+		<div nav-secondary-items>
+			@for (item of menu_items; track item.navroute) {
+				<orc-nav-secondary-item
+					[name]="item.name"
+					[navroute]="item.navroute"
+					[active]="active_sub_section() === item.subsection"
+				></orc-nav-secondary-item>
+			}
+		</div>
+		<div nav-secondary-toolbar class="nav-secondary-toolbar">
+			<div class="section-implementation">{{ implementation }}</div>
+			<orc-nav-secondary-more></orc-nav-secondary-more>
+		</div>
+	</orc-nav-secondary>
+	<div class="subsection-container">
+		<mat-sidenav-container [hasBackdrop]="true">
+			<router-outlet></router-outlet>
+			<mat-sidenav
+				#formSidenav
+				mode="over"
+				position="end"
+				[class]="'form-sidenav device-' + device_type()"
+				(closed)="onSidenavClosed()"
+			>
+				<ng-container #formPanelHost></ng-container>
+			</mat-sidenav>
+		</mat-sidenav-container>
+	</div>
+</section>

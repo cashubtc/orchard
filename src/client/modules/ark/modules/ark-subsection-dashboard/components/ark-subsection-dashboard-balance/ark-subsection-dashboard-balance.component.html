@@ -1,0 +1,64 @@
+<div>
+	<div class="title-l p-b-1">Balance</div>
+	<mat-card appearance="outlined" class="relative overflow-hidden">
+		<mat-card-content class="orc-surface-container-low-bg">
+			@if (!loading() && balance(); as balance) {
+				<div class="flex flex-column flex-gap-1-5 p-v-1" animate.enter="orc-animation-fadein">
+					<div class="flex flex-items-center flex-gap-1-5">
+						<orc-graphic-asset class="low-bg" unit="sat" height="3rem"></orc-graphic-asset>
+						<div class="flex flex-column flex-gap-0-25 w-min-0">
+							<div
+								class="ark-balance-amount font-weight-semi-bold"
+								[innerHTML]="balance.spendable_sat | localAmount: 'sat'"
+							></div>
+							<div class="font-size-s orc-outline-color">Spendable off-chain</div>
+						</div>
+					</div>
+					<div class="ark-balance-grid">
+						<div class="flex flex-column flex-gap-0-5">
+							<div class="font-size-xs orc-outline-color">Pending</div>
+							@for (line of pending_lines(); track line.label) {
+								<div class="flex flex-justify-between flex-gap-1">
+									<span class="font-size-s">{{ line.label }}</span>
+									<span class="font-size-s text-nowrap" [innerHTML]="line.amount | localAmount: 'sat'"></span>
+								</div>
+							} @empty {
+								<div class="font-size-s orc-outline-color">Nothing pending</div>
+							}
+						</div>
+						<div class="flex flex-column flex-gap-0-5">
+							<div class="font-size-xs orc-outline-color">On-chain wallet</div>
+							<div class="flex flex-justify-between flex-gap-1">
+								<span class="font-size-s">Total</span>
+								<span class="font-size-s text-nowrap" [innerHTML]="balance.onchain_total_sat | localAmount: 'sat'"></span>
+							</div>
+							@if (balance.onchain_unconfirmed_sat > 0) {
+								<div class="flex flex-justify-between flex-gap-1">
+									<span class="font-size-s orc-outline-color">Unconfirmed</span>
+									<span
+										class="font-size-s text-nowrap orc-outline-color"
+										[innerHTML]="balance.onchain_unconfirmed_sat | localAmount: 'sat'"
+									></span>
+								</div>
+							}
+						</div>
+					</div>
+				</div>
+			} @else if (loading()) {
+				<div class="flex flex-column flex-gap-1 p-v-1" aria-hidden="true">
+					<div class="flex flex-items-center flex-gap-1-5">
+						<div class="h-3 w-3 orc-corner-full orc-animation-shimmer-high"></div>
+						<div class="flex flex-column flex-gap-0-5">
+							<div class="h-1-5 w-8 orc-corner-full orc-animation-shimmer-high"></div>
+							<div class="h-0-5 w-8 orc-corner-full orc-animation-shimmer-high"></div>
+						</div>
+					</div>
+				</div>
+			} @else {
+				<div class="flex flex-items-center flex-justify-center h-min-6">
+					<mat-icon class="icon-lg mat-symbol-outline orc-outline-variant-color">account_balance_wallet</mat-icon>
+				</div>
+			}
+		</mat-card-content>
+	</mat-card>
+</div>

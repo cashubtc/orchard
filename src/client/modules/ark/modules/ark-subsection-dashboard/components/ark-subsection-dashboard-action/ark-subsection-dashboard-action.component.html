@@ -1,0 +1,165 @@
+<orc-form-panel-layout [title]="title">
+	@switch (action) {
+		@case ('receive') {
+			@if (invoice(); as invoice) {
+				<div class="ark-action-qr" animate.enter="orc-animation-fadein">
+					<orc-graphic-qr [data]="invoice" [size]="240" [expandable]="true" dialog_title="Lightning invoice"></orc-graphic-qr>
+				</div>
+				<div class="ark-action-mono font-size-xs">{{ invoice }}</div>
+			} @else {
+				<p class="m-0 font-size-s orc-outline-color">
+					Create a BOLT11 invoice. When it is paid, the Ark server's Lightning gateway turns the payment into VTXOs in this
+					wallet.
+				</p>
+				<ng-container *ngTemplateOutlet="amount_field; context: {label: 'Amount (sats)', hint: null}"></ng-container>
+				<mat-form-field appearance="fill" class="w-full" subscriptSizing="dynamic">
+					<mat-label>Description</mat-label>
+					<input matInput [formControl]="form.controls.description" autocomplete="off" (keydown.enter)="onSubmit()" />
+					<mat-hint class="font-size-xs orc-outline-color">Optional, shown to the payer</mat-hint>
+				</mat-form-field>
+			}
+		}
+		@case ('pay') {
+			<p class="m-0 font-size-s orc-outline-color">Pay through the Ark server's Lightning gateway from the off-chain balance.</p>
+			<ng-container
+				*ngTemplateOutlet="destination_field; context: {label: 'Invoice, offer or lightning address', hint: null}"
+			></ng-container>
+			<ng-container
+				*ngTemplateOutlet="amount_field; context: {label: 'Amount (sats)', hint: 'Only needed when the destination has no amount'}"
+			></ng-container>
+		}
+		@case ('board') {
+			<p class="m-0 font-size-s orc-outline-color">
+				Boarding moves on-chain funds of the wallet into Ark. Fund the address below first; a board is usable once it has
+				{{ board_confirmations }} {{ board_confirmations === 1 ? 'confirmation' : 'confirmations' }}.
+			</p>
+			<div class="flex flex-column flex-items-center flex-gap-0-5 w-full">
+				@if (address(); as address) {
+					<div class="ark-action-qr" animate.enter="orc-animation-fadein">
+						<orc-graphic-qr [data]="'bitcoin:' + address" [size]="200"></orc-graphic-qr>
+					</div>
+					<orc-graphic-address class="text-center" [address]="address"></orc-graphic-address>
+					<button matButton type="button" (click)="onCopy(address)">
+						<mat-icon>content_copy</mat-icon>
+						{{ copied() === address ? 'Copied' : 'Copy address' }}
+					</button>
+				} @else if (address_error(); as address_error) {
+					<p class="m-0 font-size-xs orc-error-color text-center" role="alert">{{ address_error }}</p>
+				} @else {
+					<mat-spinner diameter="24" aria-label="Getting an address"></mat-spinner>
+				}
+			</div>
+			@if (data.balance; as balance) {
+				<div class="flex flex-justify-between w-full font-size-s">
+					<span class="orc-outline-color">On-chain balance</span>
+					<span [innerHTML]="balance.onchain_total_sat | localAmount: 'sat'"></span>
+				</div>
+			}
+			@if (board_blocked) {
+				<p class="m-0 font-size-xs orc-outline-color w-full">No confirmed on-chain funds to board yet.</p>
+			}
+			<ng-container
+				*ngTemplateOutlet="
+					amount_field;
+					context: {
+						label: 'Amount to board (sats)',
+						hint: 'Leave empty to board the whole on-chain balance',
+					}
+				"
+			></ng-container>
+			@if (data.info; as info) {
+				<div class="flex flex-justify-between w-full font-size-s">
+					<span class="orc-outline-color">Minimum board</span>
+					<span [innerHTML]="info.min_board_amount_sat | localAmount: 'sat'"></span>
+				</div>
+			}
+		}
+		@case ('send') {
+			<p class="m-0 font-size-s orc-outline-color">Send an amount from the off-chain balance to a bitcoin address.</p>
+			<ng-container *ngTemplateOutlet="destination_field; context: {label: 'Bitcoin address', hint: null}"></ng-container>
+			<ng-container *ngTemplateOutlet="amount_field; context: {label: 'Amount (sats)', hint: null}"></ng-container>
+		}
+		@case ('offboard') {
+			<p class="m-0 font-size-s orc-outline-color">
+				Offboarding moves every VTXO back on-chain in the next round. The mint can't pay out over Ark until funds are boarded again.
+			</p>
+			<ng-container
+				*ngTemplateOutlet="
+					destination_field;
+					context: {label: 'Bitcoin address', hint: 'Leave empty to offboard to the wallet\'s own on-chain address'}
+				"
+			></ng-container>
+			@if (confirming()) {
+				<div class="ark-action-confirm font-size-s" role="alert" animate.enter="orc-animation-fadein">
+					<mat-icon class="orc-status-warning-color flex-shrink-0">warning</mat-icon>
+					<span>
+						Offboard
+						@if (data.balance; as balance) {
+							<span [innerHTML]="balance.spendable_sat | localAmount: 'sat'"></span>
+						} @else {
+							everything
+						}
+						to {{ form.controls.destination.value || "the wallet's own address" }}?
+					</span>
+				</div>
+			}
+		}
+	}
+
+	<div panel-footer class="flex flex-column flex-gap-0-5 w-full">
+		@if (invoice(); as invoice) {
+			<button matButton="filled" type="button" class="ark-action-submit" (click)="onCopy(invoice)">
+				<mat-icon>content_copy</mat-icon>
+				{{ copied() === invoice ? 'Copied' : 'Copy invoice' }}
+			</button>
+			<button matButton type="button" (click)="onDone()">Done</button>
+		} @else {
+			<button matButton="filled" type="button" class="ark-action-submit" [disabled]="!can_submit()" (click)="onSubmit()">
+				@if (submitting()) {
+					<mat-spinner diameter="18"></mat-spinner>
+				}
+				{{ submit_label() }}
+			</button>
+			@if (confirming() && !submitting()) {
+				<button matButton type="button" (click)="onCancelConfirm()">Cancel</button>
+			}
+		}
+	</div>
+</orc-form-panel-layout>
+
+<ng-template #amount_field let-label="label" let-hint="hint">
+	<mat-form-field appearance="fill" class="w-full" subscriptSizing="dynamic">
+		<mat-label>{{ label }}</mat-label>
+		<input
+			matInput
+			type="number"
+			min="1"
+			step="1"
+			inputmode="numeric"
+			autocomplete="off"
+			[formControl]="form.controls.amount"
+			(keydown.enter)="onSubmit()"
+		/>
+		<mat-error>Enter a whole number of sats</mat-error>
+		@if (hint) {
+			<mat-hint class="font-size-xs orc-outline-color">{{ hint }}</mat-hint>
+		}
+	</mat-form-field>
+</ng-template>
+
+<ng-template #destination_field let-label="label" let-hint="hint">
+	<mat-form-field appearance="fill" class="w-full" subscriptSizing="dynamic">
+		<mat-label>{{ label }}</mat-label>
+		<input
+			matInput
+			autocapitalize="off"
+			spellcheck="false"
+			autocomplete="off"
+			[formControl]="form.controls.destination"
+			(keydown.enter)="onSubmit()"
+		/>
+		@if (hint) {
+			<mat-hint class="font-size-xs orc-outline-color">{{ hint }}</mat-hint>
+		}
+	</mat-form-field>
+</ng-template>

@@ -1,0 +1,17 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+:host {
+	@extend %block;
+}
+
+.ark-info-grid {
+	@extend %grid;
+	@extend %flex-gap-1;
+	grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+}
+
+.ark-info-pubkey {
+	@extend %text-nowrap;
+	font-family: monospace;
+}

@@ -1,0 +1,78 @@
+<div>
+	<div class="flex flex-items-center flex-justify-between p-b-1">
+		<div class="title-l">Movements</div>
+		<mat-slide-toggle [checked]="include_refresh()" (change)="include_refresh_change.emit($event.checked)"
+			>Show refreshes</mat-slide-toggle
+		>
+	</div>
+	<mat-card appearance="outlined">
+		@if (!loading() && rows().length > 0) {
+			<div class="p-h-1" animate.enter="orc-animation-fadein">
+				<table mat-table [dataSource]="rows()" class="orc-feature-table">
+					<ng-container matColumnDef="time">
+						<th mat-header-cell *matHeaderCellDef>Time</th>
+						<td mat-cell *matCellDef="let row">
+							<span class="text-nowrap">{{ row.created_at | localTime: 'short' }}</span>
+						</td>
+					</ng-container>
+
+					<ng-container matColumnDef="type">
+						<th mat-header-cell *matHeaderCellDef>Type</th>
+						<td mat-cell *matCellDef="let row">
+							<div class="flex flex-column p-v-0-5">
+								<span class="text-nowrap">{{ row.label }}</span>
+								@if (device_type() === 'mobile') {
+									<span class="font-size-xs orc-outline-color"
+										>{{ row.created_at | localTime: 'short' }} · {{ row.status }}</span
+									>
+								}
+							</div>
+						</td>
+					</ng-container>
+
+					<ng-container matColumnDef="amount">
+						<th mat-header-cell *matHeaderCellDef>Amount</th>
+						<td mat-cell *matCellDef="let row">
+							<span class="flex flex-items-center text-nowrap" [class.orc-status-active-color]="row.incoming">
+								@if (row.amount > 0) {
+									<span class="p-r-0-5">{{ row.incoming ? '+' : '−' }}</span>
+								}
+								<span [innerHTML]="row.amount | localAmount: 'sat'"></span>
+							</span>
+						</td>
+					</ng-container>
+
+					<ng-container matColumnDef="fee">
+						<th mat-header-cell *matHeaderCellDef>Fee</th>
+						<td mat-cell *matCellDef="let row">
+							@if (row.fee > 0) {
+								<span class="text-nowrap" [innerHTML]="row.fee | localAmount: 'sat'"></span>
+							} @else {
+								<span class="orc-outline-color">&mdash;</span>
+							}
+						</td>
+					</ng-container>
+
+					<ng-container matColumnDef="status">
+						<th mat-header-cell *matHeaderCellDef>Status</th>
+						<td mat-cell *matCellDef="let row">
+							<span class="label-state text-nowrap" [ngClass]="row.status_class">{{ row.status }}</span>
+						</td>
+					</ng-container>
+
+					<tr mat-header-row *matHeaderRowDef="displayed_columns()"></tr>
+					<tr mat-row *matRowDef="let row; columns: displayed_columns()"></tr>
+				</table>
+			</div>
+		} @else if (!loading()) {
+			<div class="flex flex-column flex-items-center flex-justify-center flex-gap-0-5 h-min-6" animate.enter="orc-animation-fadein">
+				<mat-icon class="icon-lg mat-symbol-outline orc-outline-variant-color">swap_calls</mat-icon>
+				<div class="font-size-s orc-outline-color">No movements yet</div>
+			</div>
+		} @else {
+			<div class="flex flex-items-center flex-justify-center h-min-6">
+				<mat-icon class="icon-lg mat-symbol-outline orc-outline-variant-color">table</mat-icon>
+			</div>
+		}
+	</mat-card>
+</div>

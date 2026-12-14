@@ -1,0 +1,64 @@
+<div class="ark-dashboard-container" [class.desktop]="desktop()">
+	@if (errors().length > 0) {
+		<div class="ark-dashboard-errors" animate.enter="orc-animation-fadein">
+			@for (error of errors(); track error.code) {
+				<orc-error-resolve [error]="error"></orc-error-resolve>
+			}
+		</div>
+	}
+	@if (desktop()) {
+		<div class="ark-dashboard-row">
+			<div class="ark-dashboard-column">
+				<ng-container *ngTemplateOutlet="balance_card"></ng-container>
+				<ng-container *ngTemplateOutlet="movements_table"></ng-container>
+				<ng-container *ngTemplateOutlet="vtxos_table"></ng-container>
+			</div>
+			<div class="ark-dashboard-column ark-dashboard-column-side">
+				<ng-container *ngTemplateOutlet="actions_card"></ng-container>
+				<ng-container *ngTemplateOutlet="info_card"></ng-container>
+			</div>
+		</div>
+	} @else {
+		<ng-container *ngTemplateOutlet="balance_card"></ng-container>
+		<ng-container *ngTemplateOutlet="actions_card"></ng-container>
+		<ng-container *ngTemplateOutlet="movements_table"></ng-container>
+		<ng-container *ngTemplateOutlet="vtxos_table"></ng-container>
+		<ng-container *ngTemplateOutlet="info_card"></ng-container>
+	}
+</div>
+
+<ng-template #balance_card>
+	<orc-ark-subsection-dashboard-balance [balance]="balance()" [loading]="loading_balance()"></orc-ark-subsection-dashboard-balance>
+</ng-template>
+
+<ng-template #actions_card>
+	@if (is_admin()) {
+		<orc-ark-subsection-dashboard-actions
+			[balance]="balance()"
+			[device_type]="device_type()"
+			(action)="onAction($event)"
+		></orc-ark-subsection-dashboard-actions>
+	}
+</ng-template>
+
+<ng-template #info_card>
+	<orc-ark-subsection-dashboard-info [info]="info()" [loading]="loading_info()"></orc-ark-subsection-dashboard-info>
+</ng-template>
+
+<ng-template #movements_table>
+	<orc-ark-subsection-dashboard-movements
+		[movements]="movements()"
+		[loading]="loading_movements()"
+		[include_refresh]="include_refresh()"
+		[device_type]="device_type()"
+		(include_refresh_change)="onIncludeRefresh($event)"
+	></orc-ark-subsection-dashboard-movements>
+</ng-template>
+
+<ng-template #vtxos_table>
+	<orc-ark-subsection-dashboard-vtxos
+		[vtxos]="vtxos()"
+		[loading]="loading_vtxos()"
+		[device_type]="device_type()"
+	></orc-ark-subsection-dashboard-vtxos>
+</ng-template>

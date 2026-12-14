@@ -9,7 +9,7 @@ describe('enabledGuard', () => {
 	const executeGuard: CanActivateFn = (...guardParameters) => TestBed.runInInjectionContext(() => enabledGuard(...guardParameters));
 
 	let config_service_mock: {
-		config: {bitcoin: {enabled: boolean}; lightning: {enabled: boolean}; mint: {enabled: boolean}};
+		config: {bitcoin: {enabled: boolean}; lightning: {enabled: boolean}; mint: {enabled: boolean}; ark: {enabled: boolean}};
 	};
 	let router_mock: {navigate: jasmine.Spy};
 
@@ -22,6 +22,7 @@ describe('enabledGuard', () => {
 				bitcoin: {enabled: true},
 				lightning: {enabled: true},
 				mint: {enabled: true},
+				ark: {enabled: true},
 			},
 		};
 		router_mock = {navigate: jasmine.createSpy('navigate')};
@@ -45,5 +46,15 @@ describe('enabledGuard', () => {
 		config_service_mock.config.mint.enabled = false;
 		expect(executeGuard(route({section: 'mint', sub_section: 'dashboard'}), state)).toBeFalse();
 		expect(router_mock.navigate).toHaveBeenCalledWith(['/mint/disabled']);
+	});
+
+	it('should allow ark routes when the Ark wallet is enabled', () => {
+		expect(executeGuard(route({section: 'ark', sub_section: 'dashboard'}), state)).toBeTrue();
+	});
+
+	it('should redirect to ark disabled when the Ark wallet is disabled', () => {
+		config_service_mock.config.ark.enabled = false;
+		expect(executeGuard(route({section: 'ark', sub_section: 'dashboard'}), state)).toBeFalse();
+		expect(router_mock.navigate).toHaveBeenCalledWith(['/ark/disabled']);
 	});
 });

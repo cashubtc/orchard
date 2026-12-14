@@ -28,6 +28,10 @@ import {provideHttpClientTesting} from '@angular/common/http/testing';
 	taproot_assets: {
 		enabled: false,
 	},
+	ark: {
+		enabled: true,
+		type: 'bark',
+	},
 	mint: {
 		enabled: true,
 		type: 'cdk',

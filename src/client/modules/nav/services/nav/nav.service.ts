@@ -44,6 +44,13 @@ export class NavService {
 				subsection: 'dashboard',
 			},
 		],
+		ark: [
+			{
+				name: 'Dashboard',
+				navroute: 'ark',
+				subsection: 'dashboard',
+			},
+		],
 		mint: [
 			{
 				name: 'Dashboard',
