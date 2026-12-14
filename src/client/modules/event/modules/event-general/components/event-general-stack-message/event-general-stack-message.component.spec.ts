@@ -66,4 +66,12 @@ describe('EventGeneralStackMessageComponent', () => {
 			expect(element.querySelector(`.${scenario.class_name} .event-message-content`)?.textContent).toBe(scenario.message);
 		});
 	}
+
+	it('should render markup in a message as text', () => {
+		const message = '<img src="x"><a href="y">z</a>';
+		fixture.componentRef.setInput('event', new EventData({type: 'ERROR', message}));
+		fixture.detectChanges();
+		const element: HTMLElement = fixture.nativeElement;
+		expect(element.querySelector('.event-message-content')?.textContent).toBe(message);
+	});
 });
