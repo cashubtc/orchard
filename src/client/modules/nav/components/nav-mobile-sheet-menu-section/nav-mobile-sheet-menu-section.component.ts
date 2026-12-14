@@ -1,8 +1,9 @@
 /* Core Dependencies */
-import {ChangeDetectionStrategy, Component, Inject, signal, computed} from '@angular/core';
+import {ChangeDetectionStrategy, Component, Inject, signal, computed, inject} from '@angular/core';
 /* Vendor Dependencies */
 import {MatBottomSheetRef, MAT_BOTTOM_SHEET_DATA} from '@angular/material/bottom-sheet';
 /* Application Dependencies */
+import {ConfigService} from '@client/modules/config/services/config.service';
 import {GraphicStatusState} from '@client/modules/graphic/types/graphic-status.types';
 
 @Component({
@@ -13,6 +14,8 @@ import {GraphicStatusState} from '@client/modules/graphic/types/graphic-status.t
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NavMobileSheetMenuSectionComponent {
+	private readonly configService = inject(ConfigService);
+
 	public navigated_section = signal<string>('');
 	public hovered = signal<string>('');
 
@@ -24,6 +27,8 @@ export class NavMobileSheetMenuSectionComponent {
 	public bitcoin_status: GraphicStatusState;
 	public lightning_status: GraphicStatusState;
 	public mint_status: GraphicStatusState;
+	/** The Ark section is optional, so its item shows only when an Ark wallet is configured */
+	public readonly enabled_ark: boolean = this.configService.config.ark?.enabled ?? false;
 
 	constructor(
 		@Inject(MAT_BOTTOM_SHEET_DATA)

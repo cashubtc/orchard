@@ -149,6 +149,8 @@ export class NavMobileComponent {
 				return 'bitcoin';
 			case 'lightning':
 				return 'bolt';
+			case 'ark':
+				return 'ark';
 			case 'mint':
 				return 'account_balance';
 			case 'ecash':
@@ -166,6 +168,8 @@ export class NavMobileComponent {
 				return 'Bitcoin';
 			case 'lightning':
 				return 'Lightning';
+			case 'ark':
+				return 'Ark';
 			case 'mint':
 				return 'Mint';
 			case 'ecash':

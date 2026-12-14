@@ -1,0 +1,24 @@
+<div>
+	<div class="title-l p-b-1">Actions</div>
+	<mat-card appearance="outlined" class="relative overflow-hidden">
+		<mat-card-content class="ark-actions orc-surface-container-low-bg" [class.tiles]="tiles()">
+			@for (button of buttons(); track button.action) {
+				<button
+					type="button"
+					class="ark-action orc-high-card"
+					matRipple
+					[attr.data-action]="button.action"
+					[disabled]="button.blocked !== null"
+					(click)="action.emit(button.action)"
+				>
+					<mat-icon>{{ button.icon }}</mat-icon>
+					<div class="flex flex-column flex-grow">
+						<span class="font-weight-semi-bold">{{ tiles() ? button.short_name : button.name }}</span>
+						<span class="ark-action-detail font-size-xs orc-outline-color">{{ button.blocked ?? button.detail }}</span>
+					</div>
+					<span class="ark-action-detail ark-action-badge font-size-xs font-weight-semi-bold">ADMIN</span>
+				</button>
+			}
+		</mat-card-content>
+	</mat-card>
+</div>

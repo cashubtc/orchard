@@ -17,6 +17,10 @@ export type Config = {
 	taproot_assets: {
 		enabled: boolean;
 	};
+	ark: {
+		enabled: boolean;
+		type: string;
+	};
 	mint: {
 		enabled: boolean;
 		type: string;

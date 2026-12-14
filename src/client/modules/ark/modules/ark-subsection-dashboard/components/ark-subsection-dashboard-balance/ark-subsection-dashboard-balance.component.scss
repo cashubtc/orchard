@@ -1,0 +1,17 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+:host {
+	@extend %block;
+}
+
+.ark-balance-amount {
+	font-size: 2rem;
+	line-height: 1.2;
+}
+
+.ark-balance-grid {
+	@extend %grid;
+	@extend %flex-gap-2;
+	grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+}

@@ -50,6 +50,24 @@
 				<orc-graphic-status [status]="lightning_status"></orc-graphic-status>
 			</div>
 		</a>
+		@if (enabled_ark) {
+			<a
+				mat-list-item
+				routerLink="/ark"
+				(click)="onItemClick('ark')"
+				(mouseenter)="hovered.set('ark')"
+				(mouseleave)="hovered.set('')"
+				[class.active]="active_section() === 'ark'"
+			>
+				<div class="flex flex-items-center flex-justify-between">
+					<div class="flex flex-items-center flex-gap-1">
+						<mat-icon class="w-1-5 h-1-5" svgIcon="ark"></mat-icon>
+						<span>Ark</span>
+					</div>
+					<orc-graphic-status></orc-graphic-status>
+				</div>
+			</a>
+		}
 		<a
 			mat-list-item
 			routerLink="/mint"

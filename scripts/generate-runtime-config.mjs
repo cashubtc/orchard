@@ -1,7 +1,7 @@
 /* Core Dependencies */
 import fs from 'node:fs/promises';
 import {config} from 'dotenv';
-config({ path: '.env', override: false, quiet: true });
+config({path: '.env', override: false, quiet: true});
 
 const mode = {
 	production: process.env['NODE_ENV'] === 'production',
@@ -26,6 +26,11 @@ const taproot_assets = {
 	enabled: process.env['TAPROOT_ASSETS_TYPE'] ? true : false,
 };
 
+const ark = {
+	enabled: process.env['ARK_TYPE'] ? true : false,
+	type: process.env['ARK_TYPE'] || 'bark',
+};
+
 const mint = {
 	enabled: process.env['MINT_TYPE'] ? true : false,
 	type: process.env['MINT_TYPE'] || 'cdk',
@@ -47,6 +52,7 @@ const runtime_config = {
 	bitcoin,
 	lightning,
 	taproot_assets,
+	ark,
 	mint,
 	constants,
 };

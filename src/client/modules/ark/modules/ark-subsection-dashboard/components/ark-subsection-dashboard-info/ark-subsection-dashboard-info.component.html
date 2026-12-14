@@ -1,0 +1,54 @@
+<div>
+	<div class="title-l p-b-1">Ark server</div>
+	<mat-card appearance="outlined" class="relative overflow-hidden">
+		<mat-card-content class="orc-surface-container-low-bg">
+			@if (!loading() && info(); as info) {
+				<div class="flex flex-column flex-gap-1 p-v-0-5" animate.enter="orc-animation-fadein">
+					<div class="flex flex-items-center flex-gap-0-5">
+						<mat-icon class="icon-lg orc-outline-color" svgIcon="ark"></mat-icon>
+						<div class="flex flex-column">
+							<div class="font-size-l">{{ info.network }}</div>
+							<div class="font-size-xs orc-outline-color">Network</div>
+						</div>
+					</div>
+					<div class="ark-info-grid">
+						<div>
+							<div class="font-size-l">{{ info.round_interval }}</div>
+							<div class="font-size-xs orc-outline-color">Round interval</div>
+						</div>
+						<div>
+							<div class="font-size-l">{{ info.vtxo_expiry_delta | number: '1.0-0' }} blocks</div>
+							<div class="font-size-xs orc-outline-color">VTXO expiry</div>
+						</div>
+						<div>
+							<div class="font-size-l">{{ info.vtxo_exit_delta | number: '1.0-0' }} blocks</div>
+							<div class="font-size-xs orc-outline-color">Exit timelock</div>
+						</div>
+						<div>
+							<div class="font-size-l" [innerHTML]="info.min_board_amount_sat | localAmount: 'sat'"></div>
+							<div class="font-size-xs orc-outline-color">Minimum board</div>
+						</div>
+						<div>
+							<div class="font-size-l">{{ info.required_board_confirmations | number: '1.0-0' }}</div>
+							<div class="font-size-xs orc-outline-color">Board confirmations</div>
+						</div>
+					</div>
+					<div>
+						<div class="font-size-s ark-info-pubkey">{{ info.server_pubkey | dataTruncate: 24 : 10 : 10 }}</div>
+						<div class="font-size-xs orc-outline-color">Server public key</div>
+					</div>
+				</div>
+			} @else if (loading()) {
+				<div class="flex flex-column flex-gap-1 p-v-0-5" aria-hidden="true">
+					<div class="h-1-5 w-8 orc-corner-full orc-animation-shimmer-high"></div>
+					<div class="h-1 w-8 orc-corner-full orc-animation-shimmer-high"></div>
+					<div class="h-1 w-8 orc-corner-full orc-animation-shimmer-high"></div>
+				</div>
+			} @else {
+				<div class="flex flex-items-center flex-justify-center h-min-6">
+					<mat-icon class="icon-lg mat-symbol-outline orc-outline-variant-color">wifi_off</mat-icon>
+				</div>
+			}
+		</mat-card-content>
+	</mat-card>
+</div>

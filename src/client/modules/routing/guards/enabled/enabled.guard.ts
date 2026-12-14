@@ -18,6 +18,10 @@ export const enabledGuard: CanActivateFn = (route) => {
 			if (configService.config.lightning.enabled) return true;
 			router.navigate(['/lightning/disabled']);
 			return false;
+		case 'ark':
+			if (configService.config.ark?.enabled) return true;
+			router.navigate(['/ark/disabled']);
+			return false;
 		case 'mint':
 			if (configService.config.mint.enabled) return true;
 			router.navigate(['/mint/disabled']);

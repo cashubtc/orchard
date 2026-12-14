@@ -78,6 +78,18 @@ const error_messages: Readonly<Partial<Record<string, ErrorInfo>>> = {
 		title: 'TAPROOT ASSETS RPC ACTION ERROR',
 		description: 'A taproot assets RPC action failed to execute',
 	},
+	[OrchardErrorCode.ArkRpcConnectionError]: {
+		title: 'ARK RPC ERROR',
+		description: 'Orchard was unable to connect to the Ark wallet API (barkd)',
+	},
+	[OrchardErrorCode.ArkRpcActionError]: {
+		title: 'ARK RPC ACTION ERROR',
+		description: 'An Ark wallet action failed to execute',
+	},
+	[OrchardErrorCode.ArkAuthError]: {
+		title: 'ARK AUTH ERROR',
+		description: 'Orchard was rejected by the Ark wallet API; check ARK_TOKEN or ARK_TOKEN_FILE',
+	},
 };
 
 /**
