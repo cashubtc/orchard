@@ -84,6 +84,13 @@ export const config = (): Config => {
 		metrics_api: process.env.MINT_METRICS_API,
 	};
 
+	const ark = {
+		type: process.env.ARK_TYPE,
+		api: process.env.ARK_API,
+		token: process.env.ARK_TOKEN,
+		token_file: process.env.ARK_TOKEN_FILE,
+	};
+
 	const config = {
 		mode,
 		server,
@@ -92,6 +99,7 @@ export const config = (): Config => {
 		lightning,
 		taproot_assets,
 		cashu,
+		ark,
 	};
 
 	return config;

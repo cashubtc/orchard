@@ -25,6 +25,10 @@ import {ApiLightningAnalyticsModule} from './lightning/analytics/lnanalytics.mod
 // Taproot Assets Endpoints
 import {TaprootAssetsInfoModule} from './tapass/info/tapinfo.module.js';
 import {TaprootAssetsAssetModule} from './tapass/asset/tapasset.module.js';
+import {ArkInfoModule} from './ark/info/arkinfo.module.js';
+import {ArkBalanceModule} from './ark/balance/arkbalance.module.js';
+import {ArkMovementModule} from './ark/movement/arkmovement.module.js';
+import {ArkActionModule} from './ark/action/arkaction.module.js';
 // Cashu Mint Endpoints
 import {MintInfoModule} from './mint/info/mintinfo.module.js';
 import {MintBalanceModule} from './mint/balance/mintbalance.module.js';
@@ -94,6 +98,10 @@ import './api.enums.js';
 		ApiLightningAnalyticsModule,
 		TaprootAssetsInfoModule,
 		TaprootAssetsAssetModule,
+		ArkInfoModule,
+		ArkBalanceModule,
+		ArkMovementModule,
+		ArkActionModule,
 		MintInfoModule,
 		MintBalanceModule,
 		MintReserveModule,

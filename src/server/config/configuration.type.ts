@@ -62,4 +62,10 @@ export type Config = {
 		rpc_ca: string;
 		metrics_api: string;
 	};
+	ark: {
+		type: string;
+		api: string;
+		token: string;
+		token_file: string;
+	};
 };

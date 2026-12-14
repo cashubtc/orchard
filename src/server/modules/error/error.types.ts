@@ -66,4 +66,8 @@ export enum OrchardErrorCode {
 	SystemInfoError = 110002,
 	// Ecash Wallet Level Errors
 	EcashWalletError = 120001,
+	// Ark Level Errors
+	ArkRpcConnectionError = 130001,
+	ArkRpcActionError = 130002,
+	ArkAuthError = 130003,
 }

@@ -12,6 +12,7 @@ import {securityHeaders, indexHtml} from './modules/middleware/index.js';
 import {BitcoinType} from './modules/bitcoin/bitcoin.enums.js';
 import {LightningType} from './modules/lightning/lightning.enums.js';
 import {TaprootAssetType} from './modules/tapass/tapass.enums.js';
+import {ArkType} from './modules/ark/ark.enums.js';
 import {MintType} from './modules/cashu/cashu.enums.js';
 
 const log_levels: Record<string, LogLevel[]> = {
@@ -67,6 +68,12 @@ function validation(app: INestApplication, configService: ConfigService, logger:
 	const taproot_asset_type = configService.get<TaprootAssetType>('taproot_assets.type');
 	if (taproot_asset_type && !Object.values(TaprootAssetType).includes(taproot_asset_type))
 		shutdown(app, logger, `Invalid TAPROOT_ASSET_TYPE: ${taproot_asset_type}`);
+	// validate ARK_TYPE
+	const ark_type = configService.get<ArkType>('ark.type');
+	if (ark_type && !Object.values(ArkType).includes(ark_type)) shutdown(app, logger, `Invalid ARK_TYPE: ${ark_type} (supported: bark)`);
+	if (ark_type && !configService.get<string>('ark.api')) shutdown(app, logger, 'ARK_TYPE is set but ARK_API is not configured');
+	if (ark_type && !configService.get<string>('ark.token') && !configService.get<string>('ark.token_file'))
+		shutdown(app, logger, 'ARK_TYPE is set but neither ARK_TOKEN nor ARK_TOKEN_FILE is configured');
 	// validate MINT_TYPE
 	const mint_type = configService.get<MintType>('cashu.type');
 	if (mint_type && !Object.values(MintType).includes(mint_type)) shutdown(app, logger, `Invalid MINT_TYPE: ${mint_type}`);
