@@ -69,5 +69,9 @@ describe('LocalAmountPipe', () => {
 		it('should not apply a glyph to an unknown unit', () => {
 			expect(text(buildPipe(CurrencyType.GLYPH, CurrencyType.GLYPH).transform(3776, 'ora'))).toBe('3,776 ora');
 		});
+
+		it('should render markup in a unit as text', () => {
+			expect(text(buildPipe().transform(1, '<b>x</b>'))).toBe('1 &lt;b&gt;x&lt;/b&gt;');
+		});
 	});
 });

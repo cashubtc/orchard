@@ -1,7 +1,7 @@
 <div class="event-stack-message-container" [class]="event_type_class()">
 	<div class="event-switch">
 		<div class="event-message">
-			<div class="event-message-content" [innerHTML]="event()?.message"></div>
+			<div class="event-message-content">{{ event()?.message }}</div>
 		</div>
 	</div>
 </div>

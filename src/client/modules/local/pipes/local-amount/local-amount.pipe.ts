@@ -82,7 +82,7 @@ export class LocalAmountPipe implements PipeTransform {
 					${amount_string}
 				</span>
 				<span class="orc-unit">
-					${unit}
+					${this.escapeHtml(unit)}
 				</span>
 			</span>
 		`;
@@ -92,12 +92,17 @@ export class LocalAmountPipe implements PipeTransform {
 		return `
         <span class="orc-amount-preceding">
             <span class="orc-unit">
-                ${unit}
+                ${this.escapeHtml(unit)}
             </span>
             <span class="orc-amount">
                 ${amount_string}
             </span>
         </span>
         `;
+	}
+
+	/** Escapes HTML special characters */
+	private escapeHtml(text: string): string {
+		return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 	}
 }
