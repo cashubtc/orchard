@@ -1,7 +1,7 @@
 /* Local Dependencies */
 import type {Config} from './configuration.type.js';
 import {loadOrCreateCryptoKey, generateEphemeralJwtSecret} from './crypto-key.js';
-import {getDataDir} from './configuration.helpers.js';
+import {getDataDir, getAssetsDir, getVersion} from './configuration.helpers.js';
 
 const getMintRpcMtls = (): boolean => {
 	if (process.env.MINT_RPC_MTLS === 'true') return true;
@@ -21,7 +21,7 @@ export const config = (): Config => {
 		dev_auth_bypass: process.env.DEV_AUTH_BYPASS === 'true',
 		schema_only: process.env.SCHEMA_ONLY === 'true',
 		docker: process.env.DOCKER_ENV === 'true',
-		version: `orchard/${process.env['npm_package_version'] || '1.0.0'}`,
+		version: `orchard/${getVersion()}`,
 	};
 
 	const server = {
@@ -37,7 +37,7 @@ export const config = (): Config => {
 		limit: process.env.THROTTLE_LIMIT || '20',
 		compression: process.env.SERVER_COMPRESSION === 'true',
 		data_dir,
-		assets_dir: process.env.ASSETS_DIR || process.cwd(),
+		assets_dir: getAssetsDir(),
 	};
 
 	const database = {

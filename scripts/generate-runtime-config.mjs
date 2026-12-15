@@ -5,11 +5,12 @@ try {
 } catch (error) {
 	if (error.code !== 'ENOENT') throw error;
 }
+const {version} = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'));
 
 const mode = {
 	production: process.env['NODE_ENV'] === 'production',
 	dev_auth_bypass: process.env['DEV_AUTH_BYPASS'] === 'true',
-	version: `orchard/${process.env['npm_package_version'] || '1.0.0'}`,
+	version: `orchard/${version}`,
 };
 
 const api = {
