@@ -159,6 +159,8 @@ describe('CdkService', () => {
 					return 'localhost';
 				case 'cashu.rpc_port':
 					return 3333;
+				case 'server.assets_dir':
+					return '/orchard';
 				default:
 					return undefined as any;
 			}

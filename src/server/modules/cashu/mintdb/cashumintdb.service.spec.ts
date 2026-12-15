@@ -395,7 +395,11 @@ describe('CashuMintDatabaseService', () => {
 		});
 
 		it('restoreBackup postgres: failure without output throws MintDatabaseRestoreError', async () => {
-			configService.get.mockImplementation((k: string) => (k === 'cashu.database' ? 'postgres://u:p@h:5432/d' : (undefined as any)));
+			configService.get.mockImplementation((k: string) => {
+				if (k === 'cashu.database') return 'postgres://u:p@h:5432/d';
+				if (k === 'server.data_dir') return data_dir;
+				return undefined as any;
+			});
 			jest.spyOn(fs_promises, 'writeFile').mockResolvedValue(undefined as any);
 			jest.spyOn(fs_promises, 'unlink').mockResolvedValue(undefined as any);
 			(child_process.spawn as unknown as jest.Mock).mockImplementation(() => mockRestoreProcess(1));
@@ -405,7 +409,11 @@ describe('CashuMintDatabaseService', () => {
 		});
 
 		it('restoreBackup postgres: a pg_restore that fails to start reports why', async () => {
-			configService.get.mockImplementation((k: string) => (k === 'cashu.database' ? 'postgres://u:p@h:5432/d' : (undefined as any)));
+			configService.get.mockImplementation((k: string) => {
+				if (k === 'cashu.database') return 'postgres://u:p@h:5432/d';
+				if (k === 'server.data_dir') return data_dir;
+				return undefined as any;
+			});
 			jest.spyOn(fs_promises, 'writeFile').mockResolvedValue(undefined as any);
 			const unlink = jest.spyOn(fs_promises, 'unlink').mockResolvedValue(undefined as any);
 			(child_process.spawn as unknown as jest.Mock).mockImplementation(() =>
