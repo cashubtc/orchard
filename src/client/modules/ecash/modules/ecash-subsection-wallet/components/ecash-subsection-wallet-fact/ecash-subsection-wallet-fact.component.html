@@ -1,0 +1,7 @@
+<span class="font-size-s orc-outline-color flex-shrink-0">{{ label() }}</span>
+<span class="ecash-fact-value">
+	<span [class.text-ellipsis]="!wrap()" [class.w-full]="wrap()"><ng-content></ng-content></span>
+	@if (tag(); as tag) {
+		<span class="label-state flex-shrink-0 text-nowrap" [ngClass]="warn() ? 'label-warning' : 'label-default'">{{ tag }}</span>
+	}
+</span>

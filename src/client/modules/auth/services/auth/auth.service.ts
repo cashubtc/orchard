@@ -1,5 +1,5 @@
 /* Core Dependencies */
-import {Injectable} from '@angular/core';
+import {Injectable, inject} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 import {Observable, tap, map, catchError, throwError, BehaviorSubject, of} from 'rxjs';
 /* Application Dependencies */
@@ -7,6 +7,7 @@ import {getApiQuery} from '@client/modules/api/helpers/api.helpers';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
 import {OrchardRes} from '@client/modules/api/types/api.types';
 import {LocalStorageService} from '@client/modules/cache/services/local-storage/local-storage.service';
+import {CacheService} from '@client/modules/cache/services/cache/cache.service';
 import {ConfigService} from '@client/modules/config/services/config.service';
 import {ApiService} from '@client/modules/api/services/api/api.service';
 /* Native Dependencies */
@@ -34,6 +35,8 @@ import {OrchardAuthentication} from '@shared/generated.types';
 	providedIn: 'root',
 })
 export class AuthService {
+	private readonly cacheService = inject(CacheService);
+
 	private initialization_subject: BehaviorSubject<boolean | null> = new BehaviorSubject<boolean | null>(null);
 
 	constructor(
@@ -77,10 +80,7 @@ export class AuthService {
 				if (response.errors) throw new OrchardErrors(response.errors);
 				return response.data.auth_initialize;
 			}),
-			tap((initialize) => {
-				this.localStorageService.setAuthToken(initialize.access_token);
-				this.localStorageService.setRefreshToken(initialize.refresh_token);
-			}),
+			tap((initialize) => this.startSession(initialize)),
 			catchError((error) => {
 				console.error('Error initializing:', error);
 				return throwError(() => error);
@@ -96,10 +96,7 @@ export class AuthService {
 				if (response.errors) throw new OrchardErrors(response.errors);
 				return response.data.auth_authentication;
 			}),
-			tap((authentication) => {
-				this.localStorageService.setAuthToken(authentication.access_token);
-				this.localStorageService.setRefreshToken(authentication.refresh_token);
-			}),
+			tap((authentication) => this.startSession(authentication)),
 			catchError((error) => {
 				console.error('Error authenticating:', error);
 				return throwError(() => error);
@@ -114,10 +111,7 @@ export class AuthService {
 				if (response.errors) throw new OrchardErrors(response.errors);
 				return response.data.auth_signup;
 			}),
-			tap((signup) => {
-				this.localStorageService.setAuthToken(signup.access_token);
-				this.localStorageService.setRefreshToken(signup.refresh_token);
-			}),
+			tap((signup) => this.startSession(signup)),
 			catchError((error) => {
 				console.error('Error signing up:', error);
 				return throwError(() => error);
@@ -176,6 +170,13 @@ export class AuthService {
 	 */
 	public clearInitializationCache(): void {
 		this.initialization_subject.next(null);
+	}
+
+	/** Store a new session's tokens, dropping every cached response so nothing a previous user loaded carries over */
+	private startSession(authentication: OrchardAuthentication): void {
+		this.cacheService.clearCache();
+		this.localStorageService.setAuthToken(authentication.access_token);
+		this.localStorageService.setRefreshToken(authentication.refresh_token);
 	}
 
 	public clearAuthCache(): void {

@@ -1,5 +1,5 @@
 import {TestBed} from '@angular/core/testing';
-import {CanMatchFn, Route, UrlSegment} from '@angular/router';
+import {CanMatchFn, PartialMatchRouteSnapshot, Route, UrlSegment} from '@angular/router';
 
 import {SettingAppService} from '@client/modules/settings/services/setting-app/setting-app.service';
 
@@ -12,6 +12,7 @@ describe('bitcoinOracleGuard', () => {
 
 	const route = {} as Route;
 	const segments = [] as UrlSegment[];
+	const current_snapshot = {} as PartialMatchRouteSnapshot;
 
 	beforeEach(() => {
 		setting_app_service_mock = {getSetting: jasmine.createSpy('getSetting').and.returnValue({value: true})};
@@ -25,11 +26,11 @@ describe('bitcoinOracleGuard', () => {
 	});
 
 	it('should match the oracle route when the bitcoin_oracle setting is enabled', () => {
-		expect(executeGuard(route, segments)).toBeTrue();
+		expect(executeGuard(route, segments, current_snapshot)).toBeTrue();
 	});
 
 	it('should not match the oracle route when the bitcoin_oracle setting is disabled', () => {
 		setting_app_service_mock.getSetting.and.returnValue({value: false});
-		expect(executeGuard(route, segments)).toBeFalse();
+		expect(executeGuard(route, segments, current_snapshot)).toBeFalse();
 	});
 });

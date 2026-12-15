@@ -177,6 +177,15 @@ export function extractRequestString(raw_request?: string | null): string | null
 	}
 }
 
+/** The reason a PostgreSQL client tool failed: its first `error:` line, else its last nonempty line */
+export function getPgToolError(stderr: string): string | undefined {
+	const lines = stderr
+		.split('\n')
+		.map((line) => line.trim())
+		.filter((line) => line.length > 0);
+	return lines.find((line) => /^\w+: error: /.test(line)) ?? lines.at(-1);
+}
+
 /** Returns the first nonempty string at one of the supported request paths. */
 function findFirstString(obj: unknown, paths: string[]): string | undefined {
 	for (const path of paths) {

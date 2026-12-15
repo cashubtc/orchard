@@ -1,7 +1,7 @@
 /* Core Dependencies */
 import {ChangeDetectionStrategy, Component, input, output} from '@angular/core';
 /* Application Dependencies */
-import {EventData} from 'src/client/modules/event/classes/event-data.class';
+import {EventData} from '@client/modules/event/classes/event-data.class';
 
 @Component({
 	selector: 'orc-nav-primary',

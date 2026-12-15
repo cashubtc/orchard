@@ -7,14 +7,19 @@ import {DateTime} from 'luxon';
 import {Subscription} from 'rxjs';
 /* Application Dependencies */
 import {NonNullableMintKeysetsSettings} from '@client/modules/settings/types/setting.types';
-import {getAmountData, getAllPossibleTimestamps, getYAxisId, getTimeInterval} from '@client/modules/chart/helpers/mint-chart-data.helpers';
+import {
+	getAmountData,
+	getAllPossibleTimestamps,
+	getChartUnit,
+	getYAxisId,
+	getTimeInterval,
+} from '@client/modules/chart/helpers/mint-chart-data.helpers';
 import {
 	getXAxisConfig,
 	getYAxis,
 	getBtcYAxisConfig,
 	getUnitYAxisConfig,
 	getTooltipTitle,
-	getTooltipLabel,
 } from '@client/modules/chart/helpers/mint-chart-options.helpers';
 import {ChartService} from '@client/modules/chart/services/chart/chart.service';
 /* Native Dependencies */
@@ -199,6 +204,7 @@ export class MintSubsectionKeysetsChartComponent implements OnDestroy {
 				data: data_prepped,
 				label: label,
 				keyset_id: keyset_id,
+				unit: getChartUnit(unit),
 				backgroundColor: bg_color,
 				borderColor: muted_color,
 				borderWidth: 2,
@@ -330,7 +336,7 @@ export class MintSubsectionKeysetsChartComponent implements OnDestroy {
 					intersect: false,
 					callbacks: {
 						title: getTooltipTitle,
-						label: (context: any) => getTooltipLabel(context, locale),
+						label: (context: any) => this.chartService.formatChartTooltipLabel(context),
 					},
 				},
 				legend: {

@@ -1,0 +1,26 @@
+<button
+	type="button"
+	class="ecash-unit-picker-trigger orc-pill orc-pill-outlined"
+	aria-haspopup="dialog"
+	[attr.aria-expanded]="is_open()"
+	[disabled]="disabled()"
+	[attr.aria-label]="'Unit: ' + (selected() | localUnit)"
+	matRipple
+	(click)="onOpen()"
+>
+	<orc-graphic-asset [unit]="selected()" [height]="'1.875rem'"></orc-graphic-asset>
+	<span>{{ selected() | localUnit }}</span>
+	<mat-icon class="orc-outline-color">unfold_more</mat-icon>
+</button>
+
+<orc-form-panel-picker [title]="title()" [caption]="caption()" [open]="is_open()" (close)="is_open.set(false)">
+	<ng-template>
+		@for (chip of chips(); track chip.unit) {
+			<orc-form-panel-picker-option [selected]="chip.unit === selected()" (pick)="onPick(chip.unit)">
+				<orc-graphic-asset option-icon [unit]="chip.unit" [height]="'2.75rem'" [custody]="'ecash'"></orc-graphic-asset>
+				<span option-title class="font-size-l" [innerHTML]="chip.amount ?? 0 | localAmount: chip.unit : 'mint'"></span>
+				<span option-detail>{{ chip.unit | localUnit }}</span>
+			</orc-form-panel-picker-option>
+		}
+	</ng-template>
+</orc-form-panel-picker>

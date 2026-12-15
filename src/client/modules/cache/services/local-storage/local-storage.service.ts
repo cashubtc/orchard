@@ -30,12 +30,13 @@ export class LocalStorageService {
 		/* Auth Settings */
 		AUTH_TOKEN_KEY: 'v0.auth.token',
 		REFRESH_TOKEN_KEY: 'v0.auth.refresh_token',
-		/* User Settings */
+		/* Global User Settings */
 		TIMEZONE_KEY: 'v0.setting.timezone',
 		LOCALE_KEY: 'v0.setting.locale',
 		THEME_KEY: 'v0.setting.theme',
 		MODEL_KEY: 'v0.setting.model',
 		CURRENCY_KEY: 'v0.setting.currency',
+		AI_FAVORITES_KEY: 'v0.setting.ai_favorites',
 		/* Bitcoin Oracle Settings */
 		BITCOIN_ORACLE_KEY: 'v0.bitcoin.oracle.settings',
 		/* Mint Settings */
@@ -49,8 +50,6 @@ export class LocalStorageService {
 		/* Settings Settings */
 		SETTINGS_DEVICE_KEY: 'v1.settings.device.settings',
 		SETTINGS_APP_KEY: 'v0.settings.app.settings',
-		/* AI Settings */
-		AI_FAVORITES_KEY: 'v0.setting.ai_favorites',
 		/* Event Log Settings */
 		EVENT_LOG_KEY: 'v0.event.log.settings',
 	};

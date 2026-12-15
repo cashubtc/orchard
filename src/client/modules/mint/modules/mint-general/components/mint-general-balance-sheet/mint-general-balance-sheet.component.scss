@@ -64,3 +64,33 @@
 		grid-column: 1 / -1;
 	}
 }
+
+.reserve-sources-selector {
+	@extend %z-index-0;
+	@extend %h-0;
+	padding-bottom: 1.5rem;
+}
+
+// One label column and one value column shared by every group and the total
+.reserve-sources-menu {
+	@extend %grid;
+	grid-template-columns: 1fr auto;
+	column-gap: 2.5rem;
+
+	> * {
+		grid-column: 1 / -1;
+	}
+}
+
+.reserve-sources-columns {
+	@extend %grid;
+	@extend %flex-items-center;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+}
+
+.reserve-source-group {
+	grid-column: 1 / -1;
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}

@@ -44,15 +44,8 @@ async function openPage(page: Page): Promise<void> {
  *  onchain even though it has no LN backend, so `config.bolt12`/`onchain`
  *  (which describe the LN side) don't predict what the mint publishes. */
 function mintAdvertisesMethod(config: ConfigInfo, method: string): boolean {
-	const nuts = mint.getInfo(config).nuts as Record<string, unknown>;
-	// NUT-06 emits numeric string keys ("4", "5"); some daemons also mirror
-	// them as `nut4`/`nut5`. Read both forms the same way the config-card
-	// spec's `nutEntries` does.
-	const methodsOf = (num: number): Array<{method?: string}> => {
-		const block = (nuts[String(num)] ?? nuts[`nut${num}`]) as {methods?: Array<{method?: string}>} | undefined;
-		return Array.isArray(block?.methods) ? block!.methods! : [];
-	};
-	return [...methodsOf(4), ...methodsOf(5)].some((m) => m.method === method);
+	const nuts = mint.getInfo(config).nuts;
+	return [...(nuts?.['4'].methods ?? []), ...(nuts?.['5'].methods ?? [])].some((m) => m.method === method);
 }
 
 /** The sticky section headers for a payment method, matched on the label the

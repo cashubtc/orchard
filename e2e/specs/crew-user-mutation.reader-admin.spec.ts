@@ -22,9 +22,9 @@
  *       equals the negation, then flip back and assert it equals the
  *       original. `role`/`label` are read alongside and asserted unchanged
  *       to prove the mutation was surgical. Only `active` is ever touched —
- *       never `role` (would break the reader project's role-gated specs;
+ *       never `role` (would break the role-gated reader specs;
  *       role=Admin throws server-side) and never a delete (the reader
- *       project's storageState depends on the row).
+ *       specs' storageState depends on the row).
  *
  * Both flows self-revert within one test, so the suite stays green on
  * rerun and end state is byte-identical to start.
@@ -34,9 +34,9 @@
  *     the UI; invite submit mutates shared tables and teardown is fiddly,
  *     see index-subsection-crew.spec.ts).
  *   - User DELETE (`disruptive` — reader row is depended on by the reader
- *     project; admin self-delete is server-guarded).
+ *     specs; admin self-delete is server-guarded).
  *   - role edit / telegram / password (`out-of-scope` — role edit couples
- *     to the reader project; password + telegram have their own surfaces).
+ *     to the reader specs; password + telegram have their own surfaces).
  *   - chip CANCEL revert path (covered structurally in mint-subsection-info).
  */
 
@@ -45,15 +45,6 @@ import {test, expect, type Locator, type Page} from '@playwright/test';
 import {getConfig, TEST_ADMIN, TEST_READER} from '@e2e/helpers/config';
 import {orchard} from '@e2e/helpers/backend';
 import {matchGql} from '@e2e/helpers/ui/gql-intercept';
-import type {ConfigInfo} from '@e2e/types/config';
-
-/** The canary project name carries a `:port` suffix (getConfig strips it)
- *  and reader projects a ` (reader)` suffix. This spec runs on the admin
- *  project, but normalise defensively so config recovery never depends on
- *  the exact project label. */
-function configFor(projectName: string): ConfigInfo {
-	return getConfig(projectName.replace(/ \(reader\)$/, '').replace(/:\d+$/, ''));
-}
 
 /** The global event chip exists twice in the DOM (desktop + mobile nav
  *  slots); only one is visible per viewport. The chip only shows text in
@@ -97,7 +88,7 @@ test.describe('crew self-name mutation — /settings/user', {tag: '@canary'}, ()
 	});
 
 	test('username per-field save round-trips to the users table and reverts to admin', async ({page}, testInfo) => {
-		const config = configFor(testInfo.project.name);
+		const config = getConfig(testInfo.project.name);
 		const original = TEST_ADMIN.name; // 'admin'
 		const probe = `${original}-probe`;
 
@@ -215,7 +206,7 @@ test.describe('crew admin edits reader — /crew', {tag: '@canary'}, () => {
 	}
 
 	test('toggling reader active persists to the users table then reverts, leaving role and label untouched', async ({page}, testInfo) => {
-		const config = configFor(testInfo.project.name);
+		const config = getConfig(testInfo.project.name);
 
 		// Backend truth at start. The reader must already exist (provisioned by
 		// roles.setup on canary before the spec phase).

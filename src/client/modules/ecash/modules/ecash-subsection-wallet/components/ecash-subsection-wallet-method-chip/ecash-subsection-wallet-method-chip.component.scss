@@ -1,0 +1,10 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+.ecash-method-chip {
+	@extend %relative;
+	@extend %overflow-hidden;
+	@extend %h-3;
+	@extend %orc-surface-container-bg;
+	padding: 0 0.5rem 0 0.75rem;
+}

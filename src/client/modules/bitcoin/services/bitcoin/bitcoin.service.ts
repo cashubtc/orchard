@@ -1,23 +1,23 @@
 /* Core Dependencies */
 import {Injectable} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
-import {Router} from '@angular/router';
 /* Vendor Dependencies */
-import {BehaviorSubject, catchError, map, Observable, of, shareReplay, tap, throwError, Subject, finalize} from 'rxjs';
+import {BehaviorSubject, catchError, map, Observable, of, shareReplay, tap, throwError, Subject, Subscription, finalize} from 'rxjs';
 import {v4 as uuidv4} from 'uuid';
 /* Application Dependencies */
-import {getApiQuery, hasGqlWsErrorCode} from '@client/modules/api/helpers/api.helpers';
+import {getApiQuery} from '@client/modules/api/helpers/api.helpers';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
+import {hasOrchardError} from '@client/modules/error/helpers/error.helpers';
 import {OrchardRes} from '@client/modules/api/types/api.types';
 import {CacheService} from '@client/modules/cache/services/cache/cache.service';
 import {ApiService} from '@client/modules/api/services/api/api.service';
-import {AuthService} from '@client/modules/auth/services/auth/auth.service';
+import {ApiSocketService} from '@client/modules/api/services/api-socket/api-socket.service';
 /* Native Dependencies */
 import {BitcoinBlockCount} from '@client/modules/bitcoin/classes/bitcoin-blockcount.class';
 import {BitcoinBlockchainInfo} from '@client/modules/bitcoin/classes/bitcoin-blockchain-info.class';
 import {BitcoinNetworkInfo} from '@client/modules/bitcoin/classes/bitcoin-network-info.class';
 import {BitcoinBlock} from '@client/modules/bitcoin/classes/bitcoin-block.class';
-import {BitcoinTransaction} from '@client/modules/bitcoin/classes/bitcoin-transaction.class';
+import {BitcoinMempoolInfo} from '@client/modules/bitcoin/classes/bitcoin-mempool-info.class';
 import {BitcoinTransactionFeeEstimate} from '@client/modules/bitcoin/classes/bitcoin-transaction-fee-estimate.class';
 import {BitcoinBlockTemplate} from '@client/modules/bitcoin/classes/bitcoin-block-template.class';
 import {BitcoinOraclePrice} from '@client/modules/bitcoin/classes/bitcoin-oracle-price.class';
@@ -27,7 +27,7 @@ import {
 	BitcoinBlockCountResponse,
 	BitcoinNetworkInfoResponse,
 	BitcoinBlockResponse,
-	BitcoinMempoolTransactionsResponse,
+	BitcoinMempoolInfoResponse,
 	BitcoinTransactionFeeEstimatesResponse,
 	BitcoinBlockTemplateResponse,
 	BitcoinOraclePriceResponse,
@@ -40,7 +40,7 @@ import {
 	BITCOIN_BLOCK_COUNT_QUERY,
 	BITCOIN_NETWORK_INFO_QUERY,
 	BITCOIN_BLOCK_QUERY,
-	BITCOIN_MEMPOOL_TRANSACTIONS_QUERY,
+	BITCOIN_MEMPOOL_INFO_QUERY,
 	BITCOIN_TRANSACTION_FEE_ESTIMATES_QUERY,
 	BITCOIN_BLOCK_TEMPLATE_QUERY,
 	BITCOIN_ORACLE_PRICE_QUERY,
@@ -48,7 +48,7 @@ import {
 	BITCOIN_ORACLE_BACKFILL_ABORT_MUTATION,
 } from './bitcoin.queries';
 /* Shared Dependencies */
-import {OrchardBitcoinBlockCount, UtxOracleProgressStatus} from '@shared/generated.types';
+import {OrchardBitcoinBlockCount, OrchardErrorCode, UtxOracleProgressStatus} from '@shared/generated.types';
 
 @Injectable({
 	providedIn: 'root',
@@ -97,7 +97,7 @@ export class BitcoinService {
 	/* Observables for caching (rapid request caching) */
 	private bitcoin_blockchain_info_observable!: Observable<BitcoinBlockchainInfo> | null;
 	/* Observables for backfill */
-	private backfill_dispose_subscription?: () => void;
+	private backfill_subscription?: Subscription;
 	private backfill_subscription_id?: string | null;
 	private backfill_progress_subject = new Subject<BitcoinOracleBackfillProgress>();
 	private backfill_active_subject = new Subject<boolean>();
@@ -106,8 +106,7 @@ export class BitcoinService {
 		private http: HttpClient,
 		private cache: CacheService,
 		private apiService: ApiService,
-		private authService: AuthService,
-		private router: Router,
+		private apiSocketService: ApiSocketService,
 	) {
 		this.bitcoin_block_subject = new BehaviorSubject<BitcoinBlockCount | null>(null);
 		this.bitcoin_blockchain_info_subject = this.cache.createCache<BitcoinBlockchainInfo>(
@@ -235,17 +234,17 @@ export class BitcoinService {
 		);
 	}
 
-	public getBitcoinMempoolTransactions(): Observable<BitcoinTransaction[]> {
-		const query = getApiQuery(BITCOIN_MEMPOOL_TRANSACTIONS_QUERY);
+	public getBitcoinMempoolInfo(): Observable<BitcoinMempoolInfo> {
+		const query = getApiQuery(BITCOIN_MEMPOOL_INFO_QUERY);
 
-		return this.http.post<OrchardRes<BitcoinMempoolTransactionsResponse>>(this.apiService.api, query).pipe(
+		return this.http.post<OrchardRes<BitcoinMempoolInfoResponse>>(this.apiService.api, query).pipe(
 			map((response) => {
 				if (response.errors) throw new OrchardErrors(response.errors);
-				return response.data.bitcoin_mempool_transactions;
+				return response.data.bitcoin_mempool_info;
 			}),
-			map((txs) => txs.map((tx) => new BitcoinTransaction(tx))),
+			map((info) => new BitcoinMempoolInfo(info)),
 			catchError((error) => {
-				console.error('Error loading bitcoin mempool transactions:', error);
+				console.error('Error loading bitcoin mempool info:', error);
 				return throwError(() => error);
 			}),
 		);
@@ -369,12 +368,13 @@ export class BitcoinService {
 		this.backfill_subscription_id = subscription_id;
 		this.backfill_active_subject.next(true);
 
-		this.backfill_dispose_subscription = this.apiService.gql_client.subscribe<BitcoinOracleBackfillProgressResponse>(
-			getApiQuery(BITCOIN_ORACLE_BACKFILL_SUBSCRIPTION, {id: subscription_id, start_date, end_date}),
-			{
-				next: (response) => {
-					if (!response.data?.bitcoin_oracle_backfill) return;
-					const progress = new BitcoinOracleBackfillProgress(response.data.bitcoin_oracle_backfill);
+		const variables = {id: subscription_id, start_date, end_date};
+		this.backfill_subscription = this.apiSocketService
+			.subscribe<BitcoinOracleBackfillProgressResponse>(BITCOIN_ORACLE_BACKFILL_SUBSCRIPTION, variables)
+			.subscribe({
+				next: (data) => {
+					if (!data.bitcoin_oracle_backfill) return;
+					const progress = new BitcoinOracleBackfillProgress(data.bitcoin_oracle_backfill);
 					this.backfill_progress_subject.next(progress);
 					if (
 						progress.status === UtxOracleProgressStatus.Completed ||
@@ -385,12 +385,7 @@ export class BitcoinService {
 					}
 				},
 				error: (error) => {
-					if (hasGqlWsErrorCode(error, 10002)) {
-						this.closeBackfillSocket();
-						this.retryBackfillSocket(start_date, end_date);
-						return;
-					}
-					if (hasGqlWsErrorCode(error, 10005)) {
+					if (hasOrchardError(error, OrchardErrorCode.ThrottlerError)) {
 						this.backfill_progress_subject.next(
 							new BitcoinOracleBackfillProgress({
 								id: subscription_id,
@@ -398,15 +393,13 @@ export class BitcoinService {
 								error: 'Throttle limit reached. Please try again later.',
 							}),
 						);
-						this.closeBackfillSocket();
-						return;
+					} else {
+						console.error('Backfill socket error:', error);
 					}
-					console.error('Backfill socket error:', error);
 					this.closeBackfillSocket();
 				},
 				complete: () => this.closeBackfillSocket(),
-			},
-		);
+			});
 	}
 
 	public abortBackfillSocket(): void {
@@ -431,33 +424,11 @@ export class BitcoinService {
 	}
 
 	private closeBackfillSocket(): void {
-		const dispose = this.backfill_dispose_subscription;
-		if (!dispose) return;
-		this.backfill_dispose_subscription = undefined;
+		const subscription = this.backfill_subscription;
+		if (!subscription) return;
+		this.backfill_subscription = undefined;
 		this.backfill_subscription_id = null;
 		this.backfill_active_subject.next(false);
-		dispose();
-	}
-
-	/**
-	 * Retry the backfill socket after refreshing the auth token
-	 * @param {number} start_date - Unix timestamp for start date
-	 * @param {number} end_date - Unix timestamp for end date
-	 */
-	private retryBackfillSocket(start_date: number, end_date?: number | null): void {
-		this.closeBackfillSocket();
-		this.authService
-			.refreshToken()
-			.pipe(
-				tap(() => {
-					this.openBackfillSocket(start_date, end_date);
-				}),
-				catchError((refresh_error) => {
-					this.authService.clearAuthCache();
-					this.router.navigate(['/auth']);
-					return throwError(() => refresh_error);
-				}),
-			)
-			.subscribe();
+		subscription.unsubscribe();
 	}
 }

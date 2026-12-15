@@ -71,26 +71,13 @@ describe('ChartService', () => {
 	});
 
 	describe('formatTooltipAmount', () => {
-		// The contract: input is the data point's `y` value AS THE CHART
-		// PIPELINE PRODUCES IT — i.e. already converted to display units by
-		// `LocalAmountPipe.getConvertedAmount` upstream in `getAmountData`
-		// (analytics-chart-data.helpers.ts:106). For sat/btc that's identity;
-		// for usd/eur that's cents/100. The formatter must NOT re-divide —
-		// doing so produced the `$0.02` regression on the Fee Revenue chart.
-		// These tests pin the contract so reintroducing a `/100` here fails
-		// loudly.
-
 		it('formats sat as a glyph-prefixed integer with locale grouping', () => {
 			expect(service.formatTooltipAmount(162, 'sat')).toBe('₿162');
 			expect(service.formatTooltipAmount(1234567, 'sat')).toBe('₿1,234,567');
 		});
 
-		it('formats msat by ceiling-dividing into sat then glyph-formatting', () => {
-			// `Math.ceil(1500 / 1000) = 2` → ceiling, not floor: a partial sat
-			// counts as one. Mirrors `formatBtcAmount` behavior in
-			// chart.service.ts:285-288.
-			expect(service.formatTooltipAmount(1500, 'msat')).toBe('₿2');
-			expect(service.formatTooltipAmount(1000, 'msat')).toBe('₿1');
+		it('formats msat with its code, as it has no glyph', () => {
+			expect(service.formatTooltipAmount(21333, 'msat')).toBe('21,333 msat');
 		});
 
 		it('formats btc as 8-decimal full string', () => {
@@ -120,8 +107,7 @@ describe('ChartService', () => {
 
 		it('formats sat as code suffix when type_btc is CODE instead of GLYPH', () => {
 			// When the operator switches device-currency to "code" the formatter
-			// must drop the glyph and append the unit code. This branch is
-			// what `formatBtcAmount` does at chart.service.ts:287.
+			// must drop the glyph and append the unit code.
 			(setting_device_stub as {getCurrency: () => unknown}).getCurrency = () => ({
 				type_btc: CurrencyType.CODE,
 				type_fiat: CurrencyType.GLYPH,
@@ -139,12 +125,31 @@ describe('ChartService', () => {
 		});
 	});
 
+	describe('formatChartTooltipLabel', () => {
+		const context = (label: string, unit: string, y: number) => ({dataset: {label, unit}, parsed: {y}});
+
+		it('signs each point with its dataset chart unit', () => {
+			expect(service.formatChartTooltipLabel(context('MSAT Gen 0', 'sat', 22))).toBe('MSAT Gen 0: ₿22');
+			expect(service.formatChartTooltipLabel(context('USD', 'usd', 2.15))).toBe('USD: $2.15');
+			expect(service.formatChartTooltipLabel(context('ORA', 'ora', 3776))).toBe('ORA: 3,776 ora');
+		});
+
+		it('follows the code setting', () => {
+			(setting_device_stub as {getCurrency: () => unknown}).getCurrency = () => ({
+				type_btc: CurrencyType.CODE,
+				type_fiat: CurrencyType.CODE,
+			});
+			expect(service.formatChartTooltipLabel(context('BTC Gen 0', 'sat', 20000))).toBe('BTC Gen 0: 20,000 sat');
+			expect(service.formatChartTooltipLabel(context('USD', 'usd', 2.15))).toBe('USD: 2.15 USD');
+		});
+	});
+
 	describe('formatOracleTooltipLabel', () => {
 		// `formatOracleTooltipLabel` is the Chart.js tooltip-label callback the
 		// dashboard charts wire in. It receives `context.raw.y_original` and
 		// `context.raw.y_converted` (the latter populated only when the unit is
-		// oracle-eligible — sat/msat/btc — see mint-chart-data.helpers.ts:41).
-		// y_original is in DISPLAY UNITS (already converted upstream).
+		// oracle-eligible — bitcoin units, relabelled sat by convertChartDataWithOracle).
+		// y_original is in CHART UNITS (already converted upstream; sats for bitcoin units).
 		// y_converted, when present, is in USD CENTS (oracleConvertToUSDCents
 		// returns cents — see oracle.helpers.ts:16). The /100 in the converted
 		// branch is therefore correct: it turns cents into dollars.
@@ -171,7 +176,7 @@ describe('ChartService', () => {
 
 		it('appends oracle USD conversion when oracle is on for an eligible unit', () => {
 			// y_converted = 14000 cents = $140.00 — the /100 in the converted
-			// branch (chart.service.ts:271) is correct because
+			// branch is correct because
 			// `oracleConvertToUSDCents` returns cents.
 			const ctx = {
 				dataset: {label: 'SAT'},

@@ -1,17 +1,14 @@
 <div class="flex flex-column flex-items-center flex-gap-1">
 	<div class="flex flex-items-center flex-gap-1">
 		<orc-graphic-asset [unit]="nut15_method.unit" [height]="'2rem'"> </orc-graphic-asset>
-		<div>{{ nut15_method.unit | localUnit: true }}</div>
+		<div>{{ nut15_method.unit | localUnit }}</div>
 	</div>
 
 	<mat-card appearance="outlined" class="w-min-18">
 		<mat-card-content>
 			<div class="flex flex-items-center flex-justify-center flex-gap-2 p-0-5">
 				@for (method of nut15_method.methods; track method) {
-					<orc-mint-general-payment-method
-						class="orc-outline-color font-size-xs"
-						[payment_method]="method"
-					></orc-mint-general-payment-method>
+					<orc-cashu-payment-method class="orc-outline-color font-size-xs" [payment_method]="method"></orc-cashu-payment-method>
 				}
 			</div>
 		</mat-card-content>

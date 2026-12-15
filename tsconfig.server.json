@@ -18,6 +18,7 @@
     // Pinned: rootDir sits below the config file, which otherwise pushes this outside the repo.
     "tsBuildInfoFile": "./dist/tsconfig.server.tsbuildinfo",
     "skipLibCheck": true,
+    "strict": false,
     "strictNullChecks": false,
     "noImplicitAny": false,
     "strictBindCallApply": false,

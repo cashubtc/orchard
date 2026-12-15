@@ -18,7 +18,7 @@ import {MatSelectChange} from '@angular/material/select';
 /* Application Dependencies */
 import {BitcoinBlock} from '@client/modules/bitcoin/classes/bitcoin-block.class';
 import {BitcoinBlockTemplate} from '@client/modules/bitcoin/classes/bitcoin-block-template.class';
-import {BitcoinTransaction} from '@client/modules/bitcoin/classes/bitcoin-transaction.class';
+import {BitcoinMempoolInfo} from '@client/modules/bitcoin/classes/bitcoin-mempool-info.class';
 import {BitcoinTransactionFeeEstimate} from '@client/modules/bitcoin/classes/bitcoin-transaction-fee-estimate.class';
 import {BitcoinTargetBlockOption} from '@client/modules/index/modules/index-subsection-dashboard/types/bitcoin-target-block-option';
 /* Local Dependencies */
@@ -35,7 +35,7 @@ export class IndexSubsectionDashboardBitcoinEnabledBlockchainComponent implement
 	public block = input<BitcoinBlock | null>(null);
 	public block_height = input<number | null>(null);
 	public block_template = input<BitcoinBlockTemplate | null>(null);
-	public mempool = input<BitcoinTransaction[] | null>(null);
+	public mempool_info = input<BitcoinMempoolInfo | null>(null);
 	public txfee_estimate = input<BitcoinTransactionFeeEstimate | null>(null);
 	public form_group = input.required<FormGroup>();
 	public control_name = input.required<string>();
@@ -45,7 +45,7 @@ export class IndexSubsectionDashboardBitcoinEnabledBlockchainComponent implement
 	@ViewChild('flash', {read: ElementRef}) flash!: ElementRef<HTMLElement>;
 
 	public target_options: BitcoinTargetBlockOption[] = [];
-	public mempool_depth!: number;
+	public mempool_depth = computed(() => this.getMempoolDepth());
 	public target_block = computed(() => this.getTargetBlock());
 
 	private initialized: boolean = false;
@@ -59,7 +59,6 @@ export class IndexSubsectionDashboardBitcoinEnabledBlockchainComponent implement
 	}
 
 	ngOnInit(): void {
-		this.mempool_depth = this.calculateMempoolBlocks();
 		this.target_options = possible_options;
 	}
 
@@ -67,13 +66,10 @@ export class IndexSubsectionDashboardBitcoinEnabledBlockchainComponent implement
 		this.initialized = true;
 	}
 
-	private calculateMempoolBlocks(): number {
-		const mempool = this.mempool();
-		if (!mempool || mempool.length === 0) return 0;
-		const total_weight = mempool.reduce((sum, tx) => sum + tx.weight, 0);
-		const block_weight_limit = 4000000; // 4MWU
-		const num_blocks = Math.ceil(total_weight / block_weight_limit);
-		return num_blocks;
+	/** How many blocks the mempool would fill */
+	private getMempoolDepth(): number {
+		const block_vsize_limit = 1_000_000;
+		return Math.ceil((this.mempool_info()?.bytes ?? 0) / block_vsize_limit);
 	}
 
 	public onTargetChange(event: MatSelectChange): void {

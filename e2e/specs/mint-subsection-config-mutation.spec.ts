@@ -77,8 +77,7 @@ async function typeInto(field: Locator, value: string): Promise<void> {
 }
 
 /** The daemon's advertised min/max for one unit and payment method, read
- *  straight from `/v1/info`. Numeric-string keys ('4'), same accessor the
- *  config-card spec uses. Null when the mint doesn't advertise the method —
+ *  straight from `/v1/info`. Null when the mint doesn't advertise the method —
  *  the caller's skip gate (e.g. bolt12 on lnd stacks, onchain on nutshell). */
 function nutMethod(
 	config: ConfigInfo,
@@ -87,11 +86,7 @@ function nutMethod(
 	nut: 4 | 5,
 	opts: {fresh?: boolean} = {},
 ): {min_amount: number; max_amount: number} | null {
-	const nuts = mint.getInfo(config, opts).nuts as Record<
-		string,
-		{methods?: Array<{method?: string; unit?: string; min_amount?: number; max_amount?: number}>}
-	>;
-	const methods = nuts[String(nut)]?.methods ?? [];
+	const methods = mint.getInfo(config, opts).nuts?.[nut].methods ?? [];
 	const m = methods.find((x) => x.method === method && x.unit === unit);
 	if (!m) return null;
 	return {min_amount: m.min_amount ?? 0, max_amount: m.max_amount ?? 0};

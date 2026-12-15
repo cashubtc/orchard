@@ -1,0 +1,11 @@
+@use 'molecule/molecule';
+
+:host {
+	@extend %block;
+}
+
+.ecash-mints-add {
+	@extend %z-index-0;
+	@extend %h-0;
+	@extend %p-b-1-5;
+}

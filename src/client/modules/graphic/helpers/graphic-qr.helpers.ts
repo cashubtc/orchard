@@ -55,13 +55,14 @@ export function buildQrGeometry(matrix: QrMatrix, with_logo: boolean): QrGeometr
 	];
 
 	const dot_inset = (1 - DOT_SIZE) / 2;
+	const dot_outline = roundedSquareOutline(DOT_SIZE, DOT_RADIUS);
 	const dots: string[] = [];
 	for (let row = 0; row < n; row++) {
 		for (let col = 0; col < n; col++) {
 			if (!matrix[row][col]) continue;
 			if (isInFinder(row, col, n)) continue;
 			if (logo && isUnderLogo(pad + col + 0.5, pad + row + 0.5, logo)) continue;
-			dots.push(roundedSquare(pad + col + dot_inset, pad + row + dot_inset, DOT_SIZE, DOT_RADIUS));
+			dots.push(roundedSquare(pad + col + dot_inset, pad + row + dot_inset, DOT_SIZE, DOT_RADIUS, dot_outline));
 		}
 	}
 
@@ -93,15 +94,17 @@ function isUnderLogo(x: number, y: number, logo: QrLogo): boolean {
 	return (x - logo.cx) ** 2 + (y - logo.cy) ** 2 < reach ** 2;
 }
 
-/** Path for a closed rounded square; callers fill with evenodd so a nested square cuts a hole */
-function roundedSquare(x: number, y: number, size: number, radius: number): string {
+/** Path for a closed rounded square; callers fill with evenodd so a nested square cuts a hole, and pass the outline when drawing many alike */
+function roundedSquare(x: number, y: number, size: number, radius: number, outline = roundedSquareOutline(size, radius)): string {
+	return `M${round(x + radius)} ${round(y)}${outline}`;
+}
+
+/** A rounded square's relative outline from its start point, the same for every square of one size */
+function roundedSquareOutline(size: number, radius: number): string {
 	const r = round(radius);
 	const edge = round(size - radius * 2);
 	const corner = (dx: number, dy: number): string => `a${r} ${r} 0 0 1 ${round(dx)} ${round(dy)}`;
-	return (
-		`M${round(x + radius)} ${round(y)}h${edge}${corner(r, r)}v${edge}${corner(-r, r)}` +
-		`h${-edge}${corner(-r, -r)}v${-edge}${corner(r, -r)}z`
-	);
+	return `h${edge}${corner(r, r)}v${edge}${corner(-r, r)}h${-edge}${corner(-r, -r)}v${-edge}${corner(r, -r)}z`;
 }
 
 /** Trims float noise so path strings stay compact */

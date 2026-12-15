@@ -19,8 +19,12 @@ including a mint that has no SAT keyset.
 | `cln-nutshell-postgres` | core | cln | nutshell | postgres | — | ✓ (sat + usd + eur) |
 | `lnd-cdk-sqlite` | core | lnd | cdk | sqlite | ✓ | — |
 | `cln-cdk-postgres` | core | cln | cdk | postgres | — | — |
-| `fake-cdk-postgres` | — | — (fake) | cdk | postgres | — | ✓ (sat + usd) |
+| `fake-cdk-postgres` | — | — (fake) | cdk | postgres | — | ✓ (sat + msat + usd) |
 | `pecan-cdk-sqlite` | — | — (Pecan) | cdk | sqlite | — | ora only; branch method |
+
+Settings setup publishes `http://cdk-mintd:3339` as a mint URL on
+`cln-cdk-postgres`, so tokens its Orchard wallet creates carry a URL the
+stack's cdk-cli wallet can reach.
 
 ## Directory structure
 
@@ -91,9 +95,9 @@ have something to read.
 **fake config** (`fake-cdk-postgres`):
 
 No LN nodes, no bitcoind. cdk-mintd runs `fake_wallet` over one `[[payment_backend]]`
-entry per unit — `sat` and `usd`; Orchard boots without
+entry per unit — `sat`, `msat` and `usd`; Orchard boots without
 `LIGHTNING_TYPE` and without `BITCOIN_TYPE`. It exercises the absence of
-those services alongside SAT/USD and built-in payment methods.
+those services alongside SAT/MSAT/USD and built-in payment methods.
 
 **Pecan config** (`pecan-cdk-sqlite`):
 
@@ -165,7 +169,9 @@ CDK 0.18 stores its configuration in the mint database. The shared
 `config init --new-mint`; ordinary restarts preserve changes made through Orchard.
 Public regtest mnemonics are supplied by `docker/cdk-regtest.env` using `env:`
 references. The stacks explicitly allow plaintext management RPC on their test
-networks and retain CDK's default disabled payment-state override.
+networks. The mint quote payment override is on for `cln-cdk-postgres`,
+`lnd-cdk-sqlite` and `pecan-cdk-sqlite` so the wallet can issue ecash, and left
+at CDK's default (off) on `fake-cdk-postgres` to test the refusal.
 
 These fixtures initialize fresh test mints. When moving an old disposable e2e
 stack to 0.18, recreate that stack with `e2e:down <config>` (deletes its test
@@ -259,6 +265,7 @@ stack's grep set.
 | `@mainchain` | Orchard wired to a real mainnet bitcoind | `cln-nutshell-postgres` (overlay always loaded — see [Mainchain overlay](#mainchain-overlay)) |
 | `@mint-metrics` | stack env sets `MINT_METRICS_API` to the cdk-mintd prometheus exporter (config-state) | `lnd-cdk-sqlite` only |
 | `@pecan` | Real custom-unit/custom-method settlement | `pecan-cdk-sqlite` only |
+| `@ecash-loop` | the admin ecash wallet moves real money (serial, one wallet per stack) | `lnd-nutshell-sqlite`, `cln-cdk-postgres`, `fake-cdk-postgres` |
 | `@all` | genuine matrix coverage | all six stacks |
 
 **Prefer app-state tags (`@lightning` / `@no-lightning`) over impl-name
@@ -380,7 +387,7 @@ topology, then exits.
 - **cln configs**: [fund-cln-topology.sh](docker/scripts/fund-cln-topology.sh)
   opens `alice → orchard` and `orchard → carol` channels. Drives CLN via
   `docker exec` + `lightning-cli`. Notes:
-    - funds Taproot addresses explicitly because CLN 25.12 signs with BIP86 keys
+    - funds Taproot addresses explicitly because CLN 25.12+ signs with BIP86 keys
     - when `CREATE_RUNE_FOR=<node>` is set, mints a clnrest rune after channels
       open and writes it to `/shared/<node>.rune` for mint containers to read
       (used by `cln-nutshell-postgres` which authenticates nutshell → clnrest
@@ -434,7 +441,7 @@ substitution into the bitcoind command.
 
 ```bash
 # Blocks your host bitcoind ~15-25 min — rewinds to the most recent
-# AssumeUTXO-eligible height (v30: 910000), dumps, then rebuilds to tip.
+# AssumeUTXO-eligible height (e.g. 910000 on Core 30), dumps, then rebuilds to tip.
 npm run e2e:bootstrap-mainchain
 # Writes e2e/.mainchain/utxos.dat (gitignored).
 # Pass `-- --force` to regenerate an existing snapshot.
@@ -473,8 +480,9 @@ npm run e2e:test -- --project=cln-nutshell-postgres:3325
 
 **Host requirements:**
 
-- bitcoind 26+ running on the same machine (we pin v30 in
-  `versions.env`; your host major should match so LevelDB loads).
+- bitcoind 26+ running on the same machine, no newer than the major pinned
+  in `versions.env`: `rollback` dumps at the host's newest AssumeUTXO
+  height, which the container's bitcoind must also know.
 - P2P port 8333 accessible from Docker (default binding is fine on
   Docker Desktop — `host.docker.internal` resolves to the host gateway).
 - No `rpcallowip` change needed — the container talks to your host over

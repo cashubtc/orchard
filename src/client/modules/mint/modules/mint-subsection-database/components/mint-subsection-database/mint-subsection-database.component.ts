@@ -583,10 +583,11 @@ export class MintSubsectionDatabaseComponent implements ComponentCanDeactivate, 
 
 	private async getDefaultFilename(): Promise<void> {
 		this.mintService.loadMintInfo().subscribe((mint_info) => {
-			this.database_version = mint_info.version.replace(/\//g, '-');
+			// NUT-06 makes version optional; the configured mint type still names the backup
+			this.database_version = mint_info.version?.replace(/\//g, '-') ?? this.configService.config.mint.type;
 			this.database_timestamp = DateTime.now().toUnixInteger();
 			this.database_implementation = this.configService.config.mint.database_type;
-			const extension = this.database_implementation === 'sqlite' ? 'db' : 'sql';
+			const extension = this.database_implementation === 'sqlite' ? 'db' : 'backup';
 			const filename = `MintDatabaseBackup-${this.database_version}-${DateTime.fromSeconds(this.database_timestamp).toFormat('yyyyMMdd-HHmmss')}.${extension}`;
 			this.form_backup.patchValue({
 				filename: filename,

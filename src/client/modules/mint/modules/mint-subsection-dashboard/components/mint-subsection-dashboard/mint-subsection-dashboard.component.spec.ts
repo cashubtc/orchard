@@ -1,8 +1,6 @@
 /* Core Dependencies */
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {ActivatedRoute} from '@angular/router';
-/* Vendor Dependencies */
-import {MatIconTestingModule} from '@angular/material/icon/testing';
 /* Native Dependencies */
 import {OrcMintSubsectionDashboardModule} from '@client/modules/mint/modules/mint-subsection-dashboard/mint-subsection-dashboard.module';
 /* Local Dependencies */
@@ -14,7 +12,7 @@ describe('MintSubsectionDashboardComponent', () => {
 
 	beforeEach(async () => {
 		await TestBed.configureTestingModule({
-			imports: [OrcMintSubsectionDashboardModule, MatIconTestingModule],
+			imports: [OrcMintSubsectionDashboardModule],
 			declarations: [MintSubsectionDashboardComponent],
 			providers: [
 				{

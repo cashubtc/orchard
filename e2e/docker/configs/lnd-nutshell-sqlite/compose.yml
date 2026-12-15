@@ -24,7 +24,7 @@ volumes:
   shared:
 
 x-lnd-defaults: &lnd-defaults
-  image: polarlightning/lnd:${LND_VERSION}
+  image: lightninglabs/lnd:${LND_VERSION}
   restart: on-failure
   networks: [net]
   depends_on:
@@ -41,9 +41,15 @@ x-orchard-build: &orchard-build
   target: final
   pull: true
 
+x-setup-build: &setup-build
+  context: ../..
+  dockerfile: setup.Dockerfile
+  args:
+    ALPINE_VERSION: ${ALPINE_VERSION}
+
 services:
   bitcoind:
-    image: polarlightning/bitcoind:${BITCOIND_VERSION}
+    image: bitcoin/bitcoin:${BITCOIND_VERSION}
     container_name: lnd-nutshell-sqlite-bitcoind
     restart: on-failure
     networks: [net]
@@ -78,7 +84,7 @@ services:
   # (>0) and exercises mempool/block gossip without letting chains diverge.
   # Never mines; not referenced as an RPC target by any LN node or setup script.
   bitcoind-peer:
-    image: polarlightning/bitcoind:${BITCOIND_VERSION}
+    image: bitcoin/bitcoin:${BITCOIND_VERSION}
     container_name: lnd-nutshell-sqlite-bitcoind-peer
     restart: on-failure
     networks: [net]
@@ -114,7 +120,7 @@ services:
   # confirmations finish first; reuses the bitcoind image purely for the
   # bitcoin-cli binary — no second chain, no new ports.
   block-miner:
-    image: polarlightning/bitcoind:${BITCOIND_VERSION}
+    image: bitcoin/bitcoin:${BITCOIND_VERSION}
     container_name: lnd-nutshell-sqlite-block-miner
     restart: on-failure
     networks: [net]
@@ -135,7 +141,7 @@ services:
     volumes:
       - lnd-orchard-data:/home/lnd/.lnd
     command: >
-      lnd --noseedbackup --alias=orchard --externalip=lnd-orchard
+      --lnddir=/home/lnd/.lnd --noseedbackup --alias=orchard --externalip=lnd-orchard
       --listen=0.0.0.0:9735 --rpclisten=0.0.0.0:10009 --restlisten=0.0.0.0:8080
       --bitcoin.active --bitcoin.regtest --bitcoin.node=bitcoind
       --bitcoind.rpchost=bitcoind:18443
@@ -152,7 +158,7 @@ services:
     volumes:
       - lnd-alice-data:/home/lnd/.lnd
     command: >
-      lnd --noseedbackup --alias=alice --externalip=lnd-alice
+      --lnddir=/home/lnd/.lnd --noseedbackup --alias=alice --externalip=lnd-alice
       --listen=0.0.0.0:9735 --rpclisten=0.0.0.0:10009 --restlisten=0.0.0.0:8080
       --bitcoin.active --bitcoin.regtest --bitcoin.node=bitcoind
       --bitcoind.rpchost=bitcoind:18443
@@ -169,7 +175,7 @@ services:
     volumes:
       - lnd-bob-data:/home/lnd/.lnd
     command: >
-      lnd --noseedbackup --alias=bob --externalip=lnd-bob
+      --lnddir=/home/lnd/.lnd --noseedbackup --alias=bob --externalip=lnd-bob
       --listen=0.0.0.0:9735 --rpclisten=0.0.0.0:10009 --restlisten=0.0.0.0:8080
       --bitcoin.active --bitcoin.regtest --bitcoin.node=bitcoind
       --bitcoind.rpchost=bitcoind:18443
@@ -180,9 +186,7 @@ services:
       --accept-keysend --debuglevel=info
 
   setup:
-    build:
-      context: ../..
-      dockerfile: setup.Dockerfile
+    build: *setup-build
     container_name: lnd-nutshell-sqlite-setup
     networks: [net]
     depends_on:
@@ -318,9 +322,7 @@ services:
   # wallet container; LN nodes are driven via REST.
   # ──────────────────────────────────────────────────────────────
   activity:
-    build:
-      context: ../..
-      dockerfile: setup.Dockerfile
+    build: *setup-build
     container_name: lnd-nutshell-sqlite-activity
     networks: [net]
     depends_on:

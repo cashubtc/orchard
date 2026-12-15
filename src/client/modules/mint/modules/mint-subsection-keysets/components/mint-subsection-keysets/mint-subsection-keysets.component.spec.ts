@@ -2,7 +2,7 @@
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {ActivatedRoute} from '@angular/router';
 /* Vendor Dependencies */
-import {of, NEVER} from 'rxjs';
+import {of, NEVER, Subject} from 'rxjs';
 import {DateTime} from 'luxon';
 /* Application Dependencies */
 import {AiService} from '@client/modules/ai/services/ai/ai.service';
@@ -17,12 +17,14 @@ import {MintSubsectionKeysetsComponent} from './mint-subsection-keysets.componen
 describe('MintSubsectionKeysetsComponent', () => {
 	let component: MintSubsectionKeysetsComponent;
 	let fixture: ComponentFixture<MintSubsectionKeysetsComponent>;
-	let mint_service_stub: {rotateMintKeysets: jasmine.Spy; [key: string]: any};
+	let mint_service_stub: {rotateMintKeysets: jasmine.Spy; getMintProofGroupStats: jasmine.Spy; [key: string]: any};
 
 	beforeEach(async () => {
 		mint_service_stub = {
 			loadMintAnalyticsKeysets: () => of<any[]>([]),
 			loadMintKeysetCounts: () => of<any[]>([]),
+			getMintKeysetBalance: () => NEVER,
+			getMintProofGroupStats: jasmine.createSpy('getMintProofGroupStats').and.returnValue(NEVER),
 			rotateMintKeysets: jasmine.createSpy('rotateMintKeysets').and.returnValue(NEVER),
 		};
 		await TestBed.configureTestingModule({
@@ -40,6 +42,13 @@ describe('MintSubsectionKeysetsComponent', () => {
 										active: true,
 										valid_from: 1,
 										input_fee_ppk: 1000,
+									},
+									{
+										id: 'k2',
+										unit: 'usd',
+										active: true,
+										valid_from: 1,
+										input_fee_ppk: 0,
 									},
 								],
 							},
@@ -92,5 +101,25 @@ describe('MintSubsectionKeysetsComponent', () => {
 		(component as any).hireRotationAssistant(AiAssistant.MintKeysetRotation, 'set expiry');
 		const context = spy.calls.mostRecent().args[2] as string;
 		expect(context).toContain('**Final Expiry:**');
+	});
+
+	it('reloads the median for the new unit when the unit changes', () => {
+		const usd_stats = new Subject<any>();
+		mint_service_stub.getMintProofGroupStats.and.returnValue(usd_stats);
+		component.median_notes = 5;
+		component.onUpdateUnit('usd');
+		expect(mint_service_stub.getMintProofGroupStats).toHaveBeenCalledWith('usd');
+		expect(component.median_notes).toBeNull();
+		usd_stats.next({mint_proof_group_stats: {median: 3}});
+		expect(component.median_notes).toBe(3);
+	});
+
+	it('ignores a median that arrives after the unit changed again', () => {
+		const sat_stats = new Subject<any>();
+		mint_service_stub.getMintProofGroupStats.and.returnValues(sat_stats, NEVER);
+		component.onUpdateUnit('sat');
+		component.onUpdateUnit('usd');
+		sat_stats.next({mint_proof_group_stats: {median: 7}});
+		expect(component.median_notes).toBeNull();
 	});
 });

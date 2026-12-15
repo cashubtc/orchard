@@ -1,13 +1,19 @@
 /* Core Dependencies */
 import {Test, TestingModule} from '@nestjs/testing';
 import {expect} from '@jest/globals';
-/* Vendor Dependencies */
-import {ThrottlerStorage} from '@nestjs/throttler';
 /* Local Dependencies */
-import {GqlThrottlerGuard} from './throttler.guard.js';
+import type {GqlThrottlerGuard as GqlThrottlerGuardType} from './throttler.guard.js';
+
+// CJS throttler can't require ESM @nestjs/common under Jest on Node 22; drop when Node 22 leaves CI.
+if (Number(process.versions.node.split('.')[0]) < 24) {
+	jest.unstable_mockModule('@nestjs/throttler', () => ({ThrottlerGuard: class {}, ThrottlerStorage: Symbol('ThrottlerStorage')}));
+}
+
+const {ThrottlerStorage} = await import('@nestjs/throttler');
+const {GqlThrottlerGuard} = await import('./throttler.guard.js');
 
 describe('GqlThrottlerGuard', () => {
-	let guard: GqlThrottlerGuard;
+	let guard: GqlThrottlerGuardType;
 
 	beforeEach(async () => {
 		const module: TestingModule = await Test.createTestingModule({
@@ -21,7 +27,7 @@ describe('GqlThrottlerGuard', () => {
 			],
 		}).compile();
 
-		guard = module.get<GqlThrottlerGuard>(GqlThrottlerGuard);
+		guard = module.get<GqlThrottlerGuardType>(GqlThrottlerGuard);
 	});
 
 	it('should be defined', () => {

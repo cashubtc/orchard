@@ -1,7 +1,7 @@
 /**
  * Minimal GraphQL client against the live Dockerized Orchard server. `token`
- * authenticates via `Authorization: Bearer` for HTTP or `connectionParams.authorization`
- * for graphql-ws subscriptions — matches Orchard's AuthenticationGuard.
+ * authenticates via `Authorization: Bearer` for HTTP, or as the raw token in
+ * `connectionParams.authorization` for graphql-ws subscriptions, as the client sends it.
  */
 
 /* Vendor Dependencies */
@@ -51,7 +51,7 @@ export async function gql<T = unknown>(query: string, variables: Record<string, 
 export function gqlSubscribe<T = unknown>(query: string, variables: Record<string, unknown> = {}, token?: string) {
 	const client: Client = createClient({
 		url: graphqlWsUrl(),
-		connectionParams: token ? {authorization: `Bearer ${token}`} : {},
+		connectionParams: token ? {authorization: token} : {},
 		webSocketImpl: WebSocket,
 	});
 

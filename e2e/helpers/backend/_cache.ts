@@ -1,9 +1,9 @@
 /**
  * Worker-process memoization for idempotent backend reads. Regtest fixtures
- * don't mutate mid-run for most reads (chain tip, channel topology, mint
- * info), so cache-once-per-process is safe. Reads that DO mutate mid-run
- * (mint balances, fees, ln local balance, oracle price) bypass this and
- * call docker exec / docker cp every time.
+ * don't mutate mid-run for most reads (channel topology, mint info), so
+ * cache-once-per-process is safe. Reads that DO mutate mid-run (chain tip —
+ * the miner adds a block every 30s — mint balances, fees, ln local balance,
+ * oracle price) bypass this and call docker exec / docker cp every time.
  */
 
 const _cache = new Map<string, unknown>();

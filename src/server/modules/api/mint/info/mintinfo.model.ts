@@ -219,14 +219,17 @@ export class OrchardMintInfo {
 	@Field({nullable: true, description: 'Mint public key'})
 	pubkey: string;
 
-	@Field({description: 'Mint software version'})
-	version: string;
+	@Field(() => String, {nullable: true, description: 'Mint software version'})
+	version: string | null;
 
 	@Field({nullable: true, description: 'Short description of the mint'})
 	description: string;
 
 	@Field({nullable: true, description: 'Long description of the mint'})
 	description_long: string;
+
+	@Field({nullable: true, description: 'Message of the day the mint wants wallets to show'})
+	motd: string;
 
 	@Field(() => [OrchardContact], {nullable: true, description: 'Mint contact methods'})
 	contact: OrchardContact[];
@@ -249,9 +252,10 @@ export class OrchardMintInfo {
 	constructor(cashu_info: CashuMintInfo) {
 		this.name = cashu_info.name;
 		this.pubkey = cashu_info.pubkey;
-		this.version = cashu_info.version;
+		this.version = cashu_info.version ?? null;
 		this.description = cashu_info.description;
 		this.description_long = cashu_info.description_long;
+		this.motd = cashu_info.motd;
 		this.contact = cashu_info.contact;
 		this.icon_url = cashu_info.icon_url;
 		this.tos_url = cashu_info.tos_url;
@@ -280,8 +284,12 @@ export class OrchardNut4MethodOptions {
 	@Field(() => Int, {nullable: true, description: 'Required block confirmations for onchain mint payments'})
 	confirmations?: number;
 
+	@Field({nullable: true, description: 'Whether bolt11 invoice descriptions are supported'})
+	description?: boolean;
+
 	constructor(options: CashuNut4Method['options']) {
 		this.confirmations = options?.confirmations;
+		this.description = options?.description;
 	}
 }
 
@@ -315,6 +323,16 @@ export class OrchardNut4Method {
 	}
 }
 
+@ObjectType({description: 'NUT-05 method-specific melting options'})
+export class OrchardNut5MethodOptions {
+	@Field({nullable: true, description: 'Whether bolt11 invoices without an amount can be paid'})
+	amountless?: boolean;
+
+	constructor(options: CashuNut5Method['options']) {
+		this.amountless = options?.amountless;
+	}
+}
+
 @ObjectType({description: 'NUT-05 melting method details'})
 export class OrchardNut5Method {
 	@Field(() => String, {description: 'Payment method identifier'})
@@ -332,12 +350,16 @@ export class OrchardNut5Method {
 	@Field({nullable: true, description: 'Maximum melting amount'})
 	max_amount?: number;
 
+	@Field(() => OrchardNut5MethodOptions, {nullable: true, description: 'Method-specific melting options'})
+	options?: OrchardNut5MethodOptions;
+
 	constructor(method: CashuNut5Method) {
 		this.method = method.method;
 		this.unit = method.unit;
 		this.amountless = method.amountless;
 		this.min_amount = method.min_amount;
 		this.max_amount = method.max_amount;
+		this.options = method.options ? new OrchardNut5MethodOptions(method.options) : null;
 	}
 }
 

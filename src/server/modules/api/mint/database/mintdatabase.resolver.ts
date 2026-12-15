@@ -22,7 +22,7 @@ export class MintDatabaseResolver {
 		return await this.mintDatabaseService.getMintDatabaseInfo(tag);
 	}
 
-	@Roles(UserRole.ADMIN, UserRole.MANAGER)
+	@Roles(UserRole.ADMIN)
 	@Mutation(() => OrchardMintDatabaseBackup, {description: 'Create a backup of the mint database'})
 	async mint_database_backup(): Promise<OrchardMintDatabaseBackup> {
 		const tag = 'POST { mint_database_backup }';
@@ -30,7 +30,7 @@ export class MintDatabaseResolver {
 		return await this.mintDatabaseService.createMintDatabaseBackup(tag);
 	}
 
-	@Roles(UserRole.ADMIN, UserRole.MANAGER)
+	@Roles(UserRole.ADMIN)
 	@Mutation(() => OrchardMintDatabaseRestore, {description: 'Restore the mint database from a backup'})
 	async mint_database_restore(
 		@Args('filebase64', {type: () => Base64, description: 'Base64-encoded database backup file'}) filebase64: string,

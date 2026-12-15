@@ -15,6 +15,10 @@ import {GraphicStatusComponent} from './components/graphic-status/graphic-status
 import {GraphicGroundskeeperComponent} from './components/graphic-groundskeeper/graphic-groundskeeper.component';
 import {GraphicQrComponent} from './components/graphic-qr/graphic-qr.component';
 import {GraphicQrDialogComponent} from './components/graphic-qr-dialog/graphic-qr-dialog.component';
+import {GraphicQrAnimatedComponent} from './components/graphic-qr-animated/graphic-qr-animated.component';
+import {GraphicCoinStackComponent} from './components/graphic-coin-stack/graphic-coin-stack.component';
+import {GraphicAddressComponent} from './components/graphic-address/graphic-address.component';
+import {GraphicSegmentsComponent} from './components/graphic-segments/graphic-segments.component';
 
 @NgModule({
 	declarations: [
@@ -26,6 +30,10 @@ import {GraphicQrDialogComponent} from './components/graphic-qr-dialog/graphic-q
 		GraphicGroundskeeperComponent,
 		GraphicQrComponent,
 		GraphicQrDialogComponent,
+		GraphicQrAnimatedComponent,
+		GraphicCoinStackComponent,
+		GraphicAddressComponent,
+		GraphicSegmentsComponent,
 	],
 	imports: [CommonModule, MatIconModule, MatDialogModule, MatButtonModule, MatSliderModule],
 	exports: [
@@ -36,6 +44,10 @@ import {GraphicQrDialogComponent} from './components/graphic-qr-dialog/graphic-q
 		GraphicStatusComponent,
 		GraphicGroundskeeperComponent,
 		GraphicQrComponent,
+		GraphicQrAnimatedComponent,
+		GraphicCoinStackComponent,
+		GraphicAddressComponent,
+		GraphicSegmentsComponent,
 	],
 })
 export class OrcGraphicModule {}

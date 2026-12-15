@@ -1,0 +1,87 @@
+@if (quote(); as quote) {
+	<orc-ecash-subsection-wallet-mint-quote
+		[inert]="mints_picker.covering() || replacing()"
+		[quote]="quote"
+		[mints]="mints()"
+		[balances]="balances()"
+		(renewed)="onShown($event)"
+		(replace)="onReplace()"
+	>
+		<div quote-head class="w-full">
+			<ng-container *ngTemplateOutlet="head"></ng-container>
+		</div>
+	</orc-ecash-subsection-wallet-mint-quote>
+} @else {
+	<orc-form-panel-layout title="Receive" [inert]="mints_picker.covering()" [footer]="failure() !== null">
+		<ng-container *ngTemplateOutlet="head"></ng-container>
+		<div class="ecash-mint-quote-latest-wait">
+			@if (failure(); as failure) {
+				<p class="m-0 font-size-xs orc-error-color text-center" role="alert">{{ failure }}</p>
+			} @else {
+				<mat-spinner diameter="32"></mat-spinner>
+			}
+		</div>
+		@if (failure()) {
+			<div panel-footer class="flex w-full">
+				<button matButton="filled" type="button" class="ecash-mint-quote-latest-submit" (click)="onRetry()">
+					<mat-icon>refresh</mat-icon>
+					Try again
+				</button>
+			</div>
+		}
+	</orc-form-panel-layout>
+}
+
+@if (replacing()) {
+	<orc-ecash-subsection-wallet-offer-new
+		animate.enter="orc-panel-screen-in"
+		animate.leave="orc-panel-screen-out"
+		[method]="method()"
+		[mint]="mint()"
+		[unit]="unit()"
+		(back)="onReplaceBack()"
+		(created)="onReplaced($event)"
+	></orc-ecash-subsection-wallet-offer-new>
+}
+
+<ng-template #head>
+	<div class="flex flex-column flex-items-center flex-gap-1 w-full">
+		<div class="flex flex-items-center flex-wrap flex-gap-0-5 w-full">
+			<orc-ecash-subsection-wallet-method-chip [method]="method()" (open)="methods.emit()"></orc-ecash-subsection-wallet-method-chip>
+			@if (unit_pill()) {
+				<orc-ecash-subsection-wallet-unit-picker
+					[chips]="chips()"
+					[selected]="unit()"
+					title="Receive in"
+					[caption]="'Units ' + mint().display_name + ' takes'"
+					(select)="onUnit($event)"
+				></orc-ecash-subsection-wallet-unit-picker>
+			}
+			<orc-ecash-subsection-wallet-mint-chip
+				[class.flex-1]="!unit_pill()"
+				[class.w-full]="unit_pill()"
+				[mint]="mint()"
+				[balance]="balance()"
+				[unit]="unit()"
+				[selectable]="true"
+				(open)="onOpenMints()"
+			></orc-ecash-subsection-wallet-mint-chip>
+		</div>
+		@if (!sheet && chips().length > 1) {
+			<orc-cashu-unit-chips [chips]="chips()" [selected]="unit()" [show_unit]="true" (select)="onUnit($event)"></orc-cashu-unit-chips>
+		}
+	</div>
+</ng-template>
+
+<orc-form-panel-picker #mints_picker title="Receive at" [open]="picking()" (close)="onCloseMints()">
+	<ng-template>
+		<orc-ecash-subsection-wallet-mint-picker
+			[mints]="mints()"
+			[balances]="balances()"
+			[unit]="unit()"
+			[method]="method()"
+			[selected]="mint().id"
+			(pick)="onPickMint($event)"
+		></orc-ecash-subsection-wallet-mint-picker>
+	</ng-template>
+</orc-form-panel-picker>

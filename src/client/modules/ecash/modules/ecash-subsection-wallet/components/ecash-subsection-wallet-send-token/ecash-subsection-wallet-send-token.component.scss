@@ -1,0 +1,7 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+.ecash-send-token-submit {
+	@extend %w-full;
+	@extend %h-3;
+}

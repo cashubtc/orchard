@@ -3,6 +3,7 @@
 #
 # Multi-unit fake_wallet uses one [[payment_backend]] entry per unit.
 # Quotes auto-confirm immediately — there is no real LN node.
+# Keep entries in Orchard's unit order (sat, msat, usd): balance sheet specs index rows by it.
 
 [info]
 url = "http://cdk-mintd:3341"
@@ -30,6 +31,15 @@ max_mint = 500000
 min_melt = 1
 max_melt = 500000
 
+# Same range as sat, in msat.
+[[payment_backend]]
+backend = "fakewallet"
+unit = "msat"
+min_mint = 1000
+max_mint = 500000000
+min_melt = 1000
+max_melt = 500000000
+
 [[payment_backend]]
 backend = "fakewallet"
 unit = "usd"
@@ -50,3 +60,4 @@ enabled = true
 allow_insecure = true
 address = "0.0.0.0"
 port = 8087
+# Quote payment override left off (cdk default) to test refusal.

@@ -1,0 +1,16 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+// Held at the QR's size while the quote opens, so it lands without moving the chips
+.ecash-mint-quote-latest-wait {
+	@extend %flex;
+	@extend %flex-items-center;
+	@extend %flex-justify-center;
+	@extend %w-full;
+	min-height: 15rem;
+}
+
+.ecash-mint-quote-latest-submit {
+	@extend %w-full;
+	@extend %h-3;
+}

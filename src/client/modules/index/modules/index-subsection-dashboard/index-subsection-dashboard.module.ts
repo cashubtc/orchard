@@ -25,6 +25,7 @@ import {OrcBitcoinGeneralModule} from '@client/modules/bitcoin/modules/bitcoin-g
 import {OrcBitcoinGeneralBlockPipeModule} from '@client/modules/bitcoin/modules/bitcoin-general/bitcoin-general-block-pipe.module';
 import {OrcLightningGeneralModule} from '@client/modules/lightning/modules/lightning-general/lightning-general.module';
 import {OrcMintGeneralModule} from '@client/modules/mint/modules/mint-general/mint-general.module';
+import {OrcEcashGeneralModule} from '@client/modules/ecash/modules/ecash-general/ecash-general.module';
 /* Local Dependencies */
 import {IndexSubsectionDashboardComponent} from './components/index-subsection-dashboard/index-subsection-dashboard.component';
 import {IndexSubsectionDashboardBitcoinHeaderComponent} from './components/index-subsection-dashboard-bitcoin-header/index-subsection-dashboard-bitcoin-header.component';
@@ -40,7 +41,6 @@ import {IndexSubsectionDashboardMintHeaderComponent} from './components/index-su
 import {IndexSubsectionDashboardMintEnabledComponent} from './components/index-subsection-dashboard-mint-enabled/index-subsection-dashboard-mint-enabled.component';
 import {IndexSubsectionDashboardMintDisabledComponent} from './components/index-subsection-dashboard-mint-disabled/index-subsection-dashboard-mint-disabled.component';
 import {IndexSubsectionDashboardEcashHeaderComponent} from './components/index-subsection-dashboard-ecash-header/index-subsection-dashboard-ecash-header.component';
-import {IndexSubsectionDashboardEcashDisabledComponent} from './components/index-subsection-dashboard-ecash-disabled/index-subsection-dashboard-ecash-disabled.component';
 import {IndexSubsectionDashboardEcashEnabledComponent} from './components/index-subsection-dashboard-ecash-enabled/index-subsection-dashboard-ecash-enabled.component';
 
 @NgModule({
@@ -60,7 +60,6 @@ import {IndexSubsectionDashboardEcashEnabledComponent} from './components/index-
 		IndexSubsectionDashboardMintEnabledComponent,
 		IndexSubsectionDashboardEcashHeaderComponent,
 		IndexSubsectionDashboardEcashEnabledComponent,
-		IndexSubsectionDashboardEcashDisabledComponent,
 	],
 	imports: [
 		[
@@ -93,6 +92,7 @@ import {IndexSubsectionDashboardEcashEnabledComponent} from './components/index-
 		OrcBitcoinGeneralModule,
 		OrcBitcoinGeneralBlockPipeModule,
 		OrcLightningGeneralModule,
+		OrcEcashGeneralModule,
 	],
 })
 export class OrcIndexSubsectionDashboardModule {}

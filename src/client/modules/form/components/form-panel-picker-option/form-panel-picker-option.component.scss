@@ -1,0 +1,76 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+:host {
+	@extend %block;
+}
+
+.form-panel-picker-option {
+	@extend %relative;
+	@extend %overflow-hidden;
+	@extend %flex;
+	@extend %flex-items-center;
+	@extend %flex-gap-1;
+	@extend %w-full;
+	@extend %m-0;
+	@extend %border;
+	@extend %border-solid;
+	@extend %border-transparent;
+	@extend %orc-surface-container-bg;
+	@extend %cursor-pointer;
+	@extend %font-family-inherit;
+	@extend %orc-corner-large;
+	@extend %text-left;
+	box-sizing: border-box;
+	min-height: 4.5rem;
+	padding: 0.75rem 1rem;
+	color: inherit;
+
+	&.selected {
+		@extend %orc-surface-container-high-bg;
+		border-color: var(--mat-sys-primary);
+
+		.form-panel-picker-option-radio {
+			border-color: var(--mat-sys-primary);
+
+			&::after {
+				@extend %orc-primary-bg;
+			}
+		}
+	}
+
+	&.disabled {
+		@extend %transparent-bg;
+		@extend %orc-outline-variant-border;
+		cursor: default;
+
+		.form-panel-picker-option-dim {
+			opacity: 0.45;
+		}
+
+		.form-panel-picker-option-radio {
+			@extend %invisible;
+		}
+	}
+}
+
+.form-panel-picker-option-radio {
+	@extend %flex;
+	@extend %flex-items-center;
+	@extend %flex-justify-center;
+	@extend %flex-shrink-0;
+	@extend %orc-corner-full;
+	@extend %border-0-125;
+	@extend %border-solid;
+	@extend %orc-outline-variant-border;
+	box-sizing: border-box;
+	width: 1.25rem;
+	height: 1.25rem;
+
+	&::after {
+		@extend %orc-corner-full;
+		@extend %pseudo-element;
+		width: 0.625rem;
+		height: 0.625rem;
+	}
+}

@@ -8,7 +8,7 @@ import {MatBottomSheet} from '@angular/material/bottom-sheet';
 import {BitcoinBlockchainInfo} from '@client/modules/bitcoin/classes/bitcoin-blockchain-info.class';
 import {BitcoinNetworkInfo} from '@client/modules/bitcoin/classes/bitcoin-network-info.class';
 import {BitcoinBlock} from '@client/modules/bitcoin/classes/bitcoin-block.class';
-import {BitcoinTransaction} from '@client/modules/bitcoin/classes/bitcoin-transaction.class';
+import {BitcoinMempoolInfo} from '@client/modules/bitcoin/classes/bitcoin-mempool-info.class';
 import {BitcoinBlockTemplate} from '@client/modules/bitcoin/classes/bitcoin-block-template.class';
 import {BitcoinTransactionFeeEstimate} from '@client/modules/bitcoin/classes/bitcoin-transaction-fee-estimate.class';
 import {BitcoinOraclePrice} from '@client/modules/bitcoin/classes/bitcoin-oracle-price.class';
@@ -40,7 +40,7 @@ export class IndexSubsectionDashboardBitcoinEnabledComponent implements OnInit {
 	public block = input.required<BitcoinBlock | null>();
 	public block_template = input.required<BitcoinBlockTemplate | null>();
 	public network_info = input.required<BitcoinNetworkInfo | null>();
-	public mempool = input.required<BitcoinTransaction[]>();
+	public mempool_info = input.required<BitcoinMempoolInfo | null>();
 	public txfee_estimate = input.required<BitcoinTransactionFeeEstimate | null>();
 	public lightning_accounts = input.required<LightningAccount[]>();
 	public taproot_assets = input.required<TaprootAssets>();

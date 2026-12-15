@@ -94,7 +94,7 @@ test.describe('index-subsection-crew — invite CRUD', {tag: '@canary'}, () => {
 	test.describe.configure({mode: 'serial'});
 
 	test('create → edit → delete an invite, verified against Orchard`s invites table', async ({page}, testInfo) => {
-		const config = getConfig(testInfo.project.name.replace(/ \(reader\)$/, '').replace(/:\d+$/, ''));
+		const config = getConfig(testInfo.project.name);
 		// The two labels share the run-unique timestamp but neither is a
 		// substring of the other — `hasText` is a substring match, so an
 		// `-edited` suffix on PROBE would make "old label gone" unprovable

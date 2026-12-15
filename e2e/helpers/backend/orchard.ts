@@ -289,4 +289,60 @@ export const orchard = {
 			return {name, role, active: parseSqlBoolean(active), label: nullable(label)};
 		});
 	},
+
+	/** Spendable ecash a user's wallet holds in `unit`: the sum of its READY proofs. */
+	ecashBalance(config: ConfigInfo, username: string, unit: string): number {
+		const out = orchardDbQuery(
+			config,
+			`SELECT COALESCE(SUM(p.amount), 0) FROM cashu_wallet_proofs p JOIN users u ON u.id = p.user_id
+			 WHERE u.name = '${sqlEscape(username)}' AND p.unit = '${sqlEscape(unit)}' AND p.state = 'READY'`,
+		);
+		return parseInt(out, 10);
+	},
+
+	/** The keyset of a user's newest proof in `unit`; throws before the wallet holds any. */
+	ecashNewestKeyset(config: ConfigInfo, username: string, unit: string): string {
+		const out = orchardDbQuery(
+			config,
+			`SELECT p.keyset_id FROM cashu_wallet_proofs p JOIN users u ON u.id = p.user_id
+			 WHERE u.name = '${sqlEscape(username)}' AND p.unit = '${sqlEscape(unit)}' ORDER BY p.created_at DESC LIMIT 1`,
+		);
+		if (out === '') throw new Error(`${username} holds no ${unit} proofs yet`);
+		return out;
+	},
+
+	/** Ecash the mint still counts unspent for a user on `keyset_id`: READY proofs plus HELD ones in tokens not yet claimed. */
+	ecashUnspent(config: ConfigInfo, username: string, keyset_id: string): number {
+		const out = orchardDbQuery(
+			config,
+			`SELECT COALESCE(SUM(p.amount), 0) FROM cashu_wallet_proofs p JOIN users u ON u.id = p.user_id
+			 WHERE u.name = '${sqlEscape(username)}' AND p.keyset_id = '${sqlEscape(keyset_id)}' AND p.state IN ('READY', 'HELD')`,
+		);
+		return parseInt(out, 10);
+	},
+
+	/** A user's newest wallet operation of `type` (MINT, ISSUE, SEND, RECEIVE, MELT), or null. */
+	latestWalletOperation(
+		config: ConfigInfo,
+		username: string,
+		type: string,
+	): {id: string; state: string; amount: number; fee: number | null; quote_id: string | null} | null {
+		const out = orchardDbQuery(
+			config,
+			`SELECT o.id, o.state, o.amount, o.fee, o.quote_id FROM cashu_wallet_operations o JOIN users u ON u.id = o.user_id
+			 WHERE u.name = '${sqlEscape(username)}' AND o.type = '${sqlEscape(type)}' ORDER BY o.created_at DESC, o.rowid DESC LIMIT 1`,
+		);
+		if (out === '') return null;
+		const [id, state, amount, fee, quote_id] = cells(out);
+		return {id, state, amount: parseInt(amount, 10), fee: intOrNull(fee), quote_id: nullable(quote_id)};
+	},
+
+	/** Whether a user has confirmed writing down their wallet seed; false with no seed yet. */
+	walletSeedBackedUp(config: ConfigInfo, username: string): boolean {
+		const out = orchardDbQuery(
+			config,
+			`SELECT s.backed_up_at IS NOT NULL FROM cashu_wallet_seed s JOIN users u ON u.id = s.user_id WHERE u.name = '${sqlEscape(username)}'`,
+		);
+		return out !== '' && parseSqlBoolean(out);
+	},
 };

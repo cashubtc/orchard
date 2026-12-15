@@ -1,7 +1,7 @@
 export type CashuMintInfo = {
 	name: string;
 	pubkey: string;
-	version: string;
+	version?: string;
 	description: string;
 	description_long: string;
 	contact: CashuContact[];
@@ -85,6 +85,7 @@ export type CashuNut4Method = {
 
 export type CashuNut4MethodOptions = {
 	confirmations?: number;
+	description?: boolean;
 };
 
 export type CashuNut5Method = {
@@ -93,6 +94,11 @@ export type CashuNut5Method = {
 	amountless?: boolean;
 	min_amount?: number;
 	max_amount?: number;
+	options?: CashuNut5MethodOptions;
+};
+
+export type CashuNut5MethodOptions = {
+	amountless?: boolean;
 };
 
 export type CashuNut15Method = {

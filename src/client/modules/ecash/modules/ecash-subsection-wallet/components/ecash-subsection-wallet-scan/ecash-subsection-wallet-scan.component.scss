@@ -1,0 +1,7 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+.ecash-scan-paste {
+	@extend %w-full;
+	@extend %h-3;
+}

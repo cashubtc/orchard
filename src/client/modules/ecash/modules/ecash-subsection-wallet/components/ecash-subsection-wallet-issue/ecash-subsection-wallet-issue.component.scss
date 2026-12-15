@@ -1,0 +1,21 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+.ecash-issue-solvency {
+	@extend %w-full;
+	@extend %overflow-hidden;
+}
+
+.ecash-issue-note {
+	@extend %flex;
+	@extend %flex-items-center;
+	@extend %flex-gap-0-5;
+	@extend %p-1;
+	@extend %orc-corner-large;
+	@extend %orc-surface-container-bg;
+}
+
+.ecash-issue-submit {
+	@extend %w-full;
+	@extend %h-3;
+}

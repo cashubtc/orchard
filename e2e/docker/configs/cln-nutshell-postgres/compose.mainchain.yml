@@ -8,7 +8,7 @@ volumes:
 
 services:
   bitcoind-mainchain:
-    image: polarlightning/bitcoind:${BITCOIND_VERSION}
+    image: bitcoin/bitcoin:${BITCOIND_VERSION}
     container_name: cln-nutshell-postgres-bitcoind-mainchain
     restart: on-failure
     networks: [net]
@@ -54,7 +54,7 @@ services:
   # /snapshot is also mounted here so the script's preflight can fail early
   # with a clear message when the host forgot e2e:bootstrap-mainchain.
   setup-mainchain:
-    image: polarlightning/bitcoind:${BITCOIND_VERSION}
+    image: bitcoin/bitcoin:${BITCOIND_VERSION}
     container_name: cln-nutshell-postgres-setup-mainchain
     networks: [net]
     depends_on:

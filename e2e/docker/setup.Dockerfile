@@ -1,2 +1,3 @@
-FROM alpine:3.20
+ARG ALPINE_VERSION
+FROM alpine:${ALPINE_VERSION}
 RUN apk add --no-cache curl jq xxd docker-cli

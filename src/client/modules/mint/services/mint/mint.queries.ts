@@ -1,11 +1,13 @@
-export const MINT_INFO_QUERY = `{
-    mint_info{
+/** Every field of a mint's info; shared with the wallet's mints, which carry their own info */
+export const MINT_INFO_FIELDS = `
         name
         pubkey
         version
         description
         description_long
+        motd
         icon_url
+        tos_url
         urls
         time
 		contact{
@@ -23,6 +25,7 @@ export const MINT_INFO_QUERY = `{
 					max_amount
 					options {
 						confirmations
+						description
 					}
 				}
 			}
@@ -34,6 +37,9 @@ export const MINT_INFO_QUERY = `{
 					amountless
 					min_amount
 					max_amount
+					options {
+						amountless
+					}
 				}
 			}
 			nut7{
@@ -99,7 +105,10 @@ export const MINT_INFO_QUERY = `{
 				max_batch_size
 				methods
 			}
-        }
+        }`;
+
+export const MINT_INFO_QUERY = `{
+    mint_info{${MINT_INFO_FIELDS}
   	}
 }`;
 
@@ -134,6 +143,25 @@ query MintBalances($keyset_id: String) {
         balance
     	keyset
     }
+}`;
+
+export const MINT_RESERVES_QUERY = `{
+	mint_reserves {
+		liabilities {
+			unit
+			amount
+		}
+		sources {
+			source
+			status
+			amount
+			error_code
+			error_details
+			selected
+		}
+		reserves
+		partial
+	}
 }`;
 
 export const MINT_KEYSETS_QUERY = `{

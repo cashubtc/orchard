@@ -12,6 +12,7 @@ import {
 	signal,
 	computed,
 	WritableSignal,
+	inject,
 } from '@angular/core';
 import {ActivatedRoute, Router} from '@angular/router';
 import {BreakpointObserver, Breakpoints} from '@angular/cdk/layout';
@@ -41,10 +42,14 @@ import {DeviceType} from '@client/modules/layout/types/device.types';
 import {BitcoinOraclePrice} from '@client/modules/bitcoin/classes/bitcoin-oracle-price.class';
 import {DateRangePreset} from '@client/modules/form/types/form-daterange.types';
 import {resolveDateRangePreset} from '@client/modules/form/helpers/form-daterange.helpers';
+import {EventService} from '@client/modules/event/services/event/event.service';
+import {EventData} from '@client/modules/event/classes/event-data.class';
+import {getRequestErrorMessage} from '@client/modules/error/helpers/error.helpers';
 /* Native Dependencies */
 import {MintService} from '@client/modules/mint/services/mint/mint.service';
 import {MintBalance} from '@client/modules/mint/classes/mint-balance.class';
 import {MintKeyset} from '@client/modules/mint/classes/mint-keyset.class';
+import {MintReserves} from '@client/modules/mint/classes/mint-reserves.class';
 import {MintInfo} from '@client/modules/mint/classes/mint-info.class';
 import {MintWatchdogStatus} from '@client/modules/mint/classes/mint-watchdog-status.class';
 import {MintKeysetCount} from '@client/modules/mint/classes/mint-keyset-count.class';
@@ -53,7 +58,7 @@ import {MintAnalytic} from '@client/modules/mint/classes/mint-analytic.class';
 import {MintActivitySummary} from '@client/modules/mint/classes/mint-activity-summary.class';
 import {ChartType} from '@client/modules/mint/enums/chart-type.enum';
 /* Shared Dependencies */
-import {AssistantToolName, AnalyticsInterval, MintActivityPeriod} from '@shared/generated.types';
+import {AssistantToolName, AnalyticsInterval, MintActivityPeriod, MintReserveSource, SettingKey} from '@shared/generated.types';
 
 enum NavSummary {
 	Mint = 'summary1',
@@ -81,6 +86,8 @@ type ChartKey = 'balance_sheet' | 'mints' | 'melts' | 'swaps' | 'fee_revenue' | 
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MintSubsectionDashboardComponent implements OnInit, OnDestroy {
+	private readonly eventService = inject(EventService);
+
 	@ViewChildren('summary1,summary2,nav1,nav2,nav3,nav4,nav5,nav6') nav_elements!: QueryList<ElementRef>;
 	@ViewChild('summary_container', {static: false}) summary_container!: ElementRef;
 	@ViewChild('chart_container', {static: false}) chart_container!: ElementRef;
@@ -121,7 +128,6 @@ export class MintSubsectionDashboardComponent implements OnInit, OnDestroy {
 	public mint_type!: string;
 	public loading_static_data: boolean = true;
 
-	public errors_lightning: OrchardError[] = [];
 	// charts
 	public page_settings: WritableSignal<NonNullableMintDashboardSettings>;
 	public summary_nav_items: Record<NavSummary, NavTertiaryItem> = {
@@ -150,10 +156,12 @@ export class MintSubsectionDashboardComponent implements OnInit, OnDestroy {
 	public loading_mint = signal<boolean>(true);
 	public loading_mint_icon = signal<boolean>(true);
 	public loading_bitcoin = signal<boolean>(false);
-	public loading_lightning = signal<boolean>(false);
+	public loading_mint_reserves = signal<boolean>(true);
+	public errors_mint_reserves = signal<OrchardError[]>([]);
 	public bitcoin_oracle_price = signal<BitcoinOraclePrice | null>(null);
 	public bitcoin_oracle_price_map = signal<Map<number, number> | null>(null);
 	public mint_icon_data = signal<string | null>(null);
+	public mint_reserves = signal<MintReserves | null>(null);
 	public activity_summary = signal<MintActivitySummary | null>(null);
 	public loading_activity = signal<boolean>(true);
 	public error_activity = signal<boolean>(false);
@@ -208,6 +216,7 @@ export class MintSubsectionDashboardComponent implements OnInit, OnDestroy {
 	async ngOnInit(): Promise<void> {
 		this.initMintConnections();
 		this.setMintIcon();
+		this.subscriptions.add(this.getMintReservesSubscription());
 		this.orchardOptionalInit();
 		if (this.mint_type === 'nutshell') this.getMintWatchdogStatus();
 		this.loadActivitySummary(MintActivityPeriod.Day);
@@ -227,7 +236,6 @@ export class MintSubsectionDashboardComponent implements OnInit, OnDestroy {
 			this.subscriptions.add(this.getBitcoinOraclePriceMapSubscription());
 		}
 		if (this.lightning_enabled) {
-			this.loading_lightning.set(true);
 			this.subscriptions.add(this.getLightningBalanceSubscription());
 		}
 	}
@@ -317,6 +325,23 @@ export class MintSubsectionDashboardComponent implements OnInit, OnDestroy {
 		});
 	}
 
+	/** Loads the reserves backing the mint for the balance sheet */
+	private getMintReservesSubscription(): Subscription {
+		this.loading_mint_reserves.set(true);
+		this.errors_mint_reserves.set([]);
+		return this.mintService
+			.loadMintReserves()
+			.pipe(
+				tap((reserves) => this.mint_reserves.set(reserves)),
+				catchError((error) => {
+					this.errors_mint_reserves.set(error.errors);
+					return EMPTY;
+				}),
+				finalize(() => this.loading_mint_reserves.set(false)),
+			)
+			.subscribe();
+	}
+
 	private getLightningBalanceSubscription(): Subscription {
 		return this.lightningService
 			.loadLightningBalance()
@@ -325,14 +350,7 @@ export class MintSubsectionDashboardComponent implements OnInit, OnDestroy {
 					this.lightning_balance = balance;
 					this.cdr.detectChanges();
 				}),
-				catchError((error) => {
-					this.errors_lightning = error.errors;
-					this.cdr.detectChanges();
-					return EMPTY;
-				}),
-				finalize(() => {
-					this.loading_lightning.set(false);
-				}),
+				catchError(() => EMPTY),
 			)
 			.subscribe();
 	}
@@ -630,6 +648,20 @@ export class MintSubsectionDashboardComponent implements OnInit, OnDestroy {
 
 	public onNavigate(route: string): void {
 		this.router.navigate([`/${route}`]);
+	}
+
+	/** Saves the reserve sources, then reloads reserves */
+	public onReserveSourcesChange(sources: MintReserveSource[]): void {
+		this.settingAppService.updateSettings([SettingKey.MintReserveSources], [JSON.stringify(sources)]).subscribe({
+			next: () => {
+				this.mintService.clearSolvencyCache();
+				this.subscriptions.add(this.getMintReservesSubscription());
+			},
+			error: (error: unknown) => {
+				const message = getRequestErrorMessage(error);
+				if (message) this.eventService.registerEvent(new EventData({type: 'ERROR', message}));
+			},
+		});
 	}
 
 	/* *******************************************************

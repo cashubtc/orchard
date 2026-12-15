@@ -31,15 +31,14 @@
  *   - chip set: 16 chips in schema order, dot palette per
  *     `getNutStatus()`'s rules (active for NUT-04/05 not-disabled,
  *     enabled for any other supported NUT, disabled for `null`)
- *   - supported methods: one mat-chip per distinct `method` across
- *     `nut4.methods` + `nut5.methods` (deduped, first-seen order),
- *     labelled by the `orc-mint-general-payment-method` badge
- *     (BOLT 11 / BOLT 12 / ONCHAIN, raw string fallback). Replaced
- *     the old "Minting/Melting enabled|disabled" pills, whose state
- *     was redundant with the NUT-04/05 chip dot palette.
- *   - limit rows: one row per `nut4.methods[]` / `nut5.methods[]` entry,
- *     each rendering `orc-graphic-asset` for the unit, an
- *     `orc-mint-general-payment-method` badge for the method, and the
+ *   - supported methods: one `orc-cashu-method-chips` chip per distinct
+ *     `method` across `nut4.methods` + `nut5.methods` (deduped, first-seen
+ *     order), labelled BOLT 11 / BOLT 12 / ONCHAIN, else the method in
+ *     capitals. Replaced the old "Minting/Melting enabled|disabled" pills,
+ *     whose state was redundant with the NUT-04/05 chip dot palette.
+ *   - limit rows (`orc-cashu-limits`): one row per `nut4.methods[]` /
+ *     `nut5.methods[]` entry, each rendering `orc-graphic-asset` for the
+ *     unit, an `orc-cashu-payment-method` badge for the method, and the
  *     min → max numeric range (with `1` / `∞` fallbacks for null).
  *     cdk fixtures publish multiple methods per direction (bolt11 +
  *     bolt12 + onchain, plus paypal and a usd unit on fake-cdk), so
@@ -61,7 +60,8 @@ import {test, expect, type Locator, type Page} from '@playwright/test';
 
 import {getConfig} from '@e2e/helpers/config';
 import {mint} from '@e2e/helpers/backend';
-import type {MintNutLimitBlock, MintNutLimitMethod, MintNutsBlock} from '@e2e/types/mint';
+import {methodLabel} from '@e2e/helpers/ui/payment-method';
+import type {MintNutLimitMethod, MintNutsBlock} from '@e2e/types/mint';
 
 async function openConfigCard(page: Page): Promise<Locator> {
 	// Only one mount: the /mint subsection dashboard. Scope by selector
@@ -80,7 +80,7 @@ async function openConfigCard(page: Page): Promise<Locator> {
 /** Mirror of the component's `getNutStatus` (mint-general-config.component.ts:81)
  *  — returns the same `GraphicStatusState` string the chip dot's class is
  *  driven from, given a NUT number and the raw value the daemon emitted
- *  under `info.nuts[`nut${N}`]`. Tests read this side-by-side with the
+ *  under `info.nuts[N]`. Tests read this side-by-side with the
  *  daemon truth and assert the chip's `.indicator-circle` carries the
  *  matching class. */
 function expectedNutStatus(num: number, nut: unknown): 'inactive' | 'active' | 'disabled' | 'enabled' {
@@ -114,23 +114,14 @@ const STATUS_BG_CLASS: Record<ReturnType<typeof expectedNutStatus>, string> = {
 const ORCHARD_NUTS = [4, 5, 7, 8, 9, 10, 11, 12, 14, 15, 17, 19, 20, 21, 22, 29] as const;
 
 /** One entry per schema-known NUT, paired with whatever value the daemon
- *  published under that key in `/v1/info`. Daemon keys may be raw cashu
- *  numerics (`"4"`) or Orchard `nutN` form — both are accepted. NUTs the
+ *  published under that key in `/v1/info`. NUTs the
  *  daemon doesn't publish surface as `value: null`, mirroring how the
  *  GraphQL resolver fills missing fields and how the component's
  *  `getNutStatus(num, null)` interprets them as `'disabled'`. Always
  *  returns `ORCHARD_NUTS.length` entries (never filters), so chip-count
  *  and chip-order assertions are stable across daemons. */
 function nutEntries(nuts: MintNutsBlock | undefined): Array<{number: number; value: unknown}> {
-	const by_number = new Map<number, unknown>();
-	if (nuts) {
-		for (const [key, value] of Object.entries(nuts)) {
-			const m = key.match(/^(?:nut)?(\d+)$/);
-			if (!m) continue;
-			by_number.set(parseInt(m[1], 10), value);
-		}
-	}
-	return ORCHARD_NUTS.map((n) => ({number: n, value: by_number.has(n) ? by_number.get(n) : null}));
+	return ORCHARD_NUTS.map((n) => ({number: n, value: nuts?.[n] ?? null}));
 }
 
 /** Strip non-digits to recover the integer the daemon stored. The
@@ -148,26 +139,12 @@ function amountFromText(text: string | null | undefined): number {
  *  `max_amount`; the assertions below feed `expected*Display(method)`
  *  to compare apples-to-apples. */
 async function readLimitRow(row: Locator): Promise<{min: number; max: number | '∞'}> {
-	const min_text = (await row.locator('.limit-range-min').textContent()) ?? '';
-	const max_text = (await row.locator('.limit-range-max').textContent()) ?? '';
+	const min_text = (await row.getByTestId('cashu-limits-min').textContent()) ?? '';
+	const max_text = (await row.getByTestId('cashu-limits-max').textContent()) ?? '';
 	return {
 		min: amountFromText(min_text),
 		max: max_text.trim() === '∞' ? '∞' : amountFromText(max_text),
 	};
-}
-
-/** Pull a specific NUT block by number from the daemon's `/v1/info`,
- *  accepting both cashu-spec numeric keys and Orchard-schema `nutN`
- *  keys. Used for NUT-04 / NUT-05 fetches where the test needs the full
- *  `MintNutLimitBlock` (disabled flag + methods) rather than a raw
- *  `unknown`. Returns undefined if the daemon doesn't publish the NUT. */
-function nutBlock(nuts: MintNutsBlock | undefined, num: number): MintNutLimitBlock | undefined {
-	if (!nuts) return undefined;
-	const direct = nuts[String(num)] ?? nuts[`nut${num}`];
-	if (!direct || typeof direct !== 'object') return undefined;
-	const obj = direct as Record<string, unknown>;
-	if (typeof obj.disabled !== 'boolean' || !Array.isArray(obj.methods)) return undefined;
-	return obj as unknown as MintNutLimitBlock;
 }
 
 function expectedMinDisplay(method: MintNutLimitMethod): number {
@@ -175,17 +152,6 @@ function expectedMinDisplay(method: MintNutLimitMethod): number {
 }
 function expectedMaxDisplay(method: MintNutLimitMethod): number | '∞' {
 	return method.max_amount ?? '∞';
-}
-
-/** Map `bolt11` → `BOLT 11`, `bolt12` → `BOLT 12`, `onchain` → `ONCHAIN`,
- *  anything else (e.g. fakewallet's `paypal`) → the raw method string.
- *  Mirrors `mint-general-payment-method`'s template `@switch` so the
- *  assertion is unambiguous. */
-function expectedMethodLabel(method: string): string {
-	if (method === 'bolt11') return 'BOLT 11';
-	if (method === 'bolt12') return 'BOLT 12';
-	if (method === 'onchain') return 'ONCHAIN';
-	return method;
 }
 
 /** Map a unit string to the `orc-graphic-asset` class the disc carries.
@@ -301,8 +267,8 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 		// instead. This test pins the live `active` branch on every stack.
 		const config = getConfig(testInfo.project.name);
 		const info = mint.getInfo(config);
-		const nut4 = nutBlock(info.nuts, 4);
-		const nut5 = nutBlock(info.nuts, 5);
+		const nut4 = info.nuts?.['4'];
+		const nut5 = info.nuts?.['5'];
 		test.skip(!nut4 || !nut5, 'daemon does not publish nut4 or nut5');
 		test.skip(nut4!.disabled || nut5!.disabled, 'fixture toggles disabled: true — covered in karma');
 
@@ -335,76 +301,79 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 	});
 
 	test('supported-methods chip set lists the deduped union of nut4/nut5 methods', async ({page}, testInfo) => {
-		// The card renders one mat-chip per distinct `method` string across
+		// The card renders one method chip per distinct `method` string across
 		// `nut4.methods` then `nut5.methods`, in first-seen order (the
 		// component dedupes via `new Set`). This block replaced the old
 		// "Minting/Melting enabled" pills — the pill state was redundant
 		// with the NUT-04/05 chip dot palette asserted above.
 		const config = getConfig(testInfo.project.name);
-		const info = mint.getInfo(config);
-		const methods = [...(nutBlock(info.nuts, 4)?.methods ?? []), ...(nutBlock(info.nuts, 5)?.methods ?? [])];
+		// fresh: the mutation spec's saves re-append methods, so a cached order goes stale
+		const info = mint.getInfo(config, {fresh: true});
+		const methods = [...(info.nuts?.['4'].methods ?? []), ...(info.nuts?.['5'].methods ?? [])];
 		const expected = [...new Set(methods.map((m) => m.method))];
 		test.skip(expected.length === 0, 'daemon publishes no nut4/nut5 methods — chip set collapses');
 
 		const card = await openConfigCard(page);
-		const chips = card.getByText('Supported Methods', {exact: true}).locator('..').locator('mat-chip');
+		const chips = card.getByText('Supported Methods', {exact: true}).locator('..').getByTestId('cashu-method-chip');
 		await expect(chips).toHaveCount(expected.length);
 		for (let i = 0; i < expected.length; i++) {
-			await expect(chips.nth(i)).toContainText(expectedMethodLabel(expected[i]));
+			await expect(chips.nth(i)).toContainText(methodLabel(expected[i]));
 		}
 	});
 
 	test('renders one minting-limit row per `nut4.methods[]` entry', async ({page}, testInfo) => {
 		const config = getConfig(testInfo.project.name);
 		const info = mint.getInfo(config);
-		const nut4 = nutBlock(info.nuts, 4);
+		const nut4 = info.nuts?.['4'];
 		test.skip(!nut4 || nut4.methods.length === 0, 'daemon publishes no nut4 methods — limits column collapses');
 
 		const card = await openConfigCard(page);
 		await expect(card.getByText('Minting Limits', {exact: true})).toBeVisible();
 		// The two columns share the `.orc-high-card.p-0-5.p-h-1` row class
-		// inside `.flex-1`. Scope by the "Minting Limits" caption's parent.
+		// inside `.cashu-limits-column`. Scope by the "Minting Limits" caption's parent.
 		const minting_col = card.getByText('Minting Limits', {exact: true}).locator('..');
-		await expect(minting_col.locator('.limit-range')).toHaveCount(nut4!.methods.length);
+		await expect(minting_col.getByTestId('cashu-limits-row')).toHaveCount(nut4!.methods.length);
 	});
 
 	test('renders one melting-limit row per `nut5.methods[]` entry', async ({page}, testInfo) => {
 		const config = getConfig(testInfo.project.name);
 		const info = mint.getInfo(config);
-		const nut5 = nutBlock(info.nuts, 5);
+		const nut5 = info.nuts?.['5'];
 		test.skip(!nut5 || nut5.methods.length === 0, 'daemon publishes no nut5 methods — limits column collapses');
 
 		const card = await openConfigCard(page);
 		await expect(card.getByText('Melting Limits', {exact: true})).toBeVisible();
 		const melting_col = card.getByText('Melting Limits', {exact: true}).locator('..');
-		await expect(melting_col.locator('.limit-range')).toHaveCount(nut5!.methods.length);
+		await expect(melting_col.getByTestId('cashu-limits-row')).toHaveCount(nut5!.methods.length);
 	});
 
 	test('minting-limit row badge matches the daemon method (BOLT 11 etc.)', async ({page}, testInfo) => {
 		const config = getConfig(testInfo.project.name);
-		const info = mint.getInfo(config);
-		const nut4 = nutBlock(info.nuts, 4);
+		// fresh: the mutation spec's saves re-append methods, so a cached order goes stale
+		const info = mint.getInfo(config, {fresh: true});
+		const nut4 = info.nuts?.['4'];
 		test.skip(!nut4 || nut4.methods.length === 0, 'daemon publishes no nut4 methods');
 
 		const card = await openConfigCard(page);
 		const minting_col = card.getByText('Minting Limits', {exact: true}).locator('..');
-		const badges = minting_col.locator('orc-mint-general-payment-method');
+		const badges = minting_col.locator('orc-cashu-payment-method');
 		for (let i = 0; i < nut4!.methods.length; i++) {
-			await expect(badges.nth(i)).toContainText(expectedMethodLabel(nut4!.methods[i].method));
+			await expect(badges.nth(i)).toContainText(methodLabel(nut4!.methods[i].method));
 		}
 	});
 
 	test('melting-limit row badge matches the daemon method (BOLT 11 etc.)', async ({page}, testInfo) => {
 		const config = getConfig(testInfo.project.name);
-		const info = mint.getInfo(config);
-		const nut5 = nutBlock(info.nuts, 5);
+		// fresh: the mutation spec's saves re-append methods, so a cached order goes stale
+		const info = mint.getInfo(config, {fresh: true});
+		const nut5 = info.nuts?.['5'];
 		test.skip(!nut5 || nut5.methods.length === 0, 'daemon publishes no nut5 methods');
 
 		const card = await openConfigCard(page);
 		const melting_col = card.getByText('Melting Limits', {exact: true}).locator('..');
-		const badges = melting_col.locator('orc-mint-general-payment-method');
+		const badges = melting_col.locator('orc-cashu-payment-method');
 		for (let i = 0; i < nut5!.methods.length; i++) {
-			await expect(badges.nth(i)).toContainText(expectedMethodLabel(nut5!.methods[i].method));
+			await expect(badges.nth(i)).toContainText(methodLabel(nut5!.methods[i].method));
 		}
 	});
 
@@ -413,9 +382,10 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 		// their own disc, and anything else — fake-cdk-postgres's `ora` — to
 		// `graphic-asset-custom`.
 		const config = getConfig(testInfo.project.name);
-		const info = mint.getInfo(config);
-		const nut4 = nutBlock(info.nuts, 4);
-		const nut5 = nutBlock(info.nuts, 5);
+		// fresh: the mutation spec's saves re-append methods, so a cached order goes stale
+		const info = mint.getInfo(config, {fresh: true});
+		const nut4 = info.nuts?.['4'];
+		const nut5 = info.nuts?.['5'];
 		test.skip(!nut4 || nut4.methods.length === 0, 'daemon publishes no nut4 methods');
 
 		const card = await openConfigCard(page);
@@ -442,13 +412,14 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 		// `amountFromText` strips formatting so the assertion is locale- and
 		// glyph/code-currency-display-independent.
 		const config = getConfig(testInfo.project.name);
-		const info = mint.getInfo(config);
-		const nut4 = nutBlock(info.nuts, 4);
+		// fresh: the mutation spec's saves re-append methods and change limits
+		const info = mint.getInfo(config, {fresh: true});
+		const nut4 = info.nuts?.['4'];
 		test.skip(!nut4 || nut4.methods.length === 0, 'daemon publishes no nut4 methods');
 
 		const card = await openConfigCard(page);
 		const minting_col = card.getByText('Minting Limits', {exact: true}).locator('..');
-		const rows = minting_col.locator('.limit-range');
+		const rows = minting_col.getByTestId('cashu-limits-row');
 		for (let i = 0; i < nut4!.methods.length; i++) {
 			const {min, max} = await readLimitRow(rows.nth(i));
 			expect(min).toBe(expectedMinDisplay(nut4!.methods[i]));
@@ -458,13 +429,14 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 
 	test('melting-limit row min/max amounts match the daemon (∞ for null max, 1 for null min)', async ({page}, testInfo) => {
 		const config = getConfig(testInfo.project.name);
-		const info = mint.getInfo(config);
-		const nut5 = nutBlock(info.nuts, 5);
+		// fresh: the mutation spec's saves re-append methods and change limits
+		const info = mint.getInfo(config, {fresh: true});
+		const nut5 = info.nuts?.['5'];
 		test.skip(!nut5 || nut5.methods.length === 0, 'daemon publishes no nut5 methods');
 
 		const card = await openConfigCard(page);
 		const melting_col = card.getByText('Melting Limits', {exact: true}).locator('..');
-		const rows = melting_col.locator('.limit-range');
+		const rows = melting_col.getByTestId('cashu-limits-row');
 		for (let i = 0; i < nut5!.methods.length; i++) {
 			const {min, max} = await readLimitRow(rows.nth(i));
 			expect(min).toBe(expectedMinDisplay(nut5!.methods[i]));
@@ -484,13 +456,13 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 		// silently leaves the `[style.width.%]` binding unbound.
 		const config = getConfig(testInfo.project.name);
 		const info = mint.getInfo(config);
-		const nut4 = nutBlock(info.nuts, 4);
-		const nut5 = nutBlock(info.nuts, 5);
+		const nut4 = info.nuts?.['4'];
+		const nut5 = info.nuts?.['5'];
 		test.skip(!nut4 || nut4.methods.length === 0, 'daemon publishes no nut4 methods');
 
 		// `== null` throughout: cdk publishes unbounded maxes as literal
 		// `null`, nutshell omits the key entirely (`undefined`). The
-		// component normalizes both to `null` in `mapMethodLimits` before
+		// component normalizes both to `null` in `toLimits` before
 		// `getTrackWidthPercent` runs, so the mirror must too.
 		const max_by_unit = new Map<string, number | null>();
 		for (const method of [...nut4!.methods, ...(nut5?.methods ?? [])]) {
@@ -509,7 +481,7 @@ test.describe('mint-general-config card', {tag: '@mint'}, () => {
 		const columns: {label: string; methods: MintNutLimitMethod[]}[] = [{label: 'Minting Limits', methods: nut4!.methods}];
 		if (nut5 && nut5.methods.length > 0) columns.push({label: 'Melting Limits', methods: nut5.methods});
 		for (const column of columns) {
-			const bars = card.getByText(column.label, {exact: true}).locator('..').locator('.limit-range-bar');
+			const bars = card.getByText(column.label, {exact: true}).locator('..').getByTestId('cashu-limits-bar');
 			for (let i = 0; i < column.methods.length; i++) {
 				const style = (await bars.nth(i).getAttribute('style')) ?? '';
 				const width = parseFloat(/width:\s*([\d.]+)%/.exec(style)?.[1] ?? 'NaN');

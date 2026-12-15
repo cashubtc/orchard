@@ -2,16 +2,28 @@
 import {Injectable, signal, computed} from '@angular/core';
 import {toObservable} from '@angular/core/rxjs-interop';
 import {HttpClient} from '@angular/common/http';
-import {Router} from '@angular/router';
 /* Vendor Dependencies */
-import {Observable, catchError, Subject, BehaviorSubject, of, map, tap, switchMap, throwError, shareReplay, finalize} from 'rxjs';
+import {
+	Observable,
+	catchError,
+	Subject,
+	Subscription,
+	BehaviorSubject,
+	of,
+	map,
+	tap,
+	switchMap,
+	throwError,
+	shareReplay,
+	finalize,
+} from 'rxjs';
 import {v4 as uuidv4} from 'uuid';
 /* Application Dependencies */
 import {CacheService} from '@client/modules/cache/services/cache/cache.service';
 import {ApiService} from '@client/modules/api/services/api/api.service';
+import {ApiSocketService} from '@client/modules/api/services/api-socket/api-socket.service';
 import {SettingDeviceService} from '@client/modules/settings/services/setting-device/setting-device.service';
-import {AuthService} from '@client/modules/auth/services/auth/auth.service';
-import {getApiQuery, hasGqlWsErrorCode} from '@client/modules/api/helpers/api.helpers';
+import {getApiQuery} from '@client/modules/api/helpers/api.helpers';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
 import {OrchardRes} from '@client/modules/api/types/api.types';
 /* Native Dependencies */
@@ -86,7 +98,7 @@ export class AiService {
 
 	public readonly staged_assistant = computed(() => this.override_assistant() ?? this.route_assistant());
 
-	private dispose_subscription?: () => void;
+	private socket_subscription?: Subscription;
 	private subscription_id?: string | null;
 	private conversation_subject = new Subject<AiChatConversation | null>();
 	private message_subject = new Subject<AiChatChunk>();
@@ -111,9 +123,8 @@ export class AiService {
 	constructor(
 		private cacheService: CacheService,
 		private apiService: ApiService,
+		private apiSocketService: ApiSocketService,
 		private settingDeviceService: SettingDeviceService,
-		private authService: AuthService,
-		private router: Router,
 		private http: HttpClient,
 	) {
 		this.agent_tools_subject = this.cacheService.createCache<OrchardAgentTool[]>(this.CACHE_KEYS.AI_AGENT_TOOLS, this.CACHE_DURATION);
@@ -166,31 +177,23 @@ export class AiService {
 		this.conversation_subject.next(conversation);
 		const messages = conversation.getMessages();
 
-		this.dispose_subscription = this.apiService.gql_client.subscribe<AiChatResponse>(
-			getApiQuery(AI_CHAT_SUBSCRIPTION, {
-				ai_chat: {id: subscription_id, messages, model: ai_model, assistant},
-			}),
-			{
-				next: (response) => {
-					if (!response.data?.ai_chat) return;
-					const chunk = new AiChatChunk(response.data.ai_chat, subscription_id);
+		this.socket_subscription = this.apiSocketService
+			.subscribe<AiChatResponse>(AI_CHAT_SUBSCRIPTION, {ai_chat: {id: subscription_id, messages, model: ai_model, assistant}})
+			.subscribe({
+				next: (data) => {
+					if (!data.ai_chat) return;
+					const chunk = new AiChatChunk(data.ai_chat, subscription_id);
 					if (chunk.has_output) this.pending_assistant.set(false);
 					this.message_subject.next(chunk);
 					chunk.message.tool_calls?.forEach((tool_call) => this.toolcall_subject.next(tool_call));
 					if (chunk.done) this.closeAiSocket();
 				},
 				error: (error) => {
-					if (hasGqlWsErrorCode(error, 10002)) {
-						this.closeAiSocket();
-						this.retryAiSocket(assistant, content, context);
-						return;
-					}
 					console.error('Socket error:', error);
 					this.closeAiSocket();
 				},
 				complete: () => this.closeAiSocket(),
-			},
-		);
+			});
 	}
 
 	public abortAiSocket(id?: string): void {
@@ -216,13 +219,13 @@ export class AiService {
 	}
 
 	private closeAiSocket(): void {
-		const dispose = this.dispose_subscription;
-		if (!dispose) return;
-		this.dispose_subscription = undefined;
+		const subscription = this.socket_subscription;
+		if (!subscription) return;
+		this.socket_subscription = undefined;
 		this.subscription_id = null;
 		this.pending_assistant.set(false);
 		this.active_subject.next(false);
-		dispose();
+		subscription.unsubscribe();
 	}
 
 	public getAiHealth(): Observable<AiHealth> {
@@ -538,23 +541,6 @@ export class AiService {
 	private getFullContext(context: string, role: AiMessageRole): string {
 		if (role === AiMessageRole.System) return `## Initial Form State\n\n${context}`;
 		return `## Updated Form State\n\n${context}`;
-	}
-
-	private retryAiSocket(assistant: AiAssistant, content: string | null, context: string | undefined): void {
-		this.closeAiSocket();
-		this.authService
-			.refreshToken()
-			.pipe(
-				tap(() => {
-					this.openAiSocket(assistant, content, context);
-				}),
-				catchError((refresh_error) => {
-					this.authService.clearAuthCache();
-					this.router.navigate(['/auth']);
-					return throwError(() => refresh_error);
-				}),
-			)
-			.subscribe();
 	}
 
 	public clearConversation(): void {

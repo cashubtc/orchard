@@ -1,0 +1,25 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+// Held at the QR's size so the token loading in doesn't shift the screen
+.ecash-sent-token-qr {
+	@extend %flex;
+	@extend %flex-items-center;
+	@extend %flex-justify-center;
+	min-height: 15rem;
+}
+
+// Empty until the token is claimed, held at a line so Claimed rolls in without moving the facts
+.ecash-sent-token-status {
+	@extend %h-1-5;
+}
+
+.ecash-sent-token-submit {
+	@extend %w-full;
+	@extend %h-3;
+}
+
+.ecash-sent-token-reclaim {
+	@extend %flex-shrink-0;
+	@extend %h-3;
+}

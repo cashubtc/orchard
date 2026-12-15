@@ -1,5 +1,6 @@
 /* Application Dependencies */
-import {getUnitMeta, toDisplayAmountFor} from '@client/modules/local/helpers/unit.helpers';
+import {getUnitMeta, toDisplayAmountFor, toSatsFor} from '@client/modules/local/helpers/unit.helpers';
+import type {UnitMeta} from '@client/modules/local/types/unit.types';
 /* Vendor Dependencies */
 import {DateTime, DateTimeUnit} from 'luxon';
 /* Shared Dependencies */
@@ -93,7 +94,17 @@ export function getNextTimestamp(timestamp: number, interval: AnalyticsInterval)
 	return DateTime.fromSeconds(timestamp).plus({days: 1}).toSeconds();
 }
 
-/** Creates chart data points with optional cumulative summing and unit conversion */
+/** The value a chart plots: bitcoin units in sats so they share the bitcoin axis, other units in display units */
+export function toChartAmountFor(meta: UnitMeta, amount: number): number {
+	return toSatsFor(meta, amount) ?? toDisplayAmountFor(meta, amount);
+}
+
+/** The unit a chart plots a unit's amounts in, matching toChartAmountFor */
+export function getChartUnit(unit: string): string {
+	return getUnitMeta(unit).family === 'btc' ? 'sat' : unit;
+}
+
+/** Creates chart data points with optional cumulative summing, totalled in base units so rounding never accumulates */
 export function getAmountData(
 	unique_timestamps: number[],
 	data_keyed_by_timestamp: Record<number, number>,
@@ -103,10 +114,9 @@ export function getAmountData(
 	const meta = getUnitMeta(unit);
 	let running_sum = 0;
 	return unique_timestamps.map((timestamp) => {
-		const val = toDisplayAmountFor(meta, data_keyed_by_timestamp[timestamp] || 0);
-		if (!cumulative) return {x: timestamp * 1000, y: val};
-		running_sum += val;
-		return {x: timestamp * 1000, y: running_sum};
+		const amount = data_keyed_by_timestamp[timestamp] || 0;
+		running_sum += amount;
+		return {x: timestamp * 1000, y: toChartAmountFor(meta, cumulative ? running_sum : amount)};
 	});
 }
 
@@ -136,10 +146,11 @@ export function getTimeInterval(interval: AnalyticsInterval): DateTimeUnit {
 	return 'day';
 }
 
-/** Corrects the last data point with the live balance if it falls in the current period */
+/** Corrects the last data point with the live balance, given in the unit's base units, if it falls in the current period */
 export function correctLastPointWithLiveBalance(
 	data: {x: number; y: number}[],
 	live_balance: number | null,
+	unit: string,
 	interval: AnalyticsInterval,
 ): {x: number; y: number}[] {
 	if (data.length === 0 || live_balance === null) return data;
@@ -148,5 +159,5 @@ export function correctLastPointWithLiveBalance(
 	const time_unit = getTimeInterval(interval);
 	const current_period_start = DateTime.now().startOf(time_unit).toSeconds();
 	if (last_timestamp_sec !== current_period_start) return data;
-	return [...data.slice(0, -1), {x: last_point.x, y: live_balance}];
+	return [...data.slice(0, -1), {x: last_point.x, y: toChartAmountFor(getUnitMeta(unit), live_balance)}];
 }

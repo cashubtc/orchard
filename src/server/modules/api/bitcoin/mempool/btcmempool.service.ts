@@ -6,7 +6,7 @@ import {ErrorService} from '#server/modules/error/error.service';
 import {OrchardErrorCode} from '#server/modules/error/error.types';
 import {OrchardApiError} from '#server/modules/graphql/classes/orchard-error.class';
 /* Local Dependencies */
-import {OrchardBitcoinMempoolTransaction} from './btcmempool.model.js';
+import {OrchardBitcoinMempoolInfo} from './btcmempool.model.js';
 
 @Injectable()
 export class BitcoinMempoolService {
@@ -17,10 +17,10 @@ export class BitcoinMempoolService {
 		private errorService: ErrorService,
 	) {}
 
-	public async getBitcoinMempoolTransactions(tag: string = 'GET { bitcoin_mempool }'): Promise<OrchardBitcoinMempoolTransaction[]> {
+	public async getBitcoinMempoolInfo(tag: string = 'GET { bitcoin_mempool_info }'): Promise<OrchardBitcoinMempoolInfo> {
 		try {
-			const mempool = await this.bitcoinRpcService.getBitcoinMempool();
-			return Object.entries(mempool).map(([txid, tx]) => new OrchardBitcoinMempoolTransaction(tx, txid));
+			const info = await this.bitcoinRpcService.getBitcoinMempoolInfo();
+			return new OrchardBitcoinMempoolInfo(info);
 		} catch (error) {
 			const orchard_error = this.errorService.resolveError(this.logger, error, tag, {
 				errord: OrchardErrorCode.BitcoinRPCError,

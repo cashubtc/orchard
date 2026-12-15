@@ -1,0 +1,61 @@
+<div>
+	<div class="flex flex-justify-between flex-items-center p-b-1">
+		<div class="title-l">Balance</div>
+		@if (backup_due()) {
+			<div class="ecash-balance-backup" animate.enter="orc-animation-fadein">
+				<button
+					type="button"
+					class="ecash-balance-backup-chip orc-pill font-size-s font-weight-semi-bold"
+					data-testid="ecash-general-balance-backup"
+					matRipple
+					(click)="backup.emit()"
+				>
+					<mat-icon class="icon-sm">key</mat-icon>
+					Back up wallet
+				</button>
+			</div>
+		}
+	</div>
+
+	<mat-card appearance="outlined" class="relative overflow-hidden">
+		<mat-card-content class="orc-surface-container-low-bg">
+			@if (!loading()) {
+				@let current = selection();
+				<div class="flex flex-column flex-gap-2 p-b-1" [class.p-t-1]="chips().length === 1">
+					@if (chips().length > 1) {
+						<orc-cashu-unit-chips
+							[chips]="chips()"
+							[selected]="current.unit"
+							(select)="select.emit($event)"
+						></orc-cashu-unit-chips>
+					}
+					<div class="flex flex-items-center flex-justify-center flex-gap-1-5" animate.enter="orc-animation-fadein">
+						<orc-graphic-asset
+							class="low-bg"
+							[unit]="current.unit"
+							[height]="mobile() ? '2.5rem' : '4rem'"
+							[custody]="'ecash'"
+						></orc-graphic-asset>
+						<div class="flex flex-column flex-gap-0-25 w-min-0">
+							<orc-ecash-general-balance-amount
+								class="ecash-balance-amount font-weight-semi-bold"
+								[class.mobile]="mobile()"
+								[amount]="current.amount"
+								[unit]="current.unit"
+							></orc-ecash-general-balance-amount>
+							<div class="font-size-s orc-outline-color">
+								@if (current.amount_oracle !== null) {
+									<span [innerHTML]="current.amount_oracle | localAmount: 'usd'"></span>
+									@if (current.caption) {
+										&nbsp;&nbsp;●&nbsp;&nbsp;
+									}
+								}
+								{{ current.caption }}
+							</div>
+						</div>
+					</div>
+				</div>
+			}
+		</mat-card-content>
+	</mat-card>
+</div>

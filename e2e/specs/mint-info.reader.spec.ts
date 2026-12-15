@@ -1,9 +1,9 @@
 /**
  * Reader-role spec: `/mint/info` as a READER user.
  *
- * Runs in the canary-only `(reader)` project (playwright.config.ts), whose
- * storage state is the READER user provisioned by `setup/roles.setup.ts`
- * through the real crew-invite → signup UI flow.
+ * Runs on the canary stack under the storage state of the READER user
+ * `setup/roles.setup.ts` provisions through the real crew-invite → signup
+ * UI flow.
  *
  * Role enforcement is server-side only today: queries carry no @Roles
  * decorator, mutations require ADMIN/MANAGER (mintinfo.resolver.ts). The
@@ -22,8 +22,10 @@
 
 import {test, expect, type Locator, type Page} from '@playwright/test';
 
-import {getConfig} from '@e2e/helpers/config';
+import {CANARY_READER_STATE, getConfig} from '@e2e/helpers/config';
 import {mint} from '@e2e/helpers/backend';
+
+test.use({storageState: CANARY_READER_STATE});
 
 /** The name field inside the mint-info form — same placeholder-scoped
  *  locator the admin spec uses (Angular doesn't reflect formControlName
@@ -45,13 +47,13 @@ test.describe('mint info as reader — /mint/info', {tag: '@canary'}, () => {
 	test('reader can load the page and sees daemon truth', async ({page}, testInfo) => {
 		// The mint_info query carries no @Roles decorator — any authenticated
 		// user reads it. Differential: the name field matches NUT-06.
-		const config = getConfig(testInfo.project.name.replace(/ \(reader\)$/, ''));
+		const config = getConfig(testInfo.project.name);
 		const info = mint.getInfo(config);
 		await expect(nameInput(page)).toHaveValue(info.name ?? '');
 	});
 
 	test('reader save is refused by the server and the daemon is unchanged', async ({page}, testInfo) => {
-		const config = getConfig(testInfo.project.name.replace(/ \(reader\)$/, ''));
+		const config = getConfig(testInfo.project.name);
 		const original = mint.getInfo(config, {fresh: true}).name ?? '';
 
 		// Drive a real per-field save attempt, as a reader would: edit the

@@ -57,7 +57,7 @@ export class MintSubsectionDatabaseChartLegendComponent implements OnChanges {
 		if (!this.chart_data) return [];
 		return this.chart_data.datasets.map((dataset: any) => ({
 			label: dataset.label,
-			color: dataset.borderColor,
+			color: dataset.legend_color,
 		}));
 	}
 

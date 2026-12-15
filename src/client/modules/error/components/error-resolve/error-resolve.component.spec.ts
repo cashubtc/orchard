@@ -16,7 +16,7 @@ describe('ErrorResolveComponent', () => {
 
 		fixture = TestBed.createComponent(ErrorResolveComponent);
 		component = fixture.componentInstance;
-		fixture.componentRef.setInput('error', {code: 20001, message: 'Test'});
+		fixture.componentRef.setInput('error', {code: 20001, message: 'BitcoinRPCError'});
 		fixture.detectChanges();
 	});
 

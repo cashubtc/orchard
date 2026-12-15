@@ -1,0 +1,30 @@
+<div class="scan-view-frame" [attr.role]="problem() ? 'status' : 'img'" [attr.aria-label]="problem() ? null : 'Camera view'">
+	<!-- Muted as a property: the attribute set after the element is made doesn't mute it, and browsers only autoplay muted video -->
+	<video #video class="scan-view-video" [hidden]="!!problem()" [muted]="true" playsinline></video>
+	@if (problem(); as shown) {
+		<mat-icon class="icon-lg orc-on-surface-variant-color" aria-hidden="true">{{ shown.icon }}</mat-icon>
+		<span class="font-size-m font-weight-semi-bold">{{ shown.title }}</span>
+		<span class="scan-view-text font-size-s orc-outline-color">{{ shown.text }}</span>
+	} @else {
+		@for (corner of ['top-left', 'top-right', 'bottom-left', 'bottom-right']; track corner) {
+			<span class="scan-view-corner orc-primary-color" [class]="corner" aria-hidden="true"></span>
+		}
+	}
+</div>
+@if (problem()?.retry) {
+	<button matButton type="button" (click)="start()">
+		<mat-icon>refresh</mat-icon>
+		Try again
+	</button>
+}
+@if (progress(); as progress) {
+	<orc-graphic-segments
+		class="w-full"
+		role="progressbar"
+		aria-label="Parts read"
+		[attr.aria-valuemax]="progress.parts"
+		[attr.aria-valuenow]="progress.known.length"
+		[count]="progress.parts"
+		[lit]="progress.known"
+	/>
+}

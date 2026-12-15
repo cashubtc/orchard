@@ -28,6 +28,7 @@ import {TaprootAssetsAssetModule} from './tapass/asset/tapasset.module.js';
 // Cashu Mint Endpoints
 import {MintInfoModule} from './mint/info/mintinfo.module.js';
 import {MintBalanceModule} from './mint/balance/mintbalance.module.js';
+import {MintReserveModule} from './mint/reserve/mintreserve.module.js';
 import {MintKeysetModule} from './mint/keyset/mintkeyset.module.js';
 import {MintDatabaseModule} from './mint/database/mintdatabase.module.js';
 import {MintQuoteModule} from './mint/quote/mintquote.module.js';
@@ -40,6 +41,13 @@ import {MintCountModule} from './mint/count/mintcount.module.js';
 import {MintWatchdogModule} from './mint/watchdog/mintwatchdog.module.js';
 import {MintActivityModule} from './mint/activity/mintactivity.module.js';
 import {ApiMintMetricsModule} from './mint/metrics/mintmetrics.module.js';
+// Cashu Wallet Endpoints
+import {EcashBalanceModule} from './ecash/balance/ecashbalance.module.js';
+import {EcashMintModule} from './ecash/mint/ecashmint.module.js';
+import {EcashOperationModule} from './ecash/operation/ecashoperation.module.js';
+import {EcashReceiveModule} from './ecash/receive/ecashreceive.module.js';
+import {EcashSeedModule} from './ecash/seed/ecashseed.module.js';
+import {EcashSendModule} from './ecash/send/ecashsend.module.js';
 // AI Endpoints
 import {AiModelModule} from './ai/model/aimodel.module.js';
 import {AiAssistantModule} from './ai/assistant/aiassistant.module.js';
@@ -88,6 +96,7 @@ import './api.enums.js';
 		TaprootAssetsAssetModule,
 		MintInfoModule,
 		MintBalanceModule,
+		MintReserveModule,
 		MintKeysetModule,
 		MintDatabaseModule,
 		MintQuoteModule,
@@ -100,6 +109,12 @@ import './api.enums.js';
 		MintWatchdogModule,
 		MintActivityModule,
 		ApiMintMetricsModule,
+		EcashBalanceModule,
+		EcashMintModule,
+		EcashOperationModule,
+		EcashReceiveModule,
+		EcashSeedModule,
+		EcashSendModule,
 		AiModelModule,
 		AiAssistantModule,
 		AiChatModule,

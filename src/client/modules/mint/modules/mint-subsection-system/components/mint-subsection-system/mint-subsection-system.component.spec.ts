@@ -4,7 +4,6 @@ import {ActivatedRoute} from '@angular/router';
 /* Vendor Dependencies */
 import {of, Subject} from 'rxjs';
 import {DateTime} from 'luxon';
-import {MatIconTestingModule} from '@angular/material/icon/testing';
 /* Application Dependencies */
 import {provideChartConfig} from '@client/modules/chart/chart.providers';
 import {MintService} from '@client/modules/mint/services/mint/mint.service';
@@ -32,7 +31,7 @@ describe('MintSubsectionSystemComponent', () => {
 		ai_enabled = false;
 		route_data = {};
 		await TestBed.configureTestingModule({
-			imports: [OrcMintSubsectionSystemModule, MatIconTestingModule],
+			imports: [OrcMintSubsectionSystemModule],
 			providers: [
 				provideChartConfig(),
 				{

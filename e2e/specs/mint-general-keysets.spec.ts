@@ -123,7 +123,7 @@ test.describe('mint-general-keysets card — structure', {tag: '@mint'}, () => {
 		const config = getConfig(testInfo.project.name);
 		const expected_units = mintUnitsFor(config).length;
 		const card = await openCard(page);
-		await expect(card.locator('mat-chip')).toHaveCount(expected_units);
+		await expect(card.getByTestId('cashu-unit-chip')).toHaveCount(expected_units);
 	});
 
 	test('chip text matches each provisioned unit (uppercased)', async ({page}, testInfo) => {
@@ -135,7 +135,7 @@ test.describe('mint-general-keysets card — structure', {tag: '@mint'}, () => {
 		const config = getConfig(testInfo.project.name);
 		const expected_set = new Set(mintUnitsFor(config).map((u) => u.toUpperCase()));
 		const card = await openCard(page);
-		const labels = await card.locator('mat-chip').allTextContents();
+		const labels = await card.getByTestId('cashu-unit-chip-label').allTextContents();
 		expect(new Set(labels.map((l) => l.trim()))).toEqual(expected_set);
 	});
 

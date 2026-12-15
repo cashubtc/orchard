@@ -1,0 +1,157 @@
+<orc-form-panel-layout title="Send" [inert]="mints_picker.covering() || review() !== null || scanning()">
+	<div class="flex flex-items-center flex-wrap flex-gap-0-5 w-full">
+		<orc-ecash-subsection-wallet-method-chip
+			[method]="detected() ?? method()"
+			[detected]="method() === 'auto' && detected() !== null"
+			(open)="onMethods()"
+		></orc-ecash-subsection-wallet-method-chip>
+		@if (unit_pill()) {
+			<orc-ecash-subsection-wallet-unit-picker
+				[chips]="chips()"
+				[selected]="unit()"
+				[disabled]="busy()"
+				title="Pay in"
+				[caption]="'Units ' + mint().display_name + ' pays out in'"
+				(select)="onUnit($event)"
+			></orc-ecash-subsection-wallet-unit-picker>
+		}
+		<orc-ecash-subsection-wallet-mint-chip
+			[class.flex-1]="!unit_pill()"
+			[class.w-full]="unit_pill()"
+			[mint]="mint()"
+			[balance]="balance()"
+			[unit]="unit()"
+			[selectable]="true"
+			(open)="onOpenMints()"
+		>
+			@if (!sheet && types_amount()) {
+				<orc-ecash-subsection-wallet-max-button
+					mint-chip-action
+					[busy]="maxing()"
+					[disabled]="quoting()"
+					(max)="onMax()"
+				></orc-ecash-subsection-wallet-max-button>
+			}
+		</orc-ecash-subsection-wallet-mint-chip>
+	</div>
+	<div
+		class="flex flex-column flex-items-center w-full"
+		[class.flex-gap-1-5]="!sheet"
+		[class.p-t-1]="!sheet"
+		[class.ecash-pay-to-sheet-body]="sheet"
+	>
+		@if (!sheet && chips().length > 1) {
+			<orc-cashu-unit-chips
+				[chips]="chips()"
+				[disabled]="busy()"
+				[selected]="unit()"
+				[show_unit]="true"
+				(select)="onUnit($event)"
+			></orc-cashu-unit-chips>
+		}
+		<orc-ecash-subsection-wallet-payment-input
+			[label]="label()"
+			[placeholder]="placeholder()"
+			[control]="form.controls.request"
+			[error]="pick()?.reason ?? failure()"
+			[compact]="sheet && types_amount()"
+			(scan)="onScan()"
+		>
+			<span payment-input-hint>
+				@if (token()) {
+					That's an ecash token.
+				} @else if (summary(); as summary) {
+					@if (summary.price; as price) {
+						<span [innerHTML]="price.amount | localAmount: price.unit : 'mint'"></span>
+					}
+					@if (summary.price && summary.description) {
+						·
+					}
+					{{ summary.description }}
+				}
+			</span>
+		</orc-ecash-subsection-wallet-payment-input>
+		@if (types_amount()) {
+			<orc-ecash-subsection-wallet-amount
+				#amount_entry
+				[control]="form.controls.amount"
+				[unit]="entry_unit()"
+				[limits]="limits()"
+				[disabled]="busy()"
+			></orc-ecash-subsection-wallet-amount>
+			@if (sheet) {
+				<orc-ecash-subsection-wallet-max-button
+					[busy]="maxing()"
+					[disabled]="quoting()"
+					(max)="onMax()"
+				></orc-ecash-subsection-wallet-max-button>
+				<orc-form-keypad
+					class="w-full"
+					[decimal]="amount_entry.decimals() > 0"
+					[disabled]="busy()"
+					(key)="amount_entry.onKey($event)"
+				></orc-form-keypad>
+			}
+		}
+	</div>
+	<div panel-footer class="flex w-full">
+		@if (token(); as token) {
+			<button matButton="filled" type="button" class="ecash-pay-to-submit" (click)="receive.emit(token)">
+				<mat-icon>call_received</mat-icon>
+				Receive it
+			</button>
+		} @else {
+			<button matButton="filled" type="button" class="ecash-pay-to-submit" [disabled]="!can_review()" (click)="onReview()">
+				<span class="flex flex-items-center flex-gap-0-5">
+					@if (quoting()) {
+						<mat-spinner diameter="18"></mat-spinner>
+					}
+					<span class="orc-motion-roll">
+						@if (quoting()) {
+							<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Getting a quote…</span>
+						} @else {
+							<span animate.enter="orc-motion-roll-in" animate.leave="orc-motion-roll-out">Review payment</span>
+						}
+					</span>
+				</span>
+			</button>
+		}
+	</div>
+</orc-form-panel-layout>
+
+@if (review(); as review) {
+	<orc-ecash-subsection-wallet-pay-review
+		animate.enter="orc-panel-screen-in"
+		animate.leave="orc-panel-screen-out"
+		[quote]="review.quote"
+		[option]="review.option"
+		[mint]="mint()"
+		[unit]="unit()"
+		(back)="onReviewBack()"
+		(change)="onChange()"
+		(moved)="onMoved($event)"
+	></orc-ecash-subsection-wallet-pay-review>
+}
+
+@if (scanning()) {
+	<orc-ecash-subsection-wallet-scan
+		animate.enter="orc-panel-screen-in"
+		animate.leave="orc-panel-screen-out"
+		hint="Point the camera at an invoice, offer or address"
+		(scanned)="onScanned($event)"
+		(back)="onScanBack()"
+	></orc-ecash-subsection-wallet-scan>
+}
+
+<orc-form-panel-picker #mints_picker title="Pay from" [open]="picking()" (close)="onCloseMints()">
+	<ng-template>
+		<orc-ecash-subsection-wallet-mint-picker
+			[mints]="mints()"
+			[balances]="balances()"
+			[unit]="unit()"
+			[paying]="pay_methods()"
+			[selected]="mint().id"
+			(pick)="onPickMint($event)"
+		></orc-ecash-subsection-wallet-mint-picker>
+	</ng-template>
+</orc-form-panel-picker>

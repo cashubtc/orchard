@@ -7,25 +7,20 @@
  *   2. admin reads the invite token off the expanded invite row
  *   3. the invitee signs up at /auth/signup with the token (fresh,
  *      logged-out context) — signup authenticates immediately
- *   4. the reader's storage state persists to
- *      `e2e/.auth/<config>.reader.json` for `*.reader.spec.ts` files
+ *   4. the reader's storage state persists to `CANARY_READER_STATE` for
+ *      `*.reader.spec.ts` files
  *
  * Idempotent across runs: if the reader can already log in, we just
  * refresh the storage state and skip provisioning — mirroring
  * auth.setup.ts's "fresh stacks run setup, initialized stacks log in".
  * Roles are Orchard-level (its own user table), independent of the
  * bitcoin/LN/mint backends, so exercising this on one stack covers it;
- * the reader project only exists for canary in playwright.config.ts.
+ * the roles project only exists for canary in playwright.config.ts.
  */
 
 import {test as setup, expect, type Browser, type Page} from '@playwright/test';
 
-import {TEST_READER} from '@e2e/helpers/config';
-
-function readerStatePath(project_name: string): string {
-	const bare = project_name.replace(/^roles-/, '').replace(/:\d+$/, '');
-	return `e2e/.auth/${bare}.reader.json`;
-}
+import {CANARY_READER_STATE, TEST_READER} from '@e2e/helpers/config';
 
 /** Try to authenticate as the reader in a fresh (logged-out) context.
  *  Returns the page on success (caller saves storage state), null when
@@ -46,13 +41,11 @@ async function tryReaderLogin(browser: Browser, baseURL: string): Promise<Page |
 	}
 }
 
-setup('provision reader role via the crew UI', {tag: '@canary'}, async ({page, browser, baseURL}, testInfo) => {
-	const state_path = readerStatePath(testInfo.project.name);
-
+setup('provision reader role via the crew UI', {tag: '@canary'}, async ({page, browser, baseURL}) => {
 	// Already provisioned on this stack? Just refresh the reader state.
 	const existing = await tryReaderLogin(browser, baseURL!);
 	if (existing) {
-		await existing.context().storageState({path: state_path});
+		await existing.context().storageState({path: CANARY_READER_STATE});
 		await existing.context().close();
 		return;
 	}
@@ -116,6 +109,6 @@ setup('provision reader role via the crew UI', {tag: '@canary'}, async ({page, b
 	await expect(reader_page).not.toHaveURL(/\/auth/);
 
 	// ── 4. Persist the reader storage state ──
-	await reader_context.storageState({path: state_path});
+	await reader_context.storageState({path: CANARY_READER_STATE});
 	await reader_context.close();
 });

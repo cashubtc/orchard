@@ -125,7 +125,7 @@ log "mining 101 blocks to ${MINER_ADDR}"
 bcli generatetoaddress "[101, \"${MINER_ADDR}\"]" >/dev/null
 log "chain height: $(bcli getblockcount)"
 
-# Fund CLN nodes. Use the Taproot (p2tr) address because CLN 25.12 defaults
+# Fund CLN nodes. Use the Taproot (p2tr) address because CLN 25.12+ defaults
 # BIP86/Taproot for its signing key; funding a P2WPKH address causes a
 # signing-path mismatch at broadcast time (pubkey hash != witness script hash).
 for node in orchard alice; do

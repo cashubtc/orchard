@@ -1,0 +1,5 @@
+@if (display().svg_icon) {
+	<mat-icon class="icon-sm" [svgIcon]="display().icon"></mat-icon>
+} @else {
+	<mat-icon class="icon-sm">{{ display().icon }}</mat-icon>
+}

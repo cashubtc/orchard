@@ -11,6 +11,9 @@ if [ ! -f "$SNAPSHOT" ]; then
     exit 1
 fi
 
+# Snapshot header: 5-byte magic, 2-byte version, 4-byte network magic, then the base hash (little-endian).
+BASE_HASH=$(od -An -v -tx1 -j11 -N32 "$SNAPSHOT" | tr -s ' \n' '\n' | grep . | tac | tr -d '\n')
+
 CLI="bitcoin-cli -rpcconnect=bitcoind-mainchain -rpcport=8332 \
      -rpcuser=${MAINCHAIN_RPC_USER} -rpcpassword=${MAINCHAIN_RPC_PASS}"
 
@@ -20,18 +23,15 @@ log() { printf '[setup-mainchain] %s\n' "$*"; }
 # block (30-60s over LAN). Other errors bubble on the final attempt.
 ATTEMPTS=120
 for i in $(seq 1 $ATTEMPTS); do
-    if OUT=$($CLI loadtxoutset "$SNAPSHOT" 2>&1); then
-        log "loadtxoutset complete"
-        echo "$OUT"
+    # Base block in the active chain (snapshot loaded, or synced past it): nothing to load.
+    if $CLI getblockheader "$BASE_HASH" 2>/dev/null | grep -qE '"confirmations": [1-9]'; then
+        log "base block $BASE_HASH already in the active chain — skipping"
         break
     fi
 
-    # Already-loaded chainstates: don't keep retrying. Bitcoin Core phrases
-    # this as "Can't activate a snapshot-based chainstate more than once" when
-    # the volume already has the snapshot loaded (e.g. a re-`up` after the
-    # node container survived but the one-shot setup was recreated).
-    if echo "$OUT" | grep -qiE 'already (loaded|active|have)|more than once'; then
-        log "snapshot already loaded — skipping"
+    if OUT=$($CLI loadtxoutset "$SNAPSHOT" 2>&1); then
+        log "loadtxoutset complete"
+        echo "$OUT"
         break
     fi
 

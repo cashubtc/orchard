@@ -1,7 +1,7 @@
 /* Core Dependencies */
 import {expect} from '@jest/globals';
 /* Local Dependencies */
-import {normalizeMintUnit, normalizeMintUnits} from './cashu.helpers.js';
+import {isBitcoinUnit, msatPerUnit, normalizeMintUnit, normalizeMintUnits} from './cashu.helpers.js';
 
 /**
  * Test suite for cashu helpers
@@ -57,6 +57,34 @@ describe('Cashu Helpers', () => {
 
 		it('should throw when any unit is invalid', () => {
 			expect(() => normalizeMintUnits(['sat', 'not a unit'])).toThrow();
+		});
+	});
+
+	/* *******************************************************
+		isBitcoinUnit
+	******************************************************** */
+
+	describe('isBitcoinUnit', () => {
+		it('should accept bitcoin units in any case', () => {
+			expect(['sat', 'MSAT', 'btc'].every(isBitcoinUnit)).toBe(true);
+		});
+
+		it('should reject fiat, custom and missing units', () => {
+			expect(['usd', 'ora', null].some(isBitcoinUnit)).toBe(false);
+		});
+	});
+
+	/* *******************************************************
+		msatPerUnit
+	******************************************************** */
+
+	describe('msatPerUnit', () => {
+		it('should give the msat in one amount of each bitcoin unit, btc counting sats', () => {
+			expect(['sat', 'MSAT', 'btc'].map(msatPerUnit)).toEqual([1000, 1, 1000]);
+		});
+
+		it('should give none for fiat, custom, missing or inherited names', () => {
+			expect(['usd', 'ora', null, 'constructor'].map(msatPerUnit)).toEqual([null, null, null, null]);
 		});
 	});
 });

@@ -26,7 +26,7 @@ describe('EventGeneralStackMessageComponent', () => {
 	});
 
 	for (const scenario of [
-		{code: 20001, message: 'BitcoinRpcError', expected: 'connect to the bitcoin RPC'},
+		{code: 20001, message: 'BitcoinRPCError', expected: 'connect to the bitcoin RPC'},
 		{code: 30002, message: 'LightningRpcActionError', expected: 'lightning RPC action failed'},
 		{code: 40006, message: 'MintRpcActionError', expected: 'Check the event log for details'},
 		{code: 60002, message: 'TaprootAssetsRpcActionError', expected: 'taproot assets RPC action failed'},
@@ -66,4 +66,12 @@ describe('EventGeneralStackMessageComponent', () => {
 			expect(element.querySelector(`.${scenario.class_name} .event-message-content`)?.textContent).toBe(scenario.message);
 		});
 	}
+
+	it('should render markup in a message as text', () => {
+		const message = '<img src="x"><a href="y">z</a>';
+		fixture.componentRef.setInput('event', new EventData({type: 'ERROR', message}));
+		fixture.detectChanges();
+		const element: HTMLElement = fixture.nativeElement;
+		expect(element.querySelector('.event-message-content')?.textContent).toBe(message);
+	});
 });

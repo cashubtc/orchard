@@ -3,7 +3,7 @@ import {
 	OrchardBitcoinBlockCount,
 	OrchardBitcoinNetworkInfo,
 	OrchardBitcoinBlock,
-	OrchardBitcoinMempoolTransaction,
+	OrchardBitcoinMempoolInfo,
 	OrchardBitcoinTxFeeEstimate,
 	OrchardBitcoinBlockTemplate,
 	OrchardBitcoinOraclePrice,
@@ -27,8 +27,8 @@ export type BitcoinBlockResponse = {
 	bitcoin_block: OrchardBitcoinBlock;
 };
 
-export type BitcoinMempoolTransactionsResponse = {
-	bitcoin_mempool_transactions: OrchardBitcoinMempoolTransaction[];
+export type BitcoinMempoolInfoResponse = {
+	bitcoin_mempool_info: OrchardBitcoinMempoolInfo;
 };
 
 export type BitcoinTransactionFeeEstimatesResponse = {

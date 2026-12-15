@@ -29,8 +29,13 @@ describe('LocalAmountPipe', () => {
 			expect(text(buildPipe().transform(123456, 'sat'))).toBe('123,456 sat');
 		});
 
-		it('should render msat as whole sat', () => {
-			expect(text(buildPipe().transform(1500, 'msat'))).toBe('2 sat');
+		it('should render msat as its own unit, with its code even when glyphs are configured', () => {
+			expect(text(buildPipe().transform(21333, 'msat'))).toBe('21,333 msat');
+			expect(text(buildPipe(CurrencyType.GLYPH).transform(21333, 'msat'))).toBe('21,333 msat');
+		});
+
+		it('should render btc, held in sats, as whole BTC', () => {
+			expect(text(buildPipe().transform(12345, 'btc'))).toBe('0.00012345 BTC');
 		});
 
 		it('should render sat with a glyph when configured', () => {
@@ -63,6 +68,10 @@ describe('LocalAmountPipe', () => {
 
 		it('should not apply a glyph to an unknown unit', () => {
 			expect(text(buildPipe(CurrencyType.GLYPH, CurrencyType.GLYPH).transform(3776, 'ora'))).toBe('3,776 ora');
+		});
+
+		it('should render markup in a unit as text', () => {
+			expect(text(buildPipe().transform(1, '<b>x</b>'))).toBe('1 &lt;b&gt;x&lt;/b&gt;');
 		});
 	});
 });

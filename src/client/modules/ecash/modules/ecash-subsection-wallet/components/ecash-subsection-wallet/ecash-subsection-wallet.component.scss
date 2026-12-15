@@ -1,0 +1,32 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+:host {
+	@extend %flex;
+	@extend %flex-column;
+	@extend %flex-grow;
+}
+
+.ecash-wallet-container {
+	@extend %flex;
+	@extend %flex-column;
+	@extend %flex-gap-2;
+	@extend %p-1;
+
+	&.desktop {
+		@extend %flex-row;
+		@extend %flex-items-start;
+	}
+}
+
+.ecash-wallet-column {
+	@extend %flex;
+	@extend %flex-column;
+	@extend %flex-gap-2;
+	@extend %w-min-0;
+	flex: 1.7 1 0;
+
+	&.ecash-wallet-column-side {
+		@extend %flex-1;
+	}
+}

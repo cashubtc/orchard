@@ -1,7 +1,5 @@
 /* Core Dependencies */
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-/* Vendor Dependencies */
-import {MatIconTestingModule} from '@angular/material/icon/testing';
 /* Native Dependencies */
 import {OrcMintSubsectionConfigModule} from '@client/modules/mint/modules/mint-subsection-config/mint-subsection-config.module';
 /* Local Dependencies */
@@ -13,7 +11,7 @@ describe('MintSubsectionConfigNut15MethodComponent', () => {
 
 	beforeEach(async () => {
 		await TestBed.configureTestingModule({
-			imports: [MatIconTestingModule, OrcMintSubsectionConfigModule],
+			imports: [OrcMintSubsectionConfigModule],
 		}).compileComponents();
 
 		fixture = TestBed.createComponent(MintSubsectionConfigNut15MethodComponent);

@@ -1,0 +1,7 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+.ecash-mint-quote-new-submit {
+	@extend %w-full;
+	@extend %h-3;
+}

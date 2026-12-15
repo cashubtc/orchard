@@ -9,6 +9,7 @@ const STATIC_CSP = [
 	"img-src 'self' data: https: http:",
 	"connect-src 'self'",
 	"font-src 'self'",
+	"worker-src 'self'",
 	"object-src 'none'",
 	"frame-ancestors 'none'",
 	"base-uri 'self'",
@@ -23,9 +24,10 @@ const STATIC_CSP = [
  */
 export function securityHeaders(production: boolean) {
 	const csp_header = production ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only';
-	const dev_csp = `${STATIC_CSP}; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'`;
+	const dev_csp = `${STATIC_CSP}; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'`;
 	const build_csp = production
-		? (nonce: string) => `${STATIC_CSP}; script-src 'nonce-${nonce}' 'strict-dynamic'; style-src 'self' 'nonce-${nonce}'`
+		? (nonce: string) =>
+				`${STATIC_CSP}; script-src 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval'; style-src 'self' 'nonce-${nonce}'`
 		: () => dev_csp;
 
 	return (_req: Request, res: Response, next: NextFunction): void => {

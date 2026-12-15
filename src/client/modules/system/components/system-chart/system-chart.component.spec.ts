@@ -1,7 +1,5 @@
 /* Core Dependencies */
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-/* Vendor Dependencies */
-import {MatIconTestingModule} from '@angular/material/icon/testing';
 /* Application Dependencies */
 import {provideChartConfig} from '@client/modules/chart/chart.providers';
 /* Native Dependencies */
@@ -18,7 +16,7 @@ describe('SystemChartComponent', () => {
 
 	beforeEach(async () => {
 		await TestBed.configureTestingModule({
-			imports: [OrcSystemModule, MatIconTestingModule],
+			imports: [OrcSystemModule],
 			providers: [provideChartConfig()],
 		}).compileComponents();
 

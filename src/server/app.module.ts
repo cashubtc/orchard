@@ -22,6 +22,7 @@ import {UnixTimestamp} from './modules/graphql/scalars/unixtimestamp.scalar.js';
 import {Timezone} from './modules/graphql/scalars/timezone.scalar.js';
 import {Base64} from './modules/graphql/scalars/base64.scalar.js';
 import {formatGraphQLError} from './modules/graphql/graphql.helpers.js';
+import {OrchardErrorCode} from './modules/error/error.types.js';
 /* Application Configuration */
 import {config} from './config/configuration.js';
 
@@ -42,6 +43,8 @@ function initializeGraphQL(configService: ConfigService): ApolloDriverConfig {
 			Base64: Base64,
 		},
 		formatError: (error) => formatGraphQLError(error, is_production),
+		/* No field returns an error code, so the enum is printed as an orphan; NestJS types orphanedTypes as classes, enums included */
+		buildSchemaOptions: {orphanedTypes: [OrchardErrorCode as unknown as Function]},
 	};
 }
 

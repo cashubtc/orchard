@@ -18,8 +18,7 @@ export const TEST_ADMIN = {name: 'admin', password: 'tester'} as const;
 
 /** Reader-role user provisioned by `setup/roles.setup.ts` (canary only) —
  *  created through the real UI flow: admin invites via /crew, the reader
- *  signs up via /auth/signup. Reader storage state persists to
- *  `e2e/.auth/<config>.reader.json` for `*.reader.spec.ts` files. */
+ *  signs up via /auth/signup. Its storage state is `CANARY_READER_STATE`. */
 export const TEST_READER = {name: 'reader', password: 'tester-read'} as const;
 
 const BASE = {
@@ -28,6 +27,9 @@ const BASE = {
 
 /** The config-agnostic baseline stack. `@canary`-tagged tests run only here. */
 export const CANARY: ConfigName = 'lnd-nutshell-sqlite';
+
+/** Reader storage state `setup/roles.setup.ts` writes; `*.reader.spec.ts` files `test.use` it. */
+export const CANARY_READER_STATE = `e2e/.auth/${CANARY}.reader.json`;
 
 /** Recover the bare config name from any Playwright project name in this
  *  config — `setup-<config>:<port>`, `settings-<config>:<port>`, or the bare
@@ -53,6 +55,7 @@ export function featuresFor(config: ConfigInfo): string[] {
 	if (config.appSettings?.bitcoin_oracle === true) features.push('oracle');
 	if (config.mintMetrics) features.push('mint-metrics');
 	if (config.pecan) features.push('pecan');
+	if (config.ecashLoop) features.push('ecash-loop');
 	return features;
 }
 
@@ -91,6 +94,7 @@ export const CONFIGS: Record<ConfigName, ConfigInfo> = {
 		onchain: false,
 		mainchain: false,
 		mintMetrics: false,
+		ecashLoop: true,
 		orchardUrl: 'http://localhost:3322',
 		...BASE,
 		containers: {
@@ -118,6 +122,7 @@ export const CONFIGS: Record<ConfigName, ConfigInfo> = {
 		// proves the no-backend paths). Enabled via MINT_METRICS_API in the
 		// stack's env file — orchard scrapes the exporter in-network at :9090.
 		mintMetrics: true,
+		ecashLoop: false,
 		orchardUrl: 'http://localhost:3324',
 		...BASE,
 		containers: {
@@ -128,6 +133,7 @@ export const CONFIGS: Record<ConfigName, ConfigInfo> = {
 			mint: 'lnd-cdk-sqlite-cdk-mintd',
 		},
 		mintPort: 3339,
+		mintRpcPort: 8096,
 		deviceSettings: {
 			theme: 'light-mode',
 			locale: 'en-GB',
@@ -147,6 +153,8 @@ export const CONFIGS: Record<ConfigName, ConfigInfo> = {
 		onchain: true,
 		mainchain: false,
 		mintMetrics: false,
+		ecashLoop: true,
+		mintUrl: 'http://cdk-mintd:3339',
 		orchardUrl: 'http://localhost:3323',
 		...BASE,
 		containers: {
@@ -157,6 +165,7 @@ export const CONFIGS: Record<ConfigName, ConfigInfo> = {
 			mint: 'cln-cdk-postgres-cdk-mintd',
 		},
 		mintPort: 3339,
+		mintRpcPort: 8086,
 		appSettings: {
 			ai_enabled: true,
 			ai_vendor: 'ollama',
@@ -179,6 +188,7 @@ export const CONFIGS: Record<ConfigName, ConfigInfo> = {
 		onchain: false,
 		mainchain: true,
 		mintMetrics: false,
+		ecashLoop: false,
 		orchardUrl: 'http://localhost:3325',
 		...BASE,
 		containers: {
@@ -211,10 +221,12 @@ export const CONFIGS: Record<ConfigName, ConfigInfo> = {
 		onchain: false,
 		mainchain: false,
 		mintMetrics: false,
+		ecashLoop: true,
 		orchardUrl: 'http://localhost:3326',
 		...BASE,
 		containers: {mint: 'fake-cdk-postgres-cdk-mintd'},
 		mintPort: 3341,
+		mintRpcPort: 8087,
 		deviceSettings: {
 			theme: 'dark-mode',
 			locale: 'de-DE',
@@ -237,10 +249,12 @@ export const CONFIGS: Record<ConfigName, ConfigInfo> = {
 		onchain: false,
 		mainchain: false,
 		mintMetrics: false,
+		ecashLoop: false,
 		orchardUrl: 'http://localhost:3332',
 		...BASE,
 		containers: {mint: 'pecan-cdk-sqlite-cdk-mintd'},
 		mintPort: 3342,
+		mintRpcPort: 8088,
 		pecan: {url: 'http://localhost:9091', container: 'pecan-cdk-sqlite-pecan'},
 	},
 };
@@ -297,8 +311,8 @@ export function isLnd(config: ConfigInfo, node: LnNode): boolean {
 }
 
 /** lnd's data dir inside the container. In lnd-cdk-sqlite, orchard+alice run
- *  litd (embedded lnd at /home/litd/.lnd); bob and every other config use
- *  the polar-lnd convention /home/lnd/.lnd. */
+ *  litd (embedded lnd at /home/litd/.lnd); bob and every other config run
+ *  lnd with --lnddir=/home/lnd/.lnd. */
 export function lndDirForNode(config: ConfigInfo, node: LnNode): string {
 	if (config.name === 'lnd-cdk-sqlite' && (node === 'orchard' || node === 'alice')) {
 		return '/home/litd/.lnd';

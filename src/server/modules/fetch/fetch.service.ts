@@ -1,21 +1,34 @@
 /* Core Dependencies */
 import {Injectable, Logger, type OnModuleDestroy} from '@nestjs/common';
 import {ConfigService} from '@nestjs/config';
+import {Agent as HttpAgent} from 'http';
+import {Agent as HttpsAgent} from 'https';
+import type {Readable} from 'stream';
 /* Vendor Dependencies */
-import fetch, {Response} from 'node-fetch';
+import fetch, {Response, type RequestInit} from 'node-fetch';
 import {SocksProxyAgent} from 'socks-proxy-agent';
+/* Local Dependencies */
+import {assertPublicDestination, isLocalAddress, lookupPublic} from './network-guard.js';
+
+const PUBLIC_REDIRECTS_MAX = 3;
 
 @Injectable()
 export class FetchService implements OnModuleDestroy {
 	private readonly logger = new Logger(FetchService.name);
+	/** Direct connections that check the address they actually dial is public */
+	private readonly public_http = new HttpAgent({lookup: lookupPublic});
+	private readonly public_https = new HttpsAgent({lookup: lookupPublic});
 
 	private agent: SocksProxyAgent | null = null;
 
 	constructor(private configService: ConfigService) {
 		const server_proxy = this.configService.get('server.proxy');
 		if (!server_proxy) return;
-		this.logger.log(`Using tor proxy for external requests: ${server_proxy}`);
-		this.agent = new SocksProxyAgent(server_proxy);
+		/* socks5: and socks4: resolve hostnames locally, outside Tor; their remote-resolving forms don't */
+		const proxy = server_proxy.replace(/^socks5:/i, 'socks5h:').replace(/^socks4:/i, 'socks4a:');
+		if (proxy !== server_proxy) this.logger.warn(`TOR_PROXY_SERVER resolves DNS outside Tor; using ${proxy}`);
+		this.logger.log(`Using tor proxy for external requests: ${proxy}`);
+		this.agent = new SocksProxyAgent(proxy);
 	}
 
 	/**
@@ -23,43 +36,43 @@ export class FetchService implements OnModuleDestroy {
 	 * Bypasses proxy for local/private addresses
 	 * @param {string} url - URL to fetch
 	 * @param {any} options - Fetch options (method, headers, body, etc.)
+	 * @param {boolean} public_only - A direct connection refuses a host that resolves to a private address, checked on the address it dials
 	 * @returns {Promise<Response>} Fetch Response object
 	 */
-	async fetchWithProxy(url: string, options?: any): Promise<Response> {
-		const should_use_proxy = this.agent && !this.isLocalAddress(url);
-		return should_use_proxy ? fetch(url, {agent: this.agent, ...options}) : fetch(url, options);
+	async fetchWithProxy(url: string, options?: any, public_only = false): Promise<Response> {
+		const agent = this.agentFor(url) ?? (public_only ? this.publicAgentFor(url) : undefined);
+		return agent ? fetch(url, {agent, ...options}) : fetch(url, options);
 	}
 
 	/**
-	 * Check if the URL is a local address
-	 * Filter out:
-	 * - Localhost variants
-	 * - Local domain TLDs (mDNS, etc.)
-	 * - No TLD (e.g., "myserver")
-	 * - Private IP ranges (192.168.x.x, 10.x.x.x, 172.16-31.x.x)
-	 * - Link-local addresses (169.254.x.x)
-	 * @param {string} url - URL to check
-	 * @returns {boolean} True if the URL is a local address, false otherwise
+	 * Fetch from public addresses only, checking the destination of every redirect hop
+	 * @param {string} url - URL to fetch
+	 * @param {Pick<RequestInit, 'signal' | 'size'>} options - Timeout signal and body size cap; always a plain GET, redirects followed here up to PUBLIC_REDIRECTS_MAX
+	 * @returns {Promise<Response>} The final response, or the last redirect once the limit is reached
+	 * @throws Error if a hop is refused or its host doesn't resolve
 	 */
-	private isLocalAddress(url: string): boolean {
-		try {
-			const parsed = new URL(url);
-			const hostname = parsed.hostname.toLowerCase();
-			if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1') return true;
-			if (hostname.endsWith('.local') || hostname.endsWith('.internal') || hostname.endsWith('.lan')) return true;
-			if (!hostname.includes('.')) return true;
-			if (hostname.startsWith('192.168.') || hostname.startsWith('10.')) return true;
-			if (hostname.startsWith('169.254.')) return true;
-			if (hostname.startsWith('172.')) {
-				const second_octet = parseInt(hostname.split('.')[1]);
-				if (second_octet >= 16 && second_octet <= 31) {
-					return true;
-				}
-			}
-			return false;
-		} catch {
-			return false;
+	async fetchPublic(url: string, options: Pick<RequestInit, 'signal' | 'size'> = {}): Promise<Response> {
+		const {signal, size} = options;
+		let target = url;
+		for (let hops = 0; ; hops++) {
+			if (!(await assertPublicDestination(target, !!this.agent)))
+				throw new Error(`Could not resolve host ${new URL(target).hostname}`);
+			const response = await this.fetchWithProxy(target, {signal, size, redirect: 'manual'}, true);
+			const location = response.status >= 300 && response.status < 400 ? response.headers.get('location') : null;
+			if (!location || hops >= PUBLIC_REDIRECTS_MAX) return response;
+			(response.body as Readable | null)?.destroy();
+			target = new URL(location, target).href;
 		}
+	}
+
+	/** The direct agent for a URL's scheme that dials only public addresses */
+	private publicAgentFor(url: string): HttpAgent {
+		return new URL(url).protocol === 'https:' ? this.public_https : this.public_http;
+	}
+
+	/** The Tor proxy agent a connection to this URL goes through; none for local addresses or without a proxy */
+	agentFor(url: string): SocksProxyAgent | undefined {
+		return this.agent && !isLocalAddress(url) ? this.agent : undefined;
 	}
 
 	onModuleDestroy() {

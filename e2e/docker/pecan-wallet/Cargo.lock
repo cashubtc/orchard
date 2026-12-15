@@ -277,7 +277,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tokio-rustls",
- "webpki-roots",
+ "webpki-roots 1.0.9",
 ]
 
 [[package]]
@@ -312,9 +312,9 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
 name = "cashu"
-version = "0.18.1"
+version = "0.18.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "68d1f489732446b458badb2aebe702238a34b88f7a3506dcfde704b34a3334de"
+checksum = "cef4f9a03bca5af75c93d9e7c2bcf466fc56e9684915bac07085f7497354ebcc"
 dependencies = [
  "bitcoin",
  "cbor-diag",
@@ -366,9 +366,9 @@ dependencies = [
 
 [[package]]
 name = "cdk"
-version = "0.18.1"
+version = "0.18.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dbadb371a8c9ebd6bf740c75f0cc49313bcc4a88e8983adec01a4aeb1a0514de"
+checksum = "5c4606adbaf73a51d8d54d3111ed89af715b99d57148a56e1db2b0e61e0b177a"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -399,9 +399,9 @@ dependencies = [
 
 [[package]]
 name = "cdk-common"
-version = "0.18.1"
+version = "0.18.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6d5dc8df328ef8babd4555ebfc858f4fb85e38ce7213b2125fafa14629761385"
+checksum = "cf0ef6d667beaa281b889c06c14b9824b348dd0c924738f6e36b2306bf917294"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -431,9 +431,9 @@ dependencies = [
 
 [[package]]
 name = "cdk-http-client"
-version = "0.18.1"
+version = "0.18.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4a6903a2317259283f5bc5c59500edf0b8260b032e71e478320cddd9094dba78"
+checksum = "9f40e35b788b9d5c2144a799bbecc825e7cb7680ae3a5e3e446ce7e34737d1f1"
 dependencies = [
  "async-trait",
  "bitreq",
@@ -444,6 +444,7 @@ dependencies = [
  "js-sys",
  "regex",
  "rustls",
+ "rustls-webpki",
  "serde",
  "serde_json",
  "serde_urlencoded",
@@ -459,9 +460,9 @@ dependencies = [
 
 [[package]]
 name = "cdk-signatory"
-version = "0.18.1"
+version = "0.18.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ccff77dff645053cd98855ef1c17cb901a759106838551fb9731aa78baee033b"
+checksum = "689d11fe464bf355fb13d787fe6deff3d8f269655b0df76aabd082f078abf993"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -482,9 +483,9 @@ dependencies = [
 
 [[package]]
 name = "cdk-sql-common"
-version = "0.18.1"
+version = "0.18.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "730476176212def4a34893eb741689bab8ec8f50f778b52a6f53811953ce6b83"
+checksum = "c49fc0619965bf1b1561bc1b3f0848b80c61a78f230421f68c0fa4f0ee8272ee"
 dependencies = [
  "async-trait",
  "bitcoin",
@@ -499,9 +500,9 @@ dependencies = [
 
 [[package]]
 name = "cdk-sqlite"
-version = "0.18.1"
+version = "0.18.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "53ee952cd5ecc1301359deab00e522dfccd0d02ee81d244449620bcfcc90bb3b"
+checksum = "19e8b89c7991703f114c38ace43bdc56bfba046304796fa373d4659e00e7a460"
 dependencies = [
  "async-trait",
  "cdk-common",
@@ -812,9 +813,9 @@ checksum = "ef25905e51abafe4dcea6c15fec58c57b601cdbd0ee53d22ea1d3016c587d39b"
 
 [[package]]
 name = "form_urlencoded"
-version = "1.2.2"
+version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf"
+checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
 ]
@@ -1363,9 +1364,9 @@ dependencies = [
 
 [[package]]
 name = "lightning"
-version = "0.2.6"
+version = "0.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9a8c4111946d048fecc72245a2ecacf28cde4390bcc946b010f544c6ac2b2d8b"
+checksum = "3fd50998b780ffc8322f90be71739062db230ddd2575e3ef368e46044e178fa0"
 dependencies = [
  "bech32",
  "bitcoin",
@@ -1403,9 +1404,9 @@ dependencies = [
 
 [[package]]
 name = "lightning-types"
-version = "0.3.5"
+version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c77c676d4a34cceb2ae3756916e446b4d17f9430a24107e099981f0f9aec77e6"
+checksum = "3e048314d982a533496633f9e386d3c2b61c0ee2b486b402f176435ab5064a29"
 dependencies = [
  "bitcoin",
 ]
@@ -1879,9 +1880,9 @@ dependencies = [
 
 [[package]]
 name = "rustls"
-version = "0.23.45"
+version = "0.23.48"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0d41d731c7d2f962d1ccc364cec258de3c0e93b38c2fb3ba97ac74513048d634"
+checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
 dependencies = [
  "once_cell",
  "ring",
@@ -1914,9 +1915,9 @@ dependencies = [
 
 [[package]]
 name = "rustls-webpki"
-version = "0.103.15"
+version = "0.103.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f3c3cf1d8b1e7d4927e2d154c3fcb02979afb9939629c62cd9048d4f07b60ac2"
+checksum = "e3a0760a887c14823fca5a1c970b01d47c328c696c0c64829d1df50e8f853fd5"
 dependencies = [
  "ring",
  "rustls-pki-types",
@@ -2066,9 +2067,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.151"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",
@@ -2388,6 +2389,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tungstenite",
+ "webpki-roots 0.26.11",
 ]
 
 [[package]]
@@ -2557,9 +2559,9 @@ dependencies = [
 
 [[package]]
 name = "url"
-version = "2.5.8"
+version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed"
+checksum = "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a"
 dependencies = [
  "form_urlencoded",
  "idna",
@@ -2703,6 +2705,15 @@ checksum = "5a6580f308b1fad9207618087a65c04e7a10bc77e02c8e84e9b00dd4b12fa0bb"
 dependencies = [
  "js-sys",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "webpki-roots"
+version = "0.26.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "521bc38abb08001b01866da9f51eb7c5d647a19260e00054a8c7fd5f9e57f7a9"
+dependencies = [
+ "webpki-roots 1.0.9",
 ]
 
 [[package]]

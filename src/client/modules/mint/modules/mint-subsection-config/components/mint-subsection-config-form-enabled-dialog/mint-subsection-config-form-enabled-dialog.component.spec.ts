@@ -2,7 +2,6 @@
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 /* Vendor Dependencies */
 import {MAT_DIALOG_DATA, MatDialogRef} from '@angular/material/dialog';
-import {MatIconTestingModule} from '@angular/material/icon/testing';
 /* Native Dependencies */
 import {OrcMintSubsectionConfigModule} from '@client/modules/mint/modules/mint-subsection-config/mint-subsection-config.module';
 /* Local Dependencies */
@@ -14,7 +13,7 @@ describe('MintSubsectionConfigFormEnabledDialogComponent', () => {
 
 	beforeEach(async () => {
 		await TestBed.configureTestingModule({
-			imports: [OrcMintSubsectionConfigModule, MatIconTestingModule],
+			imports: [OrcMintSubsectionConfigModule],
 			declarations: [MintSubsectionConfigFormEnabledDialogComponent],
 			providers: [
 				{provide: MatDialogRef, useValue: {close: jasmine.createSpy('close')}},

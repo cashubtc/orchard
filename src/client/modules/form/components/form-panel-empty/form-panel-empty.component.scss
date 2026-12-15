@@ -1,0 +1,33 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+:host {
+	@extend %flex;
+	@extend %flex-column;
+	@extend %flex-items-center;
+	@extend %flex-gap-0-5;
+	@extend %w-full;
+	@extend %text-center;
+	padding: 4.5rem 0 1rem;
+
+	&.sheet {
+		padding: 1.25rem 0 0.5rem;
+	}
+}
+
+.form-panel-empty-icon {
+	@extend %flex;
+	@extend %flex-items-center;
+	@extend %flex-justify-center;
+	@extend %orc-corner-full;
+	@extend %orc-surface-container-high-bg;
+	@extend %orc-outline-color;
+	@extend %w-4;
+	@extend %h-4;
+	margin-bottom: 0.25rem;
+}
+
+.form-panel-empty-text {
+	@extend %line-height-1-4;
+	max-width: 25rem;
+}
