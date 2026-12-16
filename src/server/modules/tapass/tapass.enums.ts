@@ -1,4 +1,4 @@
-export enum TaprootAssetType {
+export enum TaprootAssetsType {
 	TAPD = 'tapd',
 }
 

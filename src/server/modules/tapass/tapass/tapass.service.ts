@@ -3,7 +3,7 @@ import {Injectable, Logger, type OnModuleInit} from '@nestjs/common';
 import {ConfigService} from '@nestjs/config';
 /* Application Dependencies */
 import {OrchardErrorCode} from '#server/modules/error/error.types';
-import {TaprootAssetType} from '#server/modules/tapass/tapass.enums';
+import {TaprootAssetsType} from '#server/modules/tapass/tapass.enums';
 import {TapdService} from '#server/modules/tapass/tapd/tapd.service';
 /* Local Dependencies */
 import type {TaprootAssetsInfo, TaprootAssetsUtxos, TaprootAssets, AssetTransfers, AddrReceives} from './tapass.types.js';
@@ -13,7 +13,7 @@ export class TaprootAssetsService implements OnModuleInit {
 	private readonly logger = new Logger(TaprootAssetsService.name);
 
 	private grpc_client: any = null;
-	private type: TaprootAssetType;
+	private type: TaprootAssetsType;
 
 	constructor(
 		private configService: ConfigService,
