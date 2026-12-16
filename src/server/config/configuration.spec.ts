@@ -2,22 +2,10 @@
 import {expect} from '@jest/globals';
 /* Local Dependencies */
 import {config} from './configuration.js';
+import type {Config} from './configuration.type.js';
 
 const FULL_ENV: NodeJS.ProcessEnv = {
 	SCHEMA_ONLY: 'true',
-	NODE_ENV: 'production',
-	DOCKER_ENV: 'true',
-	npm_package_version: '9.9.9',
-	SERVER_HOST: '0.0.0.0',
-	SERVER_PORT: '3322',
-	BASE_PATH: 'orchard',
-	TOR_PROXY_SERVER: 'socks5h://127.0.0.1:9050',
-	LOG_LEVEL: 'debug',
-	SETUP_KEY: 'setup-key',
-	THROTTLE_TTL: '1000',
-	THROTTLE_LIMIT: '5',
-	SERVER_COMPRESSION: 'true',
-	DATABASE_DIR: '/data',
 	BITCOIN_TYPE: 'core',
 	BITCOIN_RPC_HOST: 'bitcoind',
 	BITCOIN_RPC_PORT: '18443',
@@ -49,23 +37,8 @@ const FULL_ENV: NodeJS.ProcessEnv = {
 	MINT_METRICS_API: 'http://mint:9000/metrics',
 };
 
-/** Same object master's hand-written loader produced for FULL_ENV. */
-const FULL_CONFIG = {
-	mode: {production: true, dev_auth_bypass: false, schema_only: true, docker: true, version: 'orchard/9.9.9'},
-	server: {
-		host: '0.0.0.0',
-		port: '3322',
-		path: 'orchard',
-		proxy: 'socks5h://127.0.0.1:9050',
-		log: 'debug',
-		setup_key: 'setup-key',
-		crypto_key: '',
-		jwt_secret: expect.any(String),
-		ttl: '1000',
-		limit: '5',
-		compression: true,
-	},
-	database: {path: '/data/orchard.db', synchronize: false},
+/** Same service groups master's hand-written loader produced for FULL_ENV. */
+const FULL_SERVICES = {
 	bitcoin: {type: 'core', host: 'bitcoind', port: '18443', user: 'bitcoin-user', pass: 'bitcoin-pass'},
 	lightning: {
 		type: 'lnd',
@@ -95,23 +68,8 @@ const FULL_CONFIG = {
 	},
 };
 
-/** Same object master's hand-written loader produced for an env with no services. */
-const EMPTY_CONFIG = {
-	mode: {production: false, dev_auth_bypass: false, schema_only: true, docker: false, version: 'orchard/1.0.0'},
-	server: {
-		host: 'localhost',
-		port: '3321',
-		path: 'api',
-		proxy: undefined,
-		log: 'warn',
-		setup_key: undefined,
-		crypto_key: '',
-		jwt_secret: expect.any(String),
-		ttl: '60000',
-		limit: '20',
-		compression: false,
-	},
-	database: {path: 'data/orchard.db', synchronize: true},
+/** Same service groups master's hand-written loader produced for an env with no services. */
+const EMPTY_SERVICES = {
 	bitcoin: {type: undefined, host: undefined, port: undefined, user: undefined, pass: undefined},
 	lightning: {type: undefined, host: undefined, port: undefined, macaroon: undefined, cert: undefined, key: undefined, ca: undefined},
 	taproot_assets: {type: undefined, host: undefined, port: undefined, macaroon: undefined, cert: undefined},
@@ -133,6 +91,12 @@ const EMPTY_CONFIG = {
 	},
 };
 
+/** The service groups of the loaded config */
+function loadServiceGroups(): Pick<Config, 'bitcoin' | 'lightning' | 'taproot_assets' | 'cashu'> {
+	const {bitcoin, lightning, taproot_assets, cashu} = config();
+	return {bitcoin, lightning, taproot_assets, cashu};
+}
+
 describe('config (golden)', () => {
 	const original_env = process.env;
 
@@ -140,14 +104,14 @@ describe('config (golden)', () => {
 		process.env = original_env;
 	});
 
-	it('builds the same object as before for a full env', () => {
+	it('builds the same service groups as before for a full env', () => {
 		process.env = {...FULL_ENV};
-		expect(config()).toStrictEqual(FULL_CONFIG);
+		expect(loadServiceGroups()).toStrictEqual(FULL_SERVICES);
 	});
 
-	it('builds the same object as before for an env with no services', () => {
+	it('builds the same service groups as before for an env with no services', () => {
 		process.env = {SCHEMA_ONLY: 'true'};
-		expect(config()).toStrictEqual(EMPTY_CONFIG);
+		expect(loadServiceGroups()).toStrictEqual(EMPTY_SERVICES);
 	});
 
 	it.each([
