@@ -1,12 +1,16 @@
 /* Core Dependencies */
 import fs from 'node:fs/promises';
-import {config} from 'dotenv';
-config({ path: '.env', override: false, quiet: true });
+try {
+	process.loadEnvFile('.env');
+} catch (error) {
+	if (error.code !== 'ENOENT') throw error;
+}
+const {version} = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'));
 
 const mode = {
 	production: process.env['NODE_ENV'] === 'production',
 	dev_auth_bypass: process.env['DEV_AUTH_BYPASS'] === 'true',
-	version: `orchard/${process.env['npm_package_version'] || '1.0.0'}`,
+	version: `orchard/${version}`,
 };
 
 const api = {
@@ -53,7 +57,8 @@ const runtime_config = {
 };
 
 if (process.env.NODE_ENV === 'production') {
-	const output_path = `${process.cwd()}/dist/client/browser/config.json`;
+	const {getDataDir} = await import('#server/config/configuration.helpers');
+	const output_path = `${getDataDir()}/config.json`;
 	await fs.writeFile(output_path, JSON.stringify(runtime_config, null, 2));
 } else {
 	const output_path = `${process.cwd()}/public/config.json`;
