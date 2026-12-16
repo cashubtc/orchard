@@ -31,7 +31,13 @@
 						<mat-progress-spinner mode="indeterminate" diameter="40"></mat-progress-spinner>
 					</div>
 				}
-				<router-outlet></router-outlet>
+				@if (status_error(); as error) {
+					<div class="interior-status-error">
+						<orc-error-resolve [error]="error"></orc-error-resolve>
+					</div>
+				} @else {
+					<router-outlet></router-outlet>
+				}
 				<orc-event-general-stack
 					[active_event]="active_event()"
 					[class.ai-enabled]="ai_enabled()"

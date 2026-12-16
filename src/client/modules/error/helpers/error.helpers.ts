@@ -123,6 +123,11 @@ export function toConnectionError(error: unknown): OrchardError {
 	};
 }
 
+/** A failed request as one displayable error: Orchard's first error, or why its server couldn't be reached */
+export function toOrchardError(error: unknown): OrchardError {
+	return error instanceof OrchardErrors && error.errors.length ? error.errors[0] : toConnectionError(error);
+}
+
 /** A failed request's description for a line under a form: Orchard's own error, or why its server couldn't be reached */
 export function getRequestErrorDescription(error: unknown): string {
 	return formatOrchardError(error instanceof OrchardErrors ? error.errors[0] : toConnectionError(error)).description;

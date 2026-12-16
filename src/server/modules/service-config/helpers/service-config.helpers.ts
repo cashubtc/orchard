@@ -1,0 +1,72 @@
+/* Application Dependencies */
+import type {Config} from '#server/config/configuration.type';
+import {MintDatabaseType} from '#server/modules/cashu/mintdb/cashumintdb.enums';
+
+/* Native Dependencies */
+import {ServiceKind, ServiceSource} from '#server/modules/service-config/enums/service-config.enums';
+import {SERVICE_DEFINITIONS} from '#server/modules/service-config/constants/service-config.constants';
+import type {
+	ServiceConfig,
+	ServiceDefinition,
+	ServiceFieldName,
+	ServiceGroup,
+	ServiceStrayHost,
+	ServiceValues,
+} from '#server/modules/service-config/types/service-config.types';
+
+/** Env variable that carries one of a service's fields. */
+export function getServiceVariable(definition: ServiceDefinition, name: ServiceFieldName): string | undefined {
+	return definition.fields.find((field) => field.name === name)?.env;
+}
+
+/** Raw values of one service, keyed by config key. */
+export function readServiceValues(definition: ServiceDefinition, env: NodeJS.ProcessEnv): ServiceValues {
+	return Object.fromEntries(definition.fields.map((field) => [field.config, env[field.env]]));
+}
+
+/** Derive dependent values; every source of raw values goes through here. */
+export function normalizeServiceConfig(service: ServiceKind, values: ServiceValues): ServiceConfig {
+	if (service !== ServiceKind.mint) return {...values};
+	return {
+		...values,
+		database_type: getMintDatabaseType(values.database),
+		rpc_mtls: getMintRpcMtls(values),
+	};
+}
+
+/** Config groups of every service, built from env. */
+export function loadServiceGroupsFromEnv(env: NodeJS.ProcessEnv): Pick<Config, ServiceGroup> {
+	const groups = Object.values(SERVICE_DEFINITIONS).map((definition) => [
+		definition.group,
+		normalizeServiceConfig(definition.service, readServiceValues(definition, env)),
+	]);
+	return Object.fromEntries(groups) as Pick<Config, ServiceGroup>;
+}
+
+/** Who owns a service: env when its type variable is set, otherwise nobody until Orchard stores one. */
+export function resolveServiceSource(definition: ServiceDefinition, env: NodeJS.ProcessEnv): ServiceSource {
+	const type_variable = getServiceVariable(definition, 'type');
+	return type_variable && env[type_variable] ? ServiceSource.environment : ServiceSource.none;
+}
+
+/** Services whose RPC host is set in env without their type, so env does not own them. */
+export function findStrayServiceHosts(env: NodeJS.ProcessEnv): ServiceStrayHost[] {
+	return Object.values(SERVICE_DEFINITIONS).flatMap((definition) => {
+		const host_variable = getServiceVariable(definition, 'host');
+		const type_variable = getServiceVariable(definition, 'type');
+		if (!host_variable || !type_variable || !env[host_variable] || env[type_variable]) return [];
+		return [{service: definition.service, host_variable, type_variable}];
+	});
+}
+
+/** Postgres when the database is a connection URL, otherwise a sqlite file path. */
+function getMintDatabaseType(database: string | undefined): MintDatabaseType {
+	return database?.match(/postgres(ql)?:\/\//) ? MintDatabaseType.postgres : MintDatabaseType.sqlite;
+}
+
+/** Explicit true/false wins; otherwise mTLS is on when key, cert and CA are all set. */
+function getMintRpcMtls(values: ServiceValues): boolean {
+	if (values.rpc_mtls === 'true') return true;
+	if (values.rpc_mtls === 'false') return false;
+	return !!(values.rpc_key && values.rpc_cert && values.rpc_ca);
+}

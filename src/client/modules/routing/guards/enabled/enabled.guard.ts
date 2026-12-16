@@ -8,6 +8,8 @@ export const enabledGuard: CanActivateFn = (route) => {
 	const section = route.data['section'];
 	const router = inject(Router);
 	const configService = inject(ConfigService);
+	// Flags are unknown while the status load fails; keep the URL so a later load lands on the asked-for page
+	if (configService.status_error()) return true;
 
 	switch (section) {
 		case 'bitcoin':

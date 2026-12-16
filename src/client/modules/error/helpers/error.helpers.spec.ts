@@ -8,6 +8,7 @@ import {
 	getRequestErrorMessage,
 	isAuthRedirectError,
 	toConnectionError,
+	toOrchardError,
 } from './error.helpers';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
 
@@ -97,6 +98,15 @@ describe('getRequestErrorDescription', () => {
 		expect(getRequestErrorDescription(new HttpErrorResponse({status: 0}))).toBe(
 			"Orchard's server did not respond. Check that it is running, then retry.",
 		);
+	});
+});
+
+describe('toOrchardError', () => {
+	it("gives Orchard's first error, or why the server couldn't be reached", () => {
+		const errors = new OrchardErrors([{message: 'SettingError', extensions: {code: 10001, details: 'Bad status'}}]);
+		expect(toOrchardError(errors)).toBe(errors.errors[0]);
+		expect(toOrchardError(new OrchardErrors([])).code).toBe(CONNECTION_ERROR_CODE);
+		expect(toOrchardError(new HttpErrorResponse({status: 0})).code).toBe(CONNECTION_ERROR_CODE);
 	});
 });
 

@@ -15,6 +15,7 @@ import {LayoutInteriorComponent} from '@client/modules/layout/components/layout-
 import {LayoutExteriorComponent} from '@client/modules/layout/components/layout-exterior/layout-exterior.component';
 /* Native Dependencies */
 import {SectionPreloadStrategy} from './strategy/section-preload.strategy';
+import {serviceStatusGuard} from './guards/service-status/service-status.guard';
 
 const interior_routes = [
 	{
@@ -61,6 +62,7 @@ const routes: Routes = [
 	{
 		path: '',
 		component: LayoutInteriorComponent,
+		canMatch: [serviceStatusGuard],
 		canActivate: [initializationGuard, authenticationGuard],
 		canActivateChild: [initializationGuard, authenticationGuard],
 		children: interior_routes,

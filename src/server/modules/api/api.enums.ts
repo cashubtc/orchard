@@ -32,6 +32,7 @@ import {SystemMetric, SystemMetricsInterval} from '#server/modules/system/metric
 import {MintMetricType} from '#server/modules/cashu/mintmetrics/mintmetrics.enums';
 import {WalletOperationType, WalletOperationState, WalletMintMatch} from '#server/modules/cashu/wallet/cashuwallet.enums';
 import {OrchardErrorCode} from '#server/modules/error/error.types';
+import {ServiceKind, ServiceSource} from '#server/modules/service-config/enums/service-config.enums';
 
 registerEnumType(OrchardErrorCode, {
 	name: 'OrchardErrorCode',
@@ -442,5 +443,18 @@ registerEnumType(WalletMintMatch, {
 	valuesMap: {
 		URL: {description: 'The URL is already in the wallet'},
 		PUBKEY: {description: 'A wallet mint has the same public key; adding the URL joins it'},
+	},
+});
+registerEnumType(ServiceKind, {
+	name: 'ServiceKind',
+	description: 'A service Orchard connects to',
+});
+registerEnumType(ServiceSource, {
+	name: 'ServiceSource',
+	description: 'Who owns a service connection, decided at boot',
+	valuesMap: {
+		environment: {description: 'Its *_TYPE env variable is set'},
+		orchard: {description: 'Stored in Orchard'},
+		none: {description: 'Not configured'},
 	},
 });

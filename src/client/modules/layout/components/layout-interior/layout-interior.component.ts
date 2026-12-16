@@ -1,5 +1,17 @@
 /* Core Dependencies */
-import {ChangeDetectionStrategy, Component, OnDestroy, OnInit, ViewChild, signal, computed, inject} from '@angular/core';
+import {
+	ChangeDetectionStrategy,
+	Component,
+	Injector,
+	OnDestroy,
+	OnInit,
+	ViewChild,
+	signal,
+	computed,
+	effect,
+	inject,
+	untracked,
+} from '@angular/core';
 import {
 	Event,
 	Router,
@@ -64,6 +76,7 @@ export class LayoutInteriorComponent implements OnInit, OnDestroy {
 	private readonly breakpointObserver = inject(BreakpointObserver);
 	private readonly router = inject(Router);
 	private readonly route = inject(ActivatedRoute);
+	private readonly injector = inject(Injector);
 
 	@ViewChild('primarySidenav') primarySidenav!: MatSidenav;
 	@ViewChild('aiSidenav') sidenav!: MatSidenav;
@@ -86,10 +99,9 @@ export class LayoutInteriorComponent implements OnInit, OnDestroy {
 	public staged_assistant = this.aiService.staged_assistant;
 	public pending_assistant = this.aiService.pending_assistant;
 	public staged_assistant_definition = this.aiService.staged_assistant_definition;
+	// Shown in place of the sections until service flags load, so a failure never reads as "nothing configured"
+	public status_error = this.configService.status_error;
 	public active_event = signal<EventData | null>(null);
-	public enabled_bitcoin = signal<boolean>(false);
-	public enabled_lightning = signal<boolean>(false);
-	public enabled_mint = signal<boolean>(false);
 	public online_bitcoin = signal<boolean>(false);
 	public online_lightning = signal<boolean>(false);
 	public online_mint = signal<boolean>(false);
@@ -105,6 +117,9 @@ export class LayoutInteriorComponent implements OnInit, OnDestroy {
 	public desktop_nav_open = computed(() => this.device_type() === 'desktop');
 	public ai_sidenav_mode = computed(() => (this.device_type() === 'desktop' ? 'side' : 'over'));
 	public show_mobile_nav = computed(() => !this.desktop_nav_open() && !this.show_mobile_assistant());
+	public enabled_bitcoin = computed(() => this.configService.config.bitcoin.enabled);
+	public enabled_lightning = computed(() => this.configService.config.lightning.enabled);
+	public enabled_mint = computed(() => this.configService.config.mint.enabled);
 
 	public ai_actionable = computed(() => {
 		if (this.active_chat()) return true;
@@ -136,9 +151,6 @@ export class LayoutInteriorComponent implements OnInit, OnDestroy {
 		this.ai_enabled.set(this.settingAppService.getSetting('ai_enabled').value);
 		this.ai_vendor.set(this.settingAppService.getSetting('ai_vendor').value);
 		this.ai_favorites.set(this.settingDeviceService.getAiFavorites());
-		this.enabled_bitcoin.set(this.configService.config.bitcoin.enabled);
-		this.enabled_lightning.set(this.configService.config.lightning.enabled);
-		this.enabled_mint.set(this.configService.config.mint.enabled);
 	}
 
 	/* *******************************************************
@@ -156,6 +168,25 @@ export class LayoutInteriorComponent implements OnInit, OnDestroy {
 	}
 
 	private orchardOptionalInit(): void {
+		if (this.configService.status_loaded()) this.orchardServiceInit();
+		else this.awaitServiceStatus();
+		if (this.ai_enabled()) this.initAi();
+	}
+
+	/** Start the configured services' connections once a late service status load succeeds. */
+	private awaitServiceStatus(): void {
+		const watcher = effect(
+			() => {
+				if (!this.configService.status_loaded()) return;
+				watcher.destroy();
+				untracked(() => this.orchardServiceInit());
+			},
+			{injector: this.injector},
+		);
+	}
+
+	/** Start polling and info loads for each enabled service; runs once per layout. */
+	private orchardServiceInit(): void {
 		if (this.enabled_bitcoin()) {
 			this.bitcoin_polling_active = true;
 			this.bitcoinService.loadBitcoinBlockchainInfo().subscribe();
@@ -171,7 +202,6 @@ export class LayoutInteriorComponent implements OnInit, OnDestroy {
 			this.subscriptions.add(this.getMintInfoSubscription());
 		}
 		// if taproot go get the ids
-		if (this.ai_enabled()) this.initAi();
 	}
 
 	private initAi(): void {

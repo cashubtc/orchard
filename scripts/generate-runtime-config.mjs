@@ -14,24 +14,25 @@ const api = {
 	path: process.env['BASE_PATH'] || 'api',
 };
 
+// Service flags start disabled; the client fills them from the server's service_status query
 const bitcoin = {
-	enabled: process.env['BITCOIN_TYPE'] ? true : false,
+	enabled: false,
 };
 
 const lightning = {
-	enabled: process.env['LIGHTNING_TYPE'] ? true : false,
+	enabled: false,
 };
 
 const taproot_assets = {
-	enabled: process.env['TAPROOT_ASSETS_TYPE'] ? true : false,
+	enabled: false,
 };
 
 const mint = {
-	enabled: process.env['MINT_TYPE'] ? true : false,
-	type: process.env['MINT_TYPE'] || 'cdk',
+	enabled: false,
+	type: 'cdk',
 	critical_path: '/v1/info',
-	database_type: process.env['MINT_DATABASE']?.match(/postgres(ql)?:\/\//) ? 'postgres' : 'sqlite',
-	metrics: process.env['MINT_TYPE'] === 'cdk' && !!process.env['MINT_METRICS_API'],
+	database_type: 'sqlite',
+	metrics: false,
 };
 
 const constants = {

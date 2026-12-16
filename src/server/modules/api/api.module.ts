@@ -64,6 +64,8 @@ import {CrewUserModule} from './crew/crewuser/crewuser.module.js';
 import {CrewInviteModule} from './crew/crewinvite/crewinvite.module.js';
 // Setting Endpoints
 import {ApiSettingModule} from './setting/setting.module.js';
+// Service Config Endpoints
+import {ApiServiceConfigModule} from './service-config/service-config.module.js';
 // Event Endpoints
 import {ApiEventLogModule} from './event/event.module.js';
 // System Endpoints
@@ -127,6 +129,7 @@ import './api.enums.js';
 		CrewUserModule,
 		CrewInviteModule,
 		ApiSettingModule,
+		ApiServiceConfigModule,
 		ApiEventLogModule,
 		ApiSystemMetricsModule,
 		ApiSystemInfoModule,
