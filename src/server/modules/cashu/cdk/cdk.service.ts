@@ -108,7 +108,7 @@ export class CdkService {
 		if (!credentials) return;
 
 		try {
-			const proto_path = path.join(process.cwd(), 'proto/cdk', proto_file);
+			const proto_path = path.join(this.configService.get('server.assets_dir'), 'proto/cdk', proto_file);
 			const package_definition = protoLoader.loadSync(proto_path, {
 				keepCase: true,
 				longs: String,

@@ -1,6 +1,7 @@
 /* Local Dependencies */
 import type {Config} from './configuration.type.js';
 import {loadOrCreateCryptoKey, generateEphemeralJwtSecret} from './crypto-key.js';
+import {getDataDir, getAssetsDir, getVersion} from './configuration.helpers.js';
 
 const getMintRpcMtls = (): boolean => {
 	if (process.env.MINT_RPC_MTLS === 'true') return true;
@@ -9,6 +10,7 @@ const getMintRpcMtls = (): boolean => {
 };
 
 export const config = (): Config => {
+	const data_dir = getDataDir();
 	const setup_key = process.env.SETUP_KEY || process.env.ADMIN_PASSWORD;
 	const crypto_key = process.env.SCHEMA_ONLY === 'true' ? '' : loadOrCreateCryptoKey();
 	const jwt_mode = process.env.DEV_AUTH_BYPASS === 'true' && process.env.SCHEMA_ONLY !== 'true' ? 'persistent' : 'ephemeral';
@@ -19,7 +21,7 @@ export const config = (): Config => {
 		dev_auth_bypass: process.env.DEV_AUTH_BYPASS === 'true',
 		schema_only: process.env.SCHEMA_ONLY === 'true',
 		docker: process.env.DOCKER_ENV === 'true',
-		version: `orchard/${process.env['npm_package_version'] || '1.0.0'}`,
+		version: `orchard/${getVersion()}`,
 	};
 
 	const server = {
@@ -34,10 +36,12 @@ export const config = (): Config => {
 		ttl: process.env.THROTTLE_TTL || '60000',
 		limit: process.env.THROTTLE_LIMIT || '20',
 		compression: process.env.SERVER_COMPRESSION === 'true',
+		data_dir,
+		assets_dir: getAssetsDir(),
 	};
 
 	const database = {
-		path: `${process.env.DATABASE_DIR || 'data'}/orchard.db`,
+		path: `${data_dir}/orchard.db`,
 		synchronize: process.env.NODE_ENV !== 'production',
 	};
 
