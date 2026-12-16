@@ -18,7 +18,7 @@ describe('ServiceConfigResolver', () => {
 		database_type: 'sqlite',
 		metrics: false,
 	};
-	const getStatus = jest.fn<() => ServiceState[]>();
+	const getStatus = jest.fn();
 	let resolver: ServiceConfigResolver;
 
 	beforeEach(() => {
