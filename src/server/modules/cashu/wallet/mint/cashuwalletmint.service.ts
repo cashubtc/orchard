@@ -388,6 +388,7 @@ export class CashuWalletMintService {
 	/** Time a mint's /v1/info, saving the fresh info and refreshing its keysets when they are due; for the Orchard mint it also renews the live identity */
 	private async probeMint(mint: Mint): Promise<CashuWalletMintProbe> {
 		const started_at = DateTime.now().toMillis();
+		const generation = this.orchard_generation;
 		let info: MintInfo;
 		try {
 			info = new MintInfo(await mint.getInfo());
@@ -395,12 +396,16 @@ export class CashuWalletMintService {
 			return {online: false, latency_ms: null, error: describeMintError(error), checked_at: DateTime.now().toUnixInteger()};
 		}
 		const latency_ms = DateTime.now().toMillis() - started_at;
-		if (mint.mintUrl === this.orchard_live?.api_url) this.renewOrchardLive(this.toOrchardIdentity(mint.mintUrl, info.cache));
-		await this.cashuWalletMintCacheService
-			.saveInfo(mint.mintUrl, info)
-			.then(() => (this.orchard_cached = undefined))
-			.then(() => this.cashuWalletMintCacheService.refreshKeysets(mint))
-			.catch((error) => this.logger.warn(`Cache of ${mint.mintUrl} not refreshed: ${describeMintError(error)}`));
+		// a probe of the Orchard mint begun before its connection changed may describe the mint it replaced
+		const outdated = generation !== this.orchard_generation && mint.mintUrl === this.getApiMintUrl();
+		if (!outdated) {
+			if (mint.mintUrl === this.orchard_live?.api_url) this.renewOrchardLive(this.toOrchardIdentity(mint.mintUrl, info.cache));
+			await this.cashuWalletMintCacheService
+				.saveInfo(mint.mintUrl, info)
+				.then(() => (this.orchard_cached = undefined))
+				.then(() => this.cashuWalletMintCacheService.refreshKeysets(mint))
+				.catch((error) => this.logger.warn(`Cache of ${mint.mintUrl} not refreshed: ${describeMintError(error)}`));
+		}
 		return {online: true, latency_ms, error: null, checked_at: DateTime.now().toUnixInteger()};
 	}
 
@@ -420,7 +425,7 @@ export class CashuWalletMintService {
 		if (this.orchard_live && !this.orchard_stale) return Promise.resolve(this.orchard_live);
 		if (DateTime.now().toMillis() - this.orchard_failed_at < ORCHARD_RETRY_MS) return Promise.resolve(this.orchard_live);
 		const generation = this.orchard_generation;
-		this.orchard_lookup ??= this.loadOrchardIdentity().then((identity) => {
+		this.orchard_lookup ??= this.loadOrchardIdentity(generation).then((identity) => {
 			if (generation !== this.orchard_generation) return null;
 			this.orchard_lookup = null;
 			if (identity) this.renewOrchardLive(identity);
@@ -466,7 +471,8 @@ export class CashuWalletMintService {
 		} catch (error) {
 			this.logger.warn(`Cached Orchard mint info unreadable: ${error?.message ?? error}`);
 		}
-		if (generation === this.orchard_generation) this.orchard_cached = identity;
+		if (generation !== this.orchard_generation) return null;
+		this.orchard_cached = identity;
 		return identity;
 	}
 
@@ -497,12 +503,13 @@ export class CashuWalletMintService {
 		}
 	}
 
-	/** Look up the Orchard mint through MINT_API; its public URLs come from its own /v1/info */
-	private async loadOrchardIdentity(): Promise<CashuWalletOrchardIdentity | null> {
+	/** Look up the Orchard mint through MINT_API; its public URLs come from its own /v1/info; nothing is saved once the connection has changed since generation */
+	private async loadOrchardIdentity(generation: number): Promise<CashuWalletOrchardIdentity | null> {
 		try {
 			const api_mint_url = this.getApiMintUrl();
 			if (!api_mint_url) return null;
 			const info = await this.fetchMintInfo(api_mint_url, this.cashuWalletMintTransportService.request);
+			if (generation !== this.orchard_generation) return null;
 			await this.cashuWalletMintCacheService
 				.saveInfo(api_mint_url, info)
 				.catch((error) => this.logger.warn(`Orchard mint info not cached: ${describeMintError(error)}`));

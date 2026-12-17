@@ -149,6 +149,42 @@ describe('CashuWalletMintService', () => {
 			await expect(service.getOrchardIdentity()).resolves.toMatchObject({pubkey: '02new', api_url: NEW_API});
 		});
 
+		it('returns nothing from a cached read of the old mint that lands after the restart', async () => {
+			let answer_cache: () => void = () => undefined;
+			let answer_lookup: () => void = () => undefined;
+			cache_service.getInfo.mockImplementationOnce(() => new Promise((resolve) => (answer_cache = () => resolve(orchard_info))));
+			route(ORCHARD_API, () => new Promise((resolve) => (answer_lookup = () => resolve(response(orchard_info)))));
+			const stale_read = service.getOrchardIdentity();
+			route(NEW_API, async () => response(new_info));
+			config['cashu.api'] = NEW_API;
+			await serviceLifecycleService.restart(ServiceKind.mint);
+			answer_cache();
+			answer_lookup();
+			await expect(stale_read).resolves.toBeNull();
+			await expect(service.getOrchardIdentity()).resolves.toMatchObject({pubkey: '02new', api_url: NEW_API});
+		});
+
+		it('keeps a probe and a lookup of a mint replaced behind the same MINT_API from reviving it', async () => {
+			const replaced_info = {...orchard_info, pubkey: '02replaced'};
+			await service.listMints('user-1');
+			const pending: (() => void)[] = [];
+			route(ORCHARD_API, () => new Promise((resolve) => pending.push(() => resolve(response(orchard_info)))));
+			const probe = service.checkMints('user-1');
+			service.onMintUrlsUpdated();
+			for (let i = 0; i < 20 && pending.length < 2; i++) await new Promise((resolve) => setImmediate(resolve));
+			expect(pending).toHaveLength(2);
+
+			route(ORCHARD_API, async () => response(replaced_info));
+			await serviceLifecycleService.restart(ServiceKind.mint);
+			await expect(service.getOrchardMint('user-1')).resolves.toBeDefined();
+			const saves_before = cache_service.saveInfo.mock.calls.length;
+			pending.forEach((answer) => answer());
+			await probe;
+
+			expect(cache_service.saveInfo.mock.calls.slice(saves_before)).toEqual([]);
+			await expect(service.getOrchardIdentity()).resolves.toMatchObject({pubkey: '02replaced', api_url: ORCHARD_API});
+		});
+
 		it('knows no Orchard mint once the mint is no longer configured', async () => {
 			await service.getOrchardIdentity();
 			config['cashu.api'] = undefined;
