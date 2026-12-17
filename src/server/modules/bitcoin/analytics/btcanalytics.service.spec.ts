@@ -101,6 +101,50 @@ describe('BitcoinAnalyticsService', () => {
 			expect(service.getBackfillStatus()).toMatchObject({is_running: false, errors: 0});
 		});
 
+		it.each(['resolves', 'rejects'])(
+			'backfills the new node past a run that never settled, and ignores that run when it %s late',
+			async (outcome) => {
+				jest.useFakeTimers({doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask', 'Date']});
+				try {
+					let release_transactions: (transactions: any) => void = () => undefined;
+					let fail_transactions: (error: Error) => void = () => undefined;
+					lightningService.getLightningInfo.mockResolvedValueOnce({identity_pubkey: 'node-a'} as any);
+					lightningService.getTransactions.mockReturnValueOnce(
+						new Promise((resolve, reject) => {
+							release_transactions = resolve;
+							fail_transactions = reject;
+						}),
+					);
+					service.onApplicationBootstrap();
+					await settle();
+
+					let restarted = false;
+					lightningService.getLightningInfo.mockResolvedValue({identity_pubkey: 'node-b'} as any);
+					const restart = serviceLifecycleService.restart(ServiceKind.lightning).then(() => (restarted = true));
+					await settle();
+					expect(restarted).toBe(false);
+					await jest.advanceTimersByTimeAsync(5_000);
+					await restart;
+					await settle();
+					const node_b_status = {is_running: false, total_streams: 1, streams_completed: 1, errors: 0};
+					expect(service.getBackfillStatus()).toEqual(node_b_status);
+
+					if (outcome === 'resolves') release_transactions([{time_stamp: 3600, amount: '5', total_fees: '0'}]);
+					else fail_transactions(new Error('node-a went away'));
+					await settle();
+					expect(analyticsRepo.upsert).not.toHaveBeenCalled();
+					expect(checkpointRepo.upsert).not.toHaveBeenCalled();
+					expect(service.getBackfillStatus()).toEqual(node_b_status);
+
+					await service.rescanRecentRecords();
+					expect(checkpointRepo.upsert.mock.calls.map(([row]) => row.scope)).toEqual(['node-b', 'node-b', 'node-b']);
+					expect(service.getBackfillStatus()).toEqual(node_b_status);
+				} finally {
+					jest.useRealTimers();
+				}
+			},
+		);
+
 		it('starts no backfill once lightning is no longer configured', async () => {
 			lightningService.isConfigured.mockReturnValue(false);
 			await serviceLifecycleService.restart(ServiceKind.lightning);

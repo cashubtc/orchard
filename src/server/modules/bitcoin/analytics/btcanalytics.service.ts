@@ -52,10 +52,11 @@ export class BitcoinAnalyticsService implements OnApplicationBootstrap {
 		this.start();
 	}
 
-	/** Forget the node identity and kick off the backfill when lightning is configured */
+	/** Forget the node identity and backfill status, and kick off the backfill when lightning is configured */
 	private start(): void {
 		this.lifecycle.resume();
 		this.node_pubkey = null;
+		this.backfill_status = {is_running: false};
 		if (!this.lightningService.isConfigured()) {
 			this.logger.log('Lightning not configured, skipping bitcoin analytics auto-backfill');
 			return;
@@ -220,6 +221,7 @@ export class BitcoinAnalyticsService implements OnApplicationBootstrap {
 
 	/** Records a processed hour, seeding first_processed_at on the first call */
 	private recordProcessedHour(hour: number): void {
+		this.lifecycle.assertActive();
 		if (this.backfill_status.first_processed_at == null) this.backfill_status.first_processed_at = hour;
 		this.backfill_status.last_processed_at = hour;
 	}
@@ -238,7 +240,9 @@ export class BitcoinAnalyticsService implements OnApplicationBootstrap {
 			return;
 		}
 
-		this.backfill_status = {is_running: true, total_streams: 3, streams_completed: 0, errors: 0};
+		// the run keeps its own status, so one left over from a restart cannot touch the next
+		const status: AnalyticsBackfillStatus = {is_running: true, total_streams: 3, streams_completed: 0, errors: 0};
+		this.backfill_status = status;
 		this.logger.log('Starting bitcoin analytics backfill');
 
 		try {
@@ -252,7 +256,7 @@ export class BitcoinAnalyticsService implements OnApplicationBootstrap {
 
 			// Stream 1: BTC on-chain transactions
 			await this.backfillBtcTransactions(current_hour);
-			this.backfill_status.streams_completed++;
+			status.streams_completed++;
 
 			// Streams 2 & 3: Taproot Asset transfers and receives (share asset info map)
 			let asset_info_map: AssetInfoMap = new Map();
@@ -268,17 +272,17 @@ export class BitcoinAnalyticsService implements OnApplicationBootstrap {
 					this.backfillAssetTransfers(current_hour, asset_info_map),
 					this.backfillAssetReceives(current_hour, asset_info_map),
 				]);
-				this.backfill_status.streams_completed += 2;
+				status.streams_completed += 2;
 			} else {
-				this.backfill_status.total_streams -= 2;
+				status.total_streams -= 2;
 			}
 
 			this.logger.log('Bitcoin analytics backfill complete');
 		} catch (error) {
 			this.logger.error('Bitcoin analytics backfill error', error);
-			this.backfill_status.errors++;
+			status.errors++;
 		} finally {
-			this.backfill_status.is_running = false;
+			status.is_running = false;
 		}
 	}
 

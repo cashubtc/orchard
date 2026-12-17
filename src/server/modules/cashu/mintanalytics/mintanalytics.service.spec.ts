@@ -105,6 +105,52 @@ describe('CashuMintAnalyticsService', () => {
 			expect(service.getBackfillStatus()).toMatchObject({is_running: false, streams_completed: 6, errors: 0});
 		});
 
+		it.each(['resolves', 'rejects'])(
+			'backfills the new mint past a run that never settled, and ignores that run when it %s late',
+			async (outcome) => {
+				jest.useFakeTimers({doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask', 'Date']});
+				try {
+					let release_quotes: (quotes: any) => void = () => undefined;
+					let fail_quotes: (error: Error) => void = () => undefined;
+					cashuMintApiService.getMintInfo.mockResolvedValueOnce({pubkey: 'mint-a'} as any);
+					cashuMintDatabaseService.listMintQuotes.mockReturnValueOnce(
+						new Promise((resolve, reject) => {
+							release_quotes = resolve;
+							fail_quotes = reject;
+						}),
+					);
+					service.onApplicationBootstrap();
+					await settle();
+
+					cashuMintApiService.getMintInfo.mockResolvedValue({pubkey: 'mint-b'} as any);
+					let restarted = false;
+					const restart = serviceLifecycleService.restart(ServiceKind.mint).then(() => (restarted = true));
+					await settle();
+					expect(restarted).toBe(false);
+					await jest.advanceTimersByTimeAsync(5_000);
+					await restart;
+					await settle();
+					const mint_b_status = {is_running: false, total_streams: 6, streams_completed: 6, errors: 0};
+					expect(service.getBackfillStatus()).toEqual(mint_b_status);
+					const mint_b_writes = checkpointRepository.upsert.mock.calls.length;
+
+					if (outcome === 'resolves') release_quotes([]);
+					else fail_quotes(new Error('mint-a went away'));
+					await settle();
+					expect(checkpointRepository.upsert).toHaveBeenCalledTimes(mint_b_writes);
+					expect(service.getBackfillStatus()).toEqual(mint_b_status);
+
+					checkpointRepository.upsert.mockClear();
+					await service.rescanRecentRecords();
+					expect(checkpointRepository.upsert).toHaveBeenCalled();
+					expect(checkpointRepository.upsert.mock.calls.every(([row]) => row.scope === 'mint-b')).toBe(true);
+					expect(service.getBackfillStatus()).toEqual(mint_b_status);
+				} finally {
+					jest.useRealTimers();
+				}
+			},
+		);
+
 		it('starts no backfill once the mint is no longer configured', async () => {
 			configService.get.mockReturnValue(undefined);
 			await serviceLifecycleService.restart(ServiceKind.mint);

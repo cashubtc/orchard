@@ -113,35 +113,57 @@ describe('LightningAnalyticsService', () => {
 			expect(service.getBackfillStatus()).toMatchObject({is_running: false, streams_completed: 3, errors: 0});
 		});
 
-		it('stops waiting for a run that never settles, and discards its late result', async () => {
-			jest.useFakeTimers({doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask', 'Date']});
-			try {
-				let release_batch: (result: any) => void = () => undefined;
-				lightningService.getLightningInfo.mockResolvedValueOnce({identity_pubkey: 'node-a'} as any);
-				lightningService.getPayments.mockReturnValueOnce(new Promise((resolve) => (release_batch = resolve)));
-				service.onApplicationBootstrap();
-				await settle();
+		it.each(['resolves', 'rejects'])(
+			'backfills the new node past a run that never settled, and ignores that run when it %s late',
+			async (outcome) => {
+				jest.useFakeTimers({doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask', 'Date']});
+				try {
+					let release_batch: (result: any) => void = () => undefined;
+					let fail_batch: (error: Error) => void = () => undefined;
+					lightningService.getLightningInfo.mockResolvedValueOnce({identity_pubkey: 'node-a'} as any);
+					lightningService.getPayments.mockReturnValueOnce(
+						new Promise((resolve, reject) => {
+							release_batch = resolve;
+							fail_batch = reject;
+						}),
+					);
+					service.onApplicationBootstrap();
+					await settle();
 
-				let restarted = false;
-				lightningService.getLightningInfo.mockResolvedValue({identity_pubkey: 'node-b'} as any);
-				const restart = serviceLifecycleService.restart(ServiceKind.lightning).then(() => (restarted = true));
-				await settle();
-				expect(restarted).toBe(false);
-				await jest.advanceTimersByTimeAsync(5_000);
-				await restart;
+					let restarted = false;
+					lightningService.getLightningInfo.mockResolvedValue({identity_pubkey: 'node-b'} as any);
+					const restart = serviceLifecycleService.restart(ServiceKind.lightning).then(() => (restarted = true));
+					await settle();
+					expect(restarted).toBe(false);
+					await jest.advanceTimersByTimeAsync(5_000);
+					await restart;
+					await settle();
+					const node_b_status = {is_running: false, total_streams: 3, streams_completed: 3, errors: 0};
+					expect(service.getBackfillStatus()).toEqual(node_b_status);
 
-				const two_hours_ago = DateTime.utc().minus({hours: 2}).toUnixInteger();
-				release_batch({
-					data: [{status: 'succeeded', value_msat: '1000', fee_msat: '0', asset_balances: [], creation_time: two_hours_ago}],
-				});
-				await settle();
-				expect(analyticsRepository.upsert).not.toHaveBeenCalled();
-				expect(checkpointRepository.upsert).not.toHaveBeenCalled();
-				expect(service.getBackfillStatus()).toMatchObject({is_running: false, errors: 1});
-			} finally {
-				jest.useRealTimers();
-			}
-		});
+					const two_hours_ago = DateTime.utc().minus({hours: 2}).toUnixInteger();
+					if (outcome === 'resolves') {
+						release_batch({
+							data: [
+								{status: 'succeeded', value_msat: '1000', fee_msat: '0', asset_balances: [], creation_time: two_hours_ago},
+							],
+						});
+					} else {
+						fail_batch(new Error('node-a went away'));
+					}
+					await settle();
+					expect(analyticsRepository.upsert).not.toHaveBeenCalled();
+					expect(checkpointRepository.upsert).not.toHaveBeenCalled();
+					expect(service.getBackfillStatus()).toEqual(node_b_status);
+
+					await service.rescanRecentRecords();
+					expect(checkpointRepository.upsert.mock.calls.map(([row]) => row.scope)).toEqual(['node-b', 'node-b', 'node-b']);
+					expect(service.getBackfillStatus()).toEqual(node_b_status);
+				} finally {
+					jest.useRealTimers();
+				}
+			},
+		);
 
 		it('discards a node identity fetched across a restart', async () => {
 			let answer: (info: any) => void = () => undefined;

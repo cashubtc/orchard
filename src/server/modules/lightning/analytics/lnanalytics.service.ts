@@ -62,10 +62,11 @@ export class LightningAnalyticsService implements OnApplicationBootstrap {
 		this.start();
 	}
 
-	/** Forget the node identity and kick off the backfill when lightning is configured */
+	/** Forget the node identity and backfill status, and kick off the backfill when lightning is configured */
 	private start(): void {
 		this.lifecycle.resume();
 		this.node_pubkey = null;
+		this.backfill_status = {is_running: false};
 		if (!this.lightningService.isConfigured()) {
 			this.logger.log('Lightning not configured, skipping auto-backfill');
 			return;
@@ -363,6 +364,7 @@ export class LightningAnalyticsService implements OnApplicationBootstrap {
 
 	/** Records a processed hour, seeding first_processed_at on the first call */
 	private recordProcessedHour(hour: number): void {
+		this.lifecycle.assertActive();
 		if (this.backfill_status.first_processed_at == null) this.backfill_status.first_processed_at = hour;
 		this.backfill_status.last_processed_at = hour;
 	}
@@ -381,7 +383,9 @@ export class LightningAnalyticsService implements OnApplicationBootstrap {
 			return;
 		}
 
-		this.backfill_status = {is_running: true, total_streams: 3, streams_completed: 0, errors: 0};
+		// the run keeps its own status, so one left over from a restart cannot touch the next
+		const status: AnalyticsBackfillStatus = {is_running: true, total_streams: 3, streams_completed: 0, errors: 0};
+		this.backfill_status = status;
 		this.logger.log('Starting lightning analytics backfill');
 
 		try {
@@ -403,11 +407,11 @@ export class LightningAnalyticsService implements OnApplicationBootstrap {
 
 			// Stream and bucket each data type
 			await this.streamAndBucketPayments(current_hour, channels, closed_channels);
-			this.backfill_status.streams_completed++;
+			status.streams_completed++;
 			await this.streamAndBucketInvoices(current_hour, channels, closed_channels);
-			this.backfill_status.streams_completed++;
+			status.streams_completed++;
 			await this.streamAndBucketForwards(current_hour, channels, closed_channels);
-			this.backfill_status.streams_completed++;
+			status.streams_completed++;
 
 			// Handle channel opens/closes
 			await this.backfillChannelMetrics(channels, closed_channels, tx_timestamps, current_hour);
@@ -415,9 +419,9 @@ export class LightningAnalyticsService implements OnApplicationBootstrap {
 			this.logger.log('Lightning analytics backfill complete');
 		} catch (error) {
 			this.logger.error('Lightning analytics backfill error', error);
-			this.backfill_status.errors++;
+			status.errors++;
 		} finally {
-			this.backfill_status.is_running = false;
+			status.is_running = false;
 		}
 	}
 
