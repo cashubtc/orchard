@@ -12,6 +12,7 @@ import {createFakeMint, fakeMintFetch, type FakeMint} from '#server/test/cashu-f
 import {FetchService} from '#server/modules/fetch/fetch.service';
 import {CashuMintRpcService} from '#server/modules/cashu/mintrpc/cashumintrpc.service';
 import {UserService} from '#server/modules/user/user.service';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
 /* Native Dependencies */
 import {CashuWalletJournalService} from '#server/modules/cashu/wallet/saga/cashuwalletjournal.service';
 import {CashuWalletSwapService} from '#server/modules/cashu/wallet/saga/swap/cashuwalletswap.service';
@@ -110,6 +111,7 @@ describe('CashuWalletIssueService', () => {
 		Test.createTestingModule({
 			providers: [
 				CashuWalletIssueService,
+				ServiceLifecycleService,
 				CashuWalletSwapService,
 				CashuWalletJournalService,
 				CashuWalletProofService,

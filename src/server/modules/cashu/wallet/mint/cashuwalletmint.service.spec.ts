@@ -7,6 +7,8 @@ import {ConfigService} from '@nestjs/config';
 import {FetchService} from '#server/modules/fetch/fetch.service';
 import {UserService} from '#server/modules/user/user.service';
 import {UserRole} from '#server/modules/user/user.enums';
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
 /* Native Dependencies */
 import {CashuWalletProof} from '#server/modules/cashu/wallet/proof/cashuwalletproof.entity';
 import {CashuWalletOperation} from '#server/modules/cashu/wallet/saga/cashuwalletoperation.entity';
@@ -23,6 +25,7 @@ import {CashuWalletMint} from './cashuwalletmint.entity.js';
 describe('CashuWalletMintService', () => {
 	let service: CashuWalletMintService;
 	let transport: CashuWalletMintTransportService;
+	let serviceLifecycleService: ServiceLifecycleService;
 	let rows: CashuWalletMint[];
 	let config: Record<string, string | undefined>;
 	let routes: Record<string, (options?: any) => Promise<any>>;
@@ -99,6 +102,7 @@ describe('CashuWalletMintService', () => {
 			providers: [
 				CashuWalletMintService,
 				CashuWalletMintTransportService,
+				ServiceLifecycleService,
 				{provide: getRepositoryToken(CashuWalletMint), useValue: mint_repository},
 				{provide: getRepositoryToken(CashuWalletProof), useValue: proof_repository},
 				{provide: getRepositoryToken(CashuWalletOperation), useValue: operation_repository},
@@ -114,6 +118,43 @@ describe('CashuWalletMintService', () => {
 
 		service = module.get<CashuWalletMintService>(CashuWalletMintService);
 		transport = module.get(CashuWalletMintTransportService);
+		serviceLifecycleService = module.get(ServiceLifecycleService);
+	});
+
+	describe('restart', () => {
+		const NEW_API = 'http://localhost:4448';
+		const new_info = {...orchard_info, pubkey: '02new', urls: ['https://new.orchard.example']};
+
+		it('drops the old Orchard identity and learns the new mint from current config', async () => {
+			await expect(service.getOrchardIdentity()).resolves.toMatchObject({pubkey: '02orchard', api_url: ORCHARD_API});
+			route(NEW_API, async () => response(new_info));
+			config['cashu.api'] = NEW_API;
+			await serviceLifecycleService.restart(ServiceKind.mint);
+			await expect(service.getOrchardIdentity()).resolves.toEqual({
+				pubkey: '02new',
+				urls: ['https://new.orchard.example'],
+				api_url: NEW_API,
+			});
+		});
+
+		it('discards a lookup of the old mint that lands after the restart', async () => {
+			let answer: () => void = () => undefined;
+			route(ORCHARD_API, () => new Promise((resolve) => (answer = () => resolve(response(orchard_info)))));
+			const stale_lookup = service.getOrchardIdentity();
+			route(NEW_API, async () => response(new_info));
+			config['cashu.api'] = NEW_API;
+			await serviceLifecycleService.restart(ServiceKind.mint);
+			answer();
+			await expect(stale_lookup).resolves.toBeNull();
+			await expect(service.getOrchardIdentity()).resolves.toMatchObject({pubkey: '02new', api_url: NEW_API});
+		});
+
+		it('knows no Orchard mint once the mint is no longer configured', async () => {
+			await service.getOrchardIdentity();
+			config['cashu.api'] = undefined;
+			await serviceLifecycleService.restart(ServiceKind.mint);
+			await expect(service.getOrchardIdentity()).resolves.toBeNull();
+		});
 	});
 
 	describe('listMints', () => {

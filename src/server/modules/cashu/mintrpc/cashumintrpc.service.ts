@@ -9,6 +9,10 @@ import {CdkService} from '#server/modules/cashu/cdk/cdk.service';
 import {NutshellService} from '#server/modules/cashu/nutshell/nutshell.service';
 import {OrchardErrorCode} from '#server/modules/error/error.types';
 import {MintType} from '#server/modules/cashu/cashu.enums';
+import {closeGrpcChannel} from '#server/modules/grpc/helpers/grpc.helpers';
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
+import {ServiceLifecycleOrder} from '#server/modules/service-lifecycle/enums/service-lifecycle.enums';
 /* Local Dependencies */
 import type {CashuMintInfoRpc, CashuMintWalletBalanceRpc} from './cashumintrpc.types.js';
 import {CASHU_MINT_URLS_UPDATED} from './cashumintrpc.constants.js';
@@ -26,12 +30,35 @@ export class CashuMintRpcService implements OnModuleInit {
 		private cdkService: CdkService,
 		private nutshellService: NutshellService,
 		private eventEmitter: EventEmitter2,
-	) {}
+		serviceLifecycleService: ServiceLifecycleService,
+	) {
+		serviceLifecycleService.register(ServiceKind.mint, {
+			name: CashuMintRpcService.name,
+			order: ServiceLifecycleOrder.client,
+			stop: () => this.stop(),
+			start: () => this.start(),
+		});
+	}
 
 	public onModuleInit() {
 		if (process.env.SCHEMA_ONLY) return;
+		this.start();
+	}
+
+	/** Read the configured mint type and build its clients */
+	private start(): void {
 		this.type = this.configService.get('cashu.type');
 		this.initializeGrpcClient();
+	}
+
+	/** Close both clients and drop the metadata, whose headers belong to the old mint type */
+	private stop(): void {
+		closeGrpcChannel(this.grpc_client);
+		closeGrpcChannel(this.grpc_wallet_client);
+		this.grpc_client = null;
+		this.grpc_wallet_client = null;
+		this.grpc_metadata = new Metadata();
+		this.type = undefined;
 	}
 
 	private initializeGrpcClient() {

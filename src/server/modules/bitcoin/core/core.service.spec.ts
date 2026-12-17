@@ -4,6 +4,8 @@ import {expect} from '@jest/globals';
 import {ConfigService} from '@nestjs/config';
 /* Application Dependencies */
 import {FetchService} from '#server/modules/fetch/fetch.service';
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
 /* Local Dependencies */
 import {CoreService} from './core.service.js';
 
@@ -11,11 +13,13 @@ describe('CoreService', () => {
 	let coreService: CoreService;
 	let configService: jest.Mocked<ConfigService>;
 	let fetchService: jest.Mocked<FetchService>;
+	let serviceLifecycleService: ServiceLifecycleService;
 
 	beforeEach(async () => {
 		const module: TestingModule = await Test.createTestingModule({
 			providers: [
 				CoreService,
+				ServiceLifecycleService,
 				{provide: ConfigService, useValue: {get: jest.fn()}},
 				{provide: FetchService, useValue: {fetchWithProxy: jest.fn()}},
 			],
@@ -24,6 +28,31 @@ describe('CoreService', () => {
 		coreService = module.get<CoreService>(CoreService);
 		configService = module.get(ConfigService);
 		fetchService = module.get(FetchService);
+		serviceLifecycleService = module.get(ServiceLifecycleService);
+	});
+
+	describe('restart', () => {
+		/** Point the config at a node host */
+		function useHost(host: string): void {
+			configService.get.mockImplementation((key: string) => (key === 'bitcoin.host' ? host : 'x'));
+		}
+
+		beforeEach(() => {
+			fetchService.fetchWithProxy.mockResolvedValue({json: jest.fn().mockResolvedValue({result: 1})} as any);
+		});
+
+		it('forgets the old node on stop and reaches the new one once rebuilt', async () => {
+			useHost('old-node');
+			coreService.initializeRpc();
+			useHost('new-node');
+			await serviceLifecycleService.restart(ServiceKind.bitcoin);
+			await expect(coreService.makeRpcRequest('getblockcount', [])).rejects.toThrow();
+			expect(fetchService.fetchWithProxy).not.toHaveBeenCalled();
+
+			coreService.initializeRpc();
+			await coreService.makeRpcRequest('getblockcount', []);
+			expect(fetchService.fetchWithProxy.mock.calls[0][0]).toBe('http://new-node:x/');
+		});
 	});
 
 	it('should be defined', () => {

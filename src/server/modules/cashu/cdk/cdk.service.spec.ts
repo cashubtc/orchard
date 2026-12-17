@@ -6,6 +6,8 @@ import {Logger} from '@nestjs/common';
 /* Application Dependencies */
 import {mockGrpcModules} from '#server/test/grpc-esm-mocks';
 import {CredentialService} from '#server/modules/credential/credential.service';
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
 /* Local Dependencies */
 import type {CdkService as CdkServiceType} from './cdk.service.js';
 
@@ -25,11 +27,13 @@ describe('CdkService', () => {
 	let cdkService: CdkServiceType;
 	let configService: jest.Mocked<ConfigService>;
 	let credentialService: jest.Mocked<CredentialService>;
+	let serviceLifecycleService: ServiceLifecycleService;
 
 	beforeEach(async () => {
 		const module: TestingModule = await Test.createTestingModule({
 			providers: [
 				CdkService,
+				ServiceLifecycleService,
 				{provide: ConfigService, useValue: {get: jest.fn()}},
 				{provide: CredentialService, useValue: {loadPemOrPath: jest.fn()}},
 			],
@@ -40,10 +44,48 @@ describe('CdkService', () => {
 		cdkService = module.get(CdkService);
 		configService = module.get(ConfigService);
 		credentialService = module.get(CredentialService);
+		serviceLifecycleService = module.get(ServiceLifecycleService);
 	});
 
 	it('should be defined', () => {
 		expect(cdkService).toBeDefined();
+	});
+
+	describe('restart', () => {
+		/** Point the config at an insecure mint RPC host, or at none */
+		function useHost(host: string | undefined): void {
+			configService.get.mockImplementation((key: string) => {
+				if (key === 'cashu.rpc_host') return host;
+				if (key === 'cashu.rpc_port') return 8086;
+				if (key === 'server.assets_dir') return '/orchard';
+				return undefined as any;
+			});
+		}
+
+		beforeEach(() => {
+			jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined as any);
+			jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined as any);
+			proto_loader.loadSync.mockReturnValue({});
+			const CdkMint = jest.fn((url: string) => ({url}));
+			grpc.loadPackageDefinition.mockReturnValue({cdk_mint_management_v1: {CdkMint}});
+		});
+
+		it('keeps its credentials until a restart, then builds from current config', async () => {
+			useHost('mint-a');
+			expect((cdkService.initializeGrpcClient() as any).url).toBe('mint-a:8086');
+			useHost('mint-b');
+			expect((cdkService.initializeGrpcClient() as any).url).toBe('mint-a:8086');
+			await serviceLifecycleService.restart(ServiceKind.mint);
+			expect((cdkService.initializeGrpcClient() as any).url).toBe('mint-b:8086');
+		});
+
+		it('builds nothing once the mint RPC is no longer configured', async () => {
+			useHost('mint-a');
+			cdkService.initializeGrpcClient();
+			useHost(undefined);
+			await serviceLifecycleService.restart(ServiceKind.mint);
+			expect(cdkService.initializeGrpcClient()).toBeUndefined();
+		});
 	});
 
 	it('returns undefined client when credentials missing', () => {

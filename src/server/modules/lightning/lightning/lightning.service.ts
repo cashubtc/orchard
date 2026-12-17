@@ -7,6 +7,10 @@ import {BitcoinRpcService} from '#server/modules/bitcoin/rpc/btcrpc.service';
 import {LightningType} from '#server/modules/lightning/lightning.enums';
 import {LndService} from '#server/modules/lightning/lnd/lnd.service';
 import {ClnService} from '#server/modules/lightning/cln/cln.service';
+import {closeGrpcChannel} from '#server/modules/grpc/helpers/grpc.helpers';
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
+import {ServiceLifecycleOrder} from '#server/modules/service-lifecycle/enums/service-lifecycle.enums';
 /* Local Dependencies */
 import type {
 	LightningInfo,
@@ -53,12 +57,32 @@ export class LightningService implements OnModuleInit {
 		private bitcoinRpcService: BitcoinRpcService,
 		private lndService: LndService,
 		private clnService: ClnService,
-	) {}
+		serviceLifecycleService: ServiceLifecycleService,
+	) {
+		serviceLifecycleService.register(ServiceKind.lightning, {
+			name: LightningService.name,
+			order: ServiceLifecycleOrder.client,
+			stop: () => this.stop(),
+			start: () => this.start(),
+		});
+	}
 
 	public async onModuleInit() {
 		if (process.env.SCHEMA_ONLY) return;
+		this.start();
+	}
+
+	/** Read the configured node type and build its client */
+	private start(): void {
 		this.type = this.configService.get('lightning.type');
 		this.initializeGrpcClients();
+	}
+
+	/** Release the client; a cln client belongs to ClnService, which closes it */
+	private stop(): void {
+		if (this.type !== LightningType.CLN) closeGrpcChannel(this.grpc_client);
+		this.grpc_client = null;
+		this.type = undefined;
 	}
 
 	private initializeGrpcClients() {

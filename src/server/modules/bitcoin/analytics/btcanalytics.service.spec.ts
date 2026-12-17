@@ -1,11 +1,14 @@
 /* Core Dependencies */
 import {Test, TestingModule} from '@nestjs/testing';
 import {getRepositoryToken} from '@nestjs/typeorm';
+import {Logger} from '@nestjs/common';
 import {expect} from '@jest/globals';
 /* Application Dependencies */
 import {LightningService} from '#server/modules/lightning/lightning/lightning.service';
 import {TaprootAssetsService} from '#server/modules/tapass/tapass/tapass.service';
 import {AnalyticsCheckpoint} from '#server/modules/analytics/analytics-checkpoint.entity';
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
 /* Local Dependencies */
 import {BitcoinAnalyticsService} from './btcanalytics.service.js';
 import {BitcoinAnalytics} from './btcanalytics.entity.js';
@@ -17,6 +20,7 @@ describe('BitcoinAnalyticsService', () => {
 	let taprootAssetsService: jest.Mocked<TaprootAssetsService>;
 	let analyticsRepo: {find: jest.Mock; findOne: jest.Mock; count: jest.Mock; upsert: jest.Mock};
 	let checkpointRepo: {findOne: jest.Mock; upsert: jest.Mock};
+	let serviceLifecycleService: ServiceLifecycleService;
 
 	beforeEach(async () => {
 		analyticsRepo = {find: jest.fn(), findOne: jest.fn(), count: jest.fn(), upsert: jest.fn()};
@@ -25,6 +29,7 @@ describe('BitcoinAnalyticsService', () => {
 		const module: TestingModule = await Test.createTestingModule({
 			providers: [
 				BitcoinAnalyticsService,
+				ServiceLifecycleService,
 				{
 					provide: getRepositoryToken(BitcoinAnalytics),
 					useValue: analyticsRepo,
@@ -55,10 +60,53 @@ describe('BitcoinAnalyticsService', () => {
 		service = module.get<BitcoinAnalyticsService>(BitcoinAnalyticsService);
 		lightningService = module.get(LightningService);
 		taprootAssetsService = module.get(TaprootAssetsService);
+		serviceLifecycleService = module.get(ServiceLifecycleService);
 	});
 
 	it('should be defined', () => {
 		expect(service).toBeDefined();
+	});
+
+	describe('restart', () => {
+		const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+		beforeEach(() => {
+			jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+			lightningService.isConfigured.mockReturnValue(true);
+		});
+
+		it('stops a running backfill before it writes, then backfills the new node', async () => {
+			let release_transactions: () => void = () => undefined;
+			lightningService.getLightningInfo.mockResolvedValueOnce({identity_pubkey: 'node-a'} as any);
+			lightningService.getTransactions.mockReturnValueOnce(
+				new Promise((resolve) => (release_transactions = () => resolve([{time_stamp: 3600, amount: '5', total_fees: '0'}] as any))),
+			);
+			service.onApplicationBootstrap();
+			await settle();
+
+			lightningService.getLightningInfo.mockResolvedValue({identity_pubkey: 'node-b'} as any);
+			let restarted = false;
+			const restart = serviceLifecycleService.restart(ServiceKind.lightning).then(() => (restarted = true));
+			await settle();
+			expect(restarted).toBe(false);
+
+			release_transactions();
+			await restart;
+			await settle();
+			expect(analyticsRepo.upsert).not.toHaveBeenCalled();
+			expect(checkpointRepo.upsert).not.toHaveBeenCalled();
+			expect(checkpointRepo.findOne).toHaveBeenLastCalledWith({
+				where: {module: 'bitcoin', scope: 'node-b', data_type: 'transactions'},
+			});
+			expect(service.getBackfillStatus()).toMatchObject({is_running: false, errors: 0});
+		});
+
+		it('starts no backfill once lightning is no longer configured', async () => {
+			lightningService.isConfigured.mockReturnValue(false);
+			await serviceLifecycleService.restart(ServiceKind.lightning);
+			await settle();
+			expect(lightningService.getLightningInfo).not.toHaveBeenCalled();
+		});
 	});
 
 	it('returns backfill status with is_running false by default', () => {

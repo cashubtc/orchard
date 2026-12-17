@@ -10,6 +10,7 @@ import type {MintMetrics} from '#server/modules/cashu/mintmetrics/mintmetrics.en
 import type {PrometheusService} from '#server/modules/prometheus/prometheus.service';
 import {loadServiceGroupsFromEnv} from '#server/modules/service-config/helpers/service-config.helpers';
 import {ServiceKind, ServiceSource} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
 /* Local Dependencies */
 import {ServiceConfigService} from './service-config.service.js';
 
@@ -21,7 +22,12 @@ describe('ServiceConfigService', () => {
 	function createService(env: NodeJS.ProcessEnv): ServiceConfigService {
 		process.env = env;
 		const config_service = new ConfigService(loadServiceGroupsFromEnv(env));
-		const mint_metrics_service = new MintMetricsService({} as Repository<MintMetrics>, {} as PrometheusService, config_service);
+		const mint_metrics_service = new MintMetricsService(
+			{} as Repository<MintMetrics>,
+			{} as PrometheusService,
+			config_service,
+			new ServiceLifecycleService(),
+		);
 		return new ServiceConfigService(config_service, mint_metrics_service);
 	}
 

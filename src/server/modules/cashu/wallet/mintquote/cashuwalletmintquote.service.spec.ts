@@ -14,6 +14,7 @@ import {FetchService} from '#server/modules/fetch/fetch.service';
 import {BitcoinRpcService} from '#server/modules/bitcoin/rpc/btcrpc.service';
 import {CashuMintRpcService} from '#server/modules/cashu/mintrpc/cashumintrpc.service';
 import {UserService} from '#server/modules/user/user.service';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
 /* Native Dependencies */
 import {CashuWalletIssueService} from '#server/modules/cashu/wallet/saga/issue/cashuwalletissue.service';
 import {CashuWalletJournalService} from '#server/modules/cashu/wallet/saga/cashuwalletjournal.service';
@@ -116,6 +117,7 @@ describe('CashuWalletMintQuoteService', () => {
 		const module = await Test.createTestingModule({
 			providers: [
 				CashuWalletMintQuoteService,
+				ServiceLifecycleService,
 				CashuWalletIssueService,
 				CashuWalletJournalService,
 				CashuWalletProofService,

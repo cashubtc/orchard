@@ -20,6 +20,10 @@ import type {
 } from '#server/modules/cashu/mintdb/cashumintdb.types';
 import {MintQuoteState, MeltQuoteState, MintProofState} from '#server/modules/cashu/cashu.enums';
 import type {AnalyticsBackfillStatus} from '#server/modules/analytics/analytics.interfaces';
+import {AnalyticsLifecycle} from '#server/modules/analytics/classes/analytics-lifecycle.class';
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
+import {ServiceLifecycleOrder} from '#server/modules/service-lifecycle/enums/service-lifecycle.enums';
 /* Native Dependencies */
 import {MintAnalytics} from './mintanalytics.entity.js';
 import {MintAnalyticsMetric} from './mintanalytics.enums.js';
@@ -39,6 +43,7 @@ export class CashuMintAnalyticsService implements OnApplicationBootstrap {
 	private readonly logger = new Logger(CashuMintAnalyticsService.name);
 	private backfill_status: AnalyticsBackfillStatus = {is_running: false};
 	private mint_pubkey: string | null = null;
+	private readonly lifecycle = new AnalyticsLifecycle();
 
 	constructor(
 		@InjectRepository(MintAnalytics)
@@ -48,10 +53,25 @@ export class CashuMintAnalyticsService implements OnApplicationBootstrap {
 		private cashuMintDatabaseService: CashuMintDatabaseService,
 		private cashuMintApiService: CashuMintApiService,
 		private configService: ConfigService,
-	) {}
+		serviceLifecycleService: ServiceLifecycleService,
+	) {
+		serviceLifecycleService.register(ServiceKind.mint, {
+			name: CashuMintAnalyticsService.name,
+			order: ServiceLifecycleOrder.analytics,
+			stop: () => this.lifecycle.pause(),
+			start: () => this.start(),
+		});
+	}
 
 	async onApplicationBootstrap() {
 		if (process.env.SCHEMA_ONLY) return;
+		this.start();
+	}
+
+	/** Forget the mint identity and kick off the backfill when a mint is configured */
+	private start(): void {
+		this.lifecycle.resume();
+		this.mint_pubkey = null;
 		const cashu_type = this.configService.get<string>('cashu.type');
 		if (!cashu_type) {
 			this.logger.log('Cashu not configured, skipping auto-backfill');
@@ -94,8 +114,13 @@ export class CashuMintAnalyticsService implements OnApplicationBootstrap {
 		return this.mintAnalyticsRepository.find({where, order: {date: 'ASC'}});
 	}
 
+	/** Run the backfill unless a restart has paused analytics */
+	public runBackfill(): Promise<void> {
+		return this.lifecycle.run(() => this.backfill());
+	}
+
 	/** Runs the streaming backfill - opens ONE external DB connection, runs 5 streams, closes */
-	async runBackfill(): Promise<void> {
+	private async backfill(): Promise<void> {
 		if (this.backfill_status.is_running) {
 			this.logger.warn('Backfill already running');
 			return;
@@ -187,8 +212,13 @@ export class CashuMintAnalyticsService implements OnApplicationBootstrap {
 		}
 	}
 
+	/** Run the rescan unless a restart has paused analytics */
+	public rescanRecentRecords(): Promise<void> {
+		return this.lifecycle.run(() => this.rescan());
+	}
+
 	/** Re-scans recent records to catch state changes (UNPAID → PAID → ISSUED) */
-	async rescanRecentRecords(): Promise<void> {
+	private async rescan(): Promise<void> {
 		if (this.backfill_status.is_running) {
 			this.logger.warn('Backfill already running, skipping rescan');
 			return;
@@ -200,7 +230,7 @@ export class CashuMintAnalyticsService implements OnApplicationBootstrap {
 			await this.saveCheckpoint(data_type, Math.max(0, checkpoint - RESCAN_SECONDS));
 		}
 
-		await this.runBackfill();
+		await this.backfill();
 	}
 
 	/* *******************************************************
@@ -233,6 +263,7 @@ export class CashuMintAnalyticsService implements OnApplicationBootstrap {
 		const pending_bucket: Map<number, T[]> = new Map();
 
 		while (true) {
+			this.lifecycle.assertActive();
 			const batch = await fetcher({page_size: BATCH_SIZE, sort_order: 'ASC', date_start: cursor});
 			if (batch.length === 0) break;
 			has_data = true;
@@ -512,6 +543,7 @@ export class CashuMintAnalyticsService implements OnApplicationBootstrap {
 	 * complete replacement.
 	 */
 	private async saveCheckpoint(data_type: CheckpointDataType, timestamp: number): Promise<void> {
+		this.lifecycle.assertActive();
 		const mint_pubkey = await this.getMintPubkey();
 		const aligned_ts = timestamp > 0 ? DateTime.fromSeconds(timestamp, {zone: 'UTC'}).startOf('hour').toUnixInteger() : timestamp;
 		await this.checkpointRepository.upsert(
@@ -533,7 +565,7 @@ export class CashuMintAnalyticsService implements OnApplicationBootstrap {
 	/** Gets the mint pubkey from config, falling back to mint API */
 	private async getMintPubkey(): Promise<string> {
 		if (this.mint_pubkey) return this.mint_pubkey;
-		const info = await this.cashuMintApiService.getMintInfo();
+		const info = await this.lifecycle.load(() => this.cashuMintApiService.getMintInfo());
 		if (!info.pubkey) {
 			throw new Error('Could not get mint pubkey from mint info');
 		}
@@ -552,6 +584,7 @@ export class CashuMintAnalyticsService implements OnApplicationBootstrap {
 		count: number;
 	}): Promise<void> {
 		if (params.amount <= BigInt(0) && params.count <= 0) return;
+		this.lifecycle.assertActive();
 
 		await this.mintAnalyticsRepository.upsert(
 			{

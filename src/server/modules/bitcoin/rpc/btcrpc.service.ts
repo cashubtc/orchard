@@ -4,6 +4,9 @@ import {ConfigService} from '@nestjs/config';
 /* Application Dependencies */
 import {BitcoinType} from '#server/modules/bitcoin/bitcoin.enums';
 import {CoreService} from '#server/modules/bitcoin/core/core.service';
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
+import {ServiceLifecycleOrder} from '#server/modules/service-lifecycle/enums/service-lifecycle.enums';
 /* Local Dependencies */
 import type {
 	BitcoinBlockchainInfo,
@@ -27,13 +30,32 @@ export class BitcoinRpcService implements OnModuleInit {
 	constructor(
 		private configService: ConfigService,
 		private coreService: CoreService,
-	) {}
+		serviceLifecycleService: ServiceLifecycleService,
+	) {
+		serviceLifecycleService.register(ServiceKind.bitcoin, {
+			name: BitcoinRpcService.name,
+			order: ServiceLifecycleOrder.client,
+			stop: () => this.stop(),
+			start: () => this.start(),
+		});
+	}
 
 	public async onModuleInit() {
 		if (process.env.SCHEMA_ONLY) return;
+		await this.start();
+	}
+
+	/** Read the configured node type, build its RPC and learn its chain */
+	private async start(): Promise<void> {
 		this.type = this.configService.get('bitcoin.type');
 		this.initializeRpc();
 		await this.initializeChain();
+	}
+
+	/** Forget the node type and its chain */
+	private stop(): void {
+		this.type = undefined;
+		this.chain = undefined;
 	}
 
 	private initializeRpc() {

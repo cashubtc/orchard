@@ -5,6 +5,10 @@ import {ConfigService} from '@nestjs/config';
 import {OrchardErrorCode} from '#server/modules/error/error.types';
 import {TaprootAssetsType} from '#server/modules/tapass/tapass.enums';
 import {TapdService} from '#server/modules/tapass/tapd/tapd.service';
+import {closeGrpcChannel} from '#server/modules/grpc/helpers/grpc.helpers';
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
+import {ServiceLifecycleOrder} from '#server/modules/service-lifecycle/enums/service-lifecycle.enums';
 /* Local Dependencies */
 import type {TaprootAssetsInfo, TaprootAssetsUtxos, TaprootAssets, AssetTransfers, AddrReceives} from './tapass.types.js';
 
@@ -18,12 +22,32 @@ export class TaprootAssetsService implements OnModuleInit {
 	constructor(
 		private configService: ConfigService,
 		private tapdService: TapdService,
-	) {}
+		serviceLifecycleService: ServiceLifecycleService,
+	) {
+		serviceLifecycleService.register(ServiceKind.taproot_assets, {
+			name: TaprootAssetsService.name,
+			order: ServiceLifecycleOrder.client,
+			stop: () => this.stop(),
+			start: () => this.start(),
+		});
+	}
 
 	public async onModuleInit() {
 		if (process.env.SCHEMA_ONLY) return;
+		this.start();
+	}
+
+	/** Read the configured daemon type and build its client */
+	private start(): void {
 		this.type = this.configService.get('taproot_assets.type');
 		this.initializeGrpcClients();
+	}
+
+	/** Close the client and forget the daemon type */
+	private stop(): void {
+		closeGrpcChannel(this.grpc_client);
+		this.grpc_client = null;
+		this.type = undefined;
 	}
 
 	private initializeGrpcClients() {

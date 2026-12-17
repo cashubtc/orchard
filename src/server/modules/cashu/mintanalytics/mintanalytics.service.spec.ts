@@ -2,11 +2,14 @@
 import {Test, TestingModule} from '@nestjs/testing';
 import {ConfigService} from '@nestjs/config';
 import {getRepositoryToken} from '@nestjs/typeorm';
+import {Logger} from '@nestjs/common';
 import {expect} from '@jest/globals';
 /* Application Dependencies */
 import {CashuMintDatabaseService} from '#server/modules/cashu/mintdb/cashumintdb.service';
 import {CashuMintApiService} from '#server/modules/cashu/mintapi/cashumintapi.service';
 import {AnalyticsCheckpoint} from '#server/modules/analytics/analytics-checkpoint.entity';
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
 /* Local Dependencies */
 import {CashuMintAnalyticsService} from './mintanalytics.service.js';
 import {MintAnalytics} from './mintanalytics.entity.js';
@@ -16,12 +19,15 @@ describe('CashuMintAnalyticsService', () => {
 	let configService: jest.Mocked<ConfigService>;
 	let cashuMintDatabaseService: jest.Mocked<CashuMintDatabaseService>;
 	let checkpointRepository: {findOne: jest.Mock; upsert: jest.Mock};
+	let cashuMintApiService: jest.Mocked<CashuMintApiService>;
+	let serviceLifecycleService: ServiceLifecycleService;
 
 	beforeEach(async () => {
 		checkpointRepository = {findOne: jest.fn(), upsert: jest.fn()};
 		const module: TestingModule = await Test.createTestingModule({
 			providers: [
 				CashuMintAnalyticsService,
+				ServiceLifecycleService,
 				{
 					provide: getRepositoryToken(MintAnalytics),
 					useValue: {find: jest.fn(), findOne: jest.fn(), count: jest.fn(), upsert: jest.fn()},
@@ -56,10 +62,55 @@ describe('CashuMintAnalyticsService', () => {
 		service = module.get<CashuMintAnalyticsService>(CashuMintAnalyticsService);
 		configService = module.get(ConfigService);
 		cashuMintDatabaseService = module.get(CashuMintDatabaseService);
+		cashuMintApiService = module.get(CashuMintApiService);
+		serviceLifecycleService = module.get(ServiceLifecycleService);
 	});
 
 	it('should be defined', () => {
 		expect(service).toBeDefined();
+	});
+
+	describe('restart', () => {
+		const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+		const lists = ['listMintQuotes', 'listMeltQuotes', 'listSwaps', 'listFees', 'listProofs', 'listPromises'] as const;
+
+		beforeEach(() => {
+			jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+			configService.get.mockReturnValue('cdk');
+			cashuMintDatabaseService.getMintDatabase.mockResolvedValue({type: 'sqlite', database: {close: jest.fn()}} as any);
+			lists.forEach((list) => (cashuMintDatabaseService[list] as jest.Mock).mockResolvedValue([]));
+		});
+
+		it('drains a running backfill, then backfills the new mint under its own pubkey', async () => {
+			let release_quotes: () => void = () => undefined;
+			cashuMintApiService.getMintInfo.mockResolvedValueOnce({pubkey: 'mint-a'} as any);
+			cashuMintDatabaseService.listMintQuotes.mockReturnValueOnce(new Promise((resolve) => (release_quotes = () => resolve([]))));
+			service.onApplicationBootstrap();
+			await settle();
+
+			cashuMintApiService.getMintInfo.mockResolvedValue({pubkey: 'mint-b'} as any);
+			let restarted = false;
+			const restart = serviceLifecycleService.restart(ServiceKind.mint).then(() => (restarted = true));
+			await settle();
+			expect(restarted).toBe(false);
+
+			release_quotes();
+			await restart;
+			await settle();
+			expect(cashuMintDatabaseService.listMeltQuotes).toHaveBeenCalledTimes(1);
+			expect(checkpointRepository.upsert.mock.calls.every(([row]) => row.scope === 'mint-b')).toBe(true);
+			expect(checkpointRepository.findOne).toHaveBeenLastCalledWith({
+				where: {module: 'cashu_mint', scope: 'mint-b', data_type: 'promises'},
+			});
+			expect(service.getBackfillStatus()).toMatchObject({is_running: false, streams_completed: 6, errors: 0});
+		});
+
+		it('starts no backfill once the mint is no longer configured', async () => {
+			configService.get.mockReturnValue(undefined);
+			await serviceLifecycleService.restart(ServiceKind.mint);
+			await settle();
+			expect(cashuMintDatabaseService.getMintDatabase).not.toHaveBeenCalled();
+		});
 	});
 
 	it('returns backfill status with is_running false by default', () => {

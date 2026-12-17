@@ -4,6 +4,9 @@ import {expect} from '@jest/globals';
 import {EventEmitter2} from '@nestjs/event-emitter';
 /* Vendor Dependencies */
 import {Client, credentials, Metadata, status, type ServiceError} from '@grpc/grpc-js';
+/* Application Dependencies */
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
 /* Native Dependencies */
 import {Logger} from '@nestjs/common';
 import {ConfigService} from '@nestjs/config';
@@ -19,6 +22,7 @@ describe('CashuMintRpcService', () => {
 	let configService: jest.Mocked<ConfigService>;
 	let cdkService: jest.Mocked<CdkService>;
 	let nutshellService: jest.Mocked<NutshellService>;
+	let serviceLifecycleService: ServiceLifecycleService;
 	const event_emitter = {emit: jest.fn()};
 
 	beforeEach(async () => {
@@ -26,6 +30,7 @@ describe('CashuMintRpcService', () => {
 		const module: TestingModule = await Test.createTestingModule({
 			providers: [
 				CashuMintRpcService,
+				ServiceLifecycleService,
 				{provide: ConfigService, useValue: {get: jest.fn()}},
 				{provide: CdkService, useValue: {initializeGrpcClient: jest.fn(), initializeWalletClient: jest.fn()}},
 				{provide: NutshellService, useValue: {initializeGrpcClient: jest.fn()}},
@@ -37,10 +42,74 @@ describe('CashuMintRpcService', () => {
 		configService = module.get(ConfigService);
 		cdkService = module.get(CdkService);
 		nutshellService = module.get(NutshellService);
+		serviceLifecycleService = module.get(ServiceLifecycleService);
 	});
 
 	it('should be defined', () => {
 		expect(cashuMintRpcService).toBeDefined();
+	});
+
+	describe('restart', () => {
+		/** A client that answers GetInfo with its name and the protocol header it was sent, and records channel closes */
+		function fakeClient(name: string) {
+			const close = jest.fn();
+			const GetInfo = jest.fn((_req: any, metadata: Metadata, cb: any) =>
+				cb(null, {name, protocol: metadata.get('x-cdk-protocol-version')}),
+			);
+			return {GetInfo, getChannel: () => ({close}), close};
+		}
+
+		it('switches cdk to nutshell, closing both cdk clients and dropping the cdk protocol header', async () => {
+			const cdk_client = fakeClient('cdk');
+			const cdk_wallet = fakeClient('cdk-wallet');
+			(cdkService.initializeGrpcClient as jest.Mock).mockReturnValue(cdk_client);
+			(cdkService.initializeWalletClient as jest.Mock).mockReturnValue(cdk_wallet);
+			(nutshellService.initializeGrpcClient as jest.Mock).mockReturnValue(fakeClient('nutshell'));
+			configService.get.mockReturnValue('cdk');
+			cashuMintRpcService.onModuleInit();
+			await expect(cashuMintRpcService.getMintInfo()).resolves.toMatchObject({name: 'cdk', protocol: ['1.0.0']});
+
+			configService.get.mockReturnValue('nutshell');
+			await serviceLifecycleService.restart(ServiceKind.mint);
+			expect(cdk_client.close).toHaveBeenCalledTimes(1);
+			expect(cdk_wallet.close).toHaveBeenCalledTimes(1);
+			await expect(cashuMintRpcService.getMintInfo()).resolves.toMatchObject({name: 'nutshell', protocol: []});
+		});
+
+		it('switches nutshell to cdk, sending the protocol header once', async () => {
+			const nutshell_client = fakeClient('nutshell');
+			(nutshellService.initializeGrpcClient as jest.Mock).mockReturnValue(nutshell_client);
+			(cdkService.initializeGrpcClient as jest.Mock).mockReturnValue(fakeClient('cdk'));
+			configService.get.mockReturnValue('nutshell');
+			cashuMintRpcService.onModuleInit();
+			configService.get.mockReturnValue('cdk');
+			await serviceLifecycleService.restart(ServiceKind.mint);
+			await serviceLifecycleService.restart(ServiceKind.mint);
+			expect(nutshell_client.close).toHaveBeenCalledTimes(1);
+			await expect(cashuMintRpcService.getMintInfo()).resolves.toMatchObject({name: 'cdk', protocol: ['1.0.0']});
+		});
+
+		it('leaves one open client across repeated restarts', async () => {
+			const clients = [fakeClient('a'), fakeClient('b'), fakeClient('c')];
+			clients.forEach((client) => (nutshellService.initializeGrpcClient as jest.Mock).mockReturnValueOnce(client));
+			configService.get.mockReturnValue('nutshell');
+			cashuMintRpcService.onModuleInit();
+			await serviceLifecycleService.restart(ServiceKind.mint);
+			await serviceLifecycleService.restart(ServiceKind.mint);
+			expect(clients.map((client) => client.close.mock.calls.length)).toEqual([1, 1, 0]);
+		});
+
+		it('is cleanly off once the mint is no longer configured', async () => {
+			const client = fakeClient('cdk');
+			(cdkService.initializeGrpcClient as jest.Mock).mockReturnValue(client);
+			configService.get.mockReturnValue('cdk');
+			cashuMintRpcService.onModuleInit();
+			configService.get.mockReturnValue(undefined);
+			await serviceLifecycleService.restart(ServiceKind.mint);
+			expect(client.close).toHaveBeenCalledTimes(1);
+			expect(cashuMintRpcService.isConfigured()).toBe(false);
+			await expect(cashuMintRpcService.getMintInfo()).rejects.toBe(OrchardErrorCode.MintRpcConnectionError);
+		});
 	});
 
 	it('throws connection error when no client initialized', async () => {

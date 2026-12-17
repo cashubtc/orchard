@@ -3,6 +3,9 @@ import {Injectable} from '@nestjs/common';
 import {ConfigService} from '@nestjs/config';
 /* Application Dependencies */
 import {FetchService} from '#server/modules/fetch/fetch.service';
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
+import {ServiceLifecycleOrder} from '#server/modules/service-lifecycle/enums/service-lifecycle.enums';
 /* Native Dependencies */
 import type {BitcoinRpcOptions} from '#server/modules/bitcoin/rpc/btcrpc.types';
 
@@ -20,8 +23,16 @@ export class CoreService {
 	constructor(
 		private configService: ConfigService,
 		private fetchService: FetchService,
-	) {}
+		serviceLifecycleService: ServiceLifecycleService,
+	) {
+		serviceLifecycleService.register(ServiceKind.bitcoin, {
+			name: CoreService.name,
+			order: ServiceLifecycleOrder.backend,
+			stop: () => this.clearRpc(),
+		});
+	}
 
+	/** Build the node URL and auth header from config */
 	public initializeRpc(): void {
 		const user = this.configService.get('bitcoin.user');
 		const pass = this.configService.get('bitcoin.pass');
@@ -37,6 +48,12 @@ export class CoreService {
 				Authorization: `Basic ${auth_string}`,
 			},
 		};
+	}
+
+	/** Forget the node URL and auth header; BitcoinRpcService rebuilds them on start */
+	private clearRpc(): void {
+		this.rpc_url = undefined;
+		this.options = undefined;
 	}
 
 	/** A JSON-RPC call to the node, failing as its options ask */

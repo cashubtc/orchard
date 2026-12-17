@@ -1,6 +1,9 @@
 /* Core Dependencies */
 import {Test, TestingModule} from '@nestjs/testing';
 import {expect} from '@jest/globals';
+/* Application Dependencies */
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
 /* Local Dependencies */
 import type {CashuMintDatabaseService as CashuMintDatabaseServiceType} from './cashumintdb.service.js';
 import {ConfigService} from '@nestjs/config';
@@ -41,11 +44,13 @@ describe('CashuMintDatabaseService', () => {
 	let configService: jest.Mocked<ConfigService>;
 	let nutshellService: jest.Mocked<NutshellService>;
 	let cdkService: jest.Mocked<CdkService>;
+	let serviceLifecycleService: ServiceLifecycleService;
 
 	beforeEach(async () => {
 		const module: TestingModule = await Test.createTestingModule({
 			providers: [
 				CashuMintDatabaseService,
+				ServiceLifecycleService,
 				{provide: ConfigService, useValue: {get: jest.fn()}},
 				{provide: CredentialService, useValue: {loadPemOrPath: jest.fn()}},
 				{provide: NutshellService, useValue: {}},
@@ -57,10 +62,55 @@ describe('CashuMintDatabaseService', () => {
 		configService = module.get(ConfigService);
 		nutshellService = module.get(NutshellService);
 		cdkService = module.get(CdkService);
+		serviceLifecycleService = module.get(ServiceLifecycleService);
 	});
 
 	it('should be defined', () => {
 		expect(cashuMintDatabaseService).toBeDefined();
+	});
+
+	describe('restart', () => {
+		/** Point the config at a mint type and sqlite file */
+		function useMint(type: string | undefined, database: string | undefined): void {
+			configService.get.mockImplementation((k: string) => {
+				if (k === 'cashu.type') return type;
+				if (k === 'cashu.database') return database;
+				if (k === 'cashu.database_type') return 'sqlite';
+				return undefined as any;
+			});
+		}
+
+		beforeEach(() => {
+			(nutshellService.getBalances as any) = jest.fn().mockResolvedValue(['nutshell']);
+			(cdkService.getBalances as any) = jest.fn().mockResolvedValue(['cdk']);
+		});
+
+		it('switches cdk to nutshell and opens the new database file', async () => {
+			useMint('cdk', '/data/cdk.sqlite');
+			await cashuMintDatabaseService.onModuleInit();
+			useMint('nutshell', '/data/nutshell.sqlite');
+			await serviceLifecycleService.restart(ServiceKind.mint);
+			const db = await cashuMintDatabaseService.getMintDatabase();
+			expect(BetterSqlite3).toHaveBeenLastCalledWith('/data/nutshell.sqlite', expect.any(Object));
+			await expect(cashuMintDatabaseService.getBalances(db)).resolves.toEqual(['nutshell']);
+		});
+
+		it('switches nutshell to cdk', async () => {
+			useMint('nutshell', '/data/nutshell.sqlite');
+			await cashuMintDatabaseService.onModuleInit();
+			useMint('cdk', '/data/cdk.sqlite');
+			await serviceLifecycleService.restart(ServiceKind.mint);
+			await expect(cashuMintDatabaseService.getBalances({} as any)).resolves.toEqual(['cdk']);
+		});
+
+		it('is cleanly off once the mint is no longer configured', async () => {
+			useMint('cdk', '/data/cdk.sqlite');
+			await cashuMintDatabaseService.onModuleInit();
+			useMint(undefined, undefined);
+			await serviceLifecycleService.restart(ServiceKind.mint);
+			await expect(cashuMintDatabaseService.getBalances({} as any)).resolves.toBeUndefined();
+			expect(cdkService.getBalances).not.toHaveBeenCalled();
+		});
 	});
 
 	it('getMintDatabase returns postgres client without connecting', async () => {
