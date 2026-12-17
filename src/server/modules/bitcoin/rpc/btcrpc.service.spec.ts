@@ -2,7 +2,9 @@
 import {Test, TestingModule} from '@nestjs/testing';
 import {expect} from '@jest/globals';
 import {ConfigService} from '@nestjs/config';
+import {Logger} from '@nestjs/common';
 /* Application Dependencies */
+import {FetchService} from '#server/modules/fetch/fetch.service';
 import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
 import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
 /* Native Dependencies */
@@ -107,6 +109,25 @@ describe('BitcoinRpcService', () => {
 			expect(coreService.makeRpcRequest).toHaveBeenLastCalledWith('getblocktemplate', [{rules: ['segwit'], mode: 'template'}], {});
 		});
 
+		it('learns the chain within a time limit', () => {
+			expect(coreService.makeRpcRequest).toHaveBeenCalledWith('getblockchaininfo', [], {timeout_ms: 10_000});
+		});
+
+		it('does not let a chain lookup from before a restart set the chain', async () => {
+			let answer: (info: any) => void = () => undefined;
+			coreService.makeRpcRequest
+				.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+				.mockResolvedValueOnce({chain: 'regtest'})
+				.mockResolvedValueOnce({})
+				.mockResolvedValueOnce({});
+			const stale_template = bitcoinRpcService.getBitcoinBlockTemplate();
+			await serviceLifecycleService.restart(ServiceKind.bitcoin);
+			answer({chain: 'signet'});
+			await stale_template;
+			await bitcoinRpcService.getBitcoinBlockTemplate();
+			expect(coreService.makeRpcRequest).toHaveBeenLastCalledWith('getblocktemplate', [{rules: ['segwit'], mode: 'template'}], {});
+		});
+
 		it('is cleanly off once the node is no longer configured', async () => {
 			configService.get.mockReturnValue(undefined);
 			await serviceLifecycleService.restart(ServiceKind.bitcoin);
@@ -115,6 +136,58 @@ describe('BitcoinRpcService', () => {
 			await expect(bitcoinRpcService.getBitcoinBlockCount({strict: true})).rejects.toThrow('No Bitcoin node configured');
 			await expect(bitcoinRpcService.getBlockTimestamp(1)).resolves.toBeNull();
 			expect(coreService.makeRpcRequest).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('an unresponsive node', () => {
+		it('does not hold up a later restart of another service', async () => {
+			jest.useFakeTimers();
+			const timeout_spy = jest.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => {
+				const controller = new AbortController();
+				setTimeout(() => controller.abort(), ms);
+				return controller.signal;
+			});
+			const warn_spy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+			try {
+				const config: Record<string, string> = {
+					'bitcoin.type': BitcoinType.CORE,
+					'bitcoin.host': 'localhost',
+					'bitcoin.port': '18443',
+					'bitcoin.user': 'user',
+					'bitcoin.pass': 'pass',
+				};
+				const fetch_with_proxy = jest.fn(
+					(_url: string, init: {signal: AbortSignal}) =>
+						new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason))),
+				);
+				const module: TestingModule = await Test.createTestingModule({
+					providers: [
+						BitcoinRpcService,
+						CoreService,
+						ServiceLifecycleService,
+						{provide: ConfigService, useValue: {get: (key: string) => config[key]}},
+						{provide: FetchService, useValue: {fetchWithProxy: fetch_with_proxy}},
+					],
+				}).compile();
+				const lifecycle = module.get(ServiceLifecycleService);
+				const lightning_start = jest.fn();
+				lifecycle.register(ServiceKind.lightning, {name: 'Lightning', order: 0, start: lightning_start});
+
+				const bitcoin = lifecycle.restart(ServiceKind.bitcoin);
+				const lightning = lifecycle.restart(ServiceKind.lightning);
+				await jest.advanceTimersByTimeAsync(9_999);
+				expect(lightning_start).not.toHaveBeenCalled();
+				await jest.advanceTimersByTimeAsync(1);
+				await expect(bitcoin).resolves.toBeUndefined();
+				await expect(lightning).resolves.toBeUndefined();
+				expect(lightning_start).toHaveBeenCalledTimes(1);
+				expect(fetch_with_proxy).toHaveBeenCalledTimes(1);
+				expect(warn_spy).toHaveBeenCalledWith(expect.stringContaining('timed out after 10000ms'));
+			} finally {
+				warn_spy.mockRestore();
+				timeout_spy.mockRestore();
+				jest.useRealTimers();
+			}
 		});
 	});
 
