@@ -22,12 +22,8 @@ describe('GraphQL Enum Registration', () => {
 
 		const errors: string[] = [];
 
-		/** Enums with known mismatches tracked separately */
-		const SKIP_ENUMS = new Set(['TaprootAssetType']);
-
 		for (const metadata of registered_enums) {
 			if (!metadata.valuesMap || Object.keys(metadata.valuesMap).length === 0) continue;
-			if (SKIP_ENUMS.has(metadata.name)) continue;
 
 			const enum_keys = getEnumKeys(metadata.ref);
 			const registered_keys = Object.keys(metadata.valuesMap);

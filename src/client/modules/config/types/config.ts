@@ -1,3 +1,10 @@
+/* Shared Dependencies */
+import type {OrchardServiceStatus} from '@shared/generated.types';
+
+export type ServiceStatusResponse = {
+	service_status: OrchardServiceStatus[];
+};
+
 export type Config = {
 	mode: {
 		production: boolean;

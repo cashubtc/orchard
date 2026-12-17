@@ -1,13 +1,9 @@
+/* Application Dependencies */
+import {loadServiceGroupsFromEnv} from '#server/modules/service-config/helpers/service-config.helpers';
 /* Local Dependencies */
 import type {Config} from './configuration.type.js';
 import {loadOrCreateCryptoKey, generateEphemeralJwtSecret} from './crypto-key.js';
 import {getDataDir, getAssetsDir, getVersion} from './configuration.helpers.js';
-
-const getMintRpcMtls = (): boolean => {
-	if (process.env.MINT_RPC_MTLS === 'true') return true;
-	if (process.env.MINT_RPC_MTLS === 'false') return false;
-	return !!(process.env.MINT_RPC_KEY && process.env.MINT_RPC_CERT && process.env.MINT_RPC_CA);
-};
 
 export const config = (): Config => {
 	const data_dir = getDataDir();
@@ -45,48 +41,7 @@ export const config = (): Config => {
 		synchronize: process.env.NODE_ENV !== 'production',
 	};
 
-	const bitcoin = {
-		type: process.env.BITCOIN_TYPE,
-		host: process.env.BITCOIN_RPC_HOST,
-		port: process.env.BITCOIN_RPC_PORT,
-		user: process.env.BITCOIN_RPC_USER,
-		pass: process.env.BITCOIN_RPC_PASSWORD,
-	};
-
-	const lightning = {
-		type: process.env.LIGHTNING_TYPE,
-		host: process.env.LIGHTNING_RPC_HOST,
-		port: process.env.LIGHTNING_RPC_PORT,
-		macaroon: process.env.LIGHTNING_MACAROON,
-		cert: process.env.LIGHTNING_CERT,
-		key: process.env.LIGHTNING_KEY,
-		ca: process.env.LIGHTNING_CA,
-	};
-
-	const taproot_assets = {
-		type: process.env.TAPROOT_ASSETS_TYPE,
-		host: process.env.TAPROOT_ASSETS_RPC_HOST,
-		port: process.env.TAPROOT_ASSETS_RPC_PORT,
-		macaroon: process.env.TAPROOT_ASSETS_MACAROON,
-		cert: process.env.TAPROOT_ASSETS_CERT,
-	};
-
-	const cashu = {
-		type: process.env.MINT_TYPE,
-		api: process.env.MINT_API,
-		database_type: process.env.MINT_DATABASE?.match(/postgres(ql)?:\/\//) ? 'postgres' : 'sqlite',
-		database: process.env.MINT_DATABASE,
-		database_ca: process.env.MINT_DATABASE_CA,
-		database_cert: process.env.MINT_DATABASE_CERT,
-		database_key: process.env.MINT_DATABASE_KEY,
-		rpc_host: process.env.MINT_RPC_HOST,
-		rpc_port: process.env.MINT_RPC_PORT,
-		rpc_mtls: getMintRpcMtls(),
-		rpc_key: process.env.MINT_RPC_KEY,
-		rpc_cert: process.env.MINT_RPC_CERT,
-		rpc_ca: process.env.MINT_RPC_CA,
-		metrics_api: process.env.MINT_METRICS_API,
-	};
+	const {bitcoin, lightning, taproot_assets, cashu} = loadServiceGroupsFromEnv(process.env);
 
 	const config = {
 		mode,

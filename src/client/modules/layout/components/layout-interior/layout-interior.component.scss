@@ -26,6 +26,14 @@
 	@extend %relative;
 }
 
+.interior-status-error {
+	@extend %flex;
+	@extend %flex-column;
+	@extend %flex-grow;
+	@extend %flex-items-center;
+	@extend %flex-justify-center;
+}
+
 .primary-sidenav {
 	@extend %w-7;
 	@extend %transparent-bg;

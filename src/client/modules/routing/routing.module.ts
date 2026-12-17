@@ -15,8 +15,16 @@ import {LayoutInteriorComponent} from '@client/modules/layout/components/layout-
 import {LayoutExteriorComponent} from '@client/modules/layout/components/layout-exterior/layout-exterior.component';
 /* Native Dependencies */
 import {SectionPreloadStrategy} from './strategy/section-preload.strategy';
+import {serviceStatusGuard} from './guards/service-status/service-status.guard';
+import {statusErrorGuard} from './guards/status-error/status-error.guard';
 
 const interior_routes = [
+	// While the status load has failed, hold every URL here so no section loads or resolves
+	{
+		path: '**',
+		canMatch: [statusErrorGuard],
+		children: [],
+	},
 	{
 		path: '',
 		loadChildren: () => import('@client/modules/index/modules/index-section/index-section.module').then((m) => m.OrcIndexSectionModule),
@@ -58,17 +66,19 @@ const interior_routes = [
 ];
 
 const routes: Routes = [
-	{
-		path: '',
-		component: LayoutInteriorComponent,
-		canActivate: [initializationGuard, authenticationGuard],
-		canActivateChild: [initializationGuard, authenticationGuard],
-		children: interior_routes,
-	},
+	// Before the interior, whose status-error route would otherwise hold /auth too
 	{
 		path: 'auth',
 		component: LayoutExteriorComponent,
 		loadChildren: () => import('@client/modules/auth/modules/auth-section/auth-section.module').then((m) => m.OrcAuthSectionModule),
+	},
+	{
+		path: '',
+		component: LayoutInteriorComponent,
+		canMatch: [serviceStatusGuard],
+		canActivate: [initializationGuard, authenticationGuard],
+		canActivateChild: [initializationGuard, authenticationGuard],
+		children: interior_routes,
 	},
 ];
 

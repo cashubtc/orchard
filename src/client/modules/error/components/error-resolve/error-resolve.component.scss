@@ -1,14 +1,23 @@
 @use 'molecule/molecule';
 @use 'nucleus/nucleus';
 
+// The default card keeps its 36rem minimum where there is room and never outgrows its container
+:host(:has(.error-resolve-content)) {
+	min-width: min(36rem, 100%);
+	max-width: 100%;
+}
+
 .error-resolve-container {
 	@extend %flex;
+}
+
+.error-resolve-card {
+	@extend %flex-grow;
 }
 
 .error-resolve-content {
 	@extend %flex;
 	@extend %flex-row;
-	@extend %w-min-36;
 }
 
 .error-resolve-icon {
@@ -22,6 +31,8 @@
 
 .error-resolve-info {
 	@extend %flex-grow;
+	@extend %w-min-0;
+	@extend %text-overflow-break;
 	@extend %p-1;
 	@extend %orc-on-error-container-color;
 }

@@ -1,5 +1,7 @@
 /* Core Dependencies */
 import {HttpErrorResponse} from '@angular/common/http';
+/* Vendor Dependencies */
+import {TimeoutError} from 'rxjs';
 /* Native Dependencies */
 import {
 	CONNECTION_ERROR_CODE,
@@ -8,6 +10,7 @@ import {
 	getRequestErrorMessage,
 	isAuthRedirectError,
 	toConnectionError,
+	toOrchardError,
 } from './error.helpers';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
 
@@ -100,6 +103,15 @@ describe('getRequestErrorDescription', () => {
 	});
 });
 
+describe('toOrchardError', () => {
+	it("gives Orchard's first error, or why the server couldn't be reached", () => {
+		const errors = new OrchardErrors([{message: 'SettingError', extensions: {code: 10001, details: 'Bad status'}}]);
+		expect(toOrchardError(errors)).toBe(errors.errors[0]);
+		expect(toOrchardError(new OrchardErrors([])).code).toBe(CONNECTION_ERROR_CODE);
+		expect(toOrchardError(new HttpErrorResponse({status: 0})).code).toBe(CONNECTION_ERROR_CODE);
+	});
+});
+
 describe('toConnectionError', () => {
 	it('explains a request that got no response', () => {
 		const error = toConnectionError(new HttpErrorResponse({status: 0, url: '/proxy/api'}));
@@ -115,6 +127,12 @@ describe('toConnectionError', () => {
 		expect(formatOrchardError(error).description).toBe(
 			"Orchard's server responded with HTTP 502 Bad Gateway. Check that it is running, then retry.",
 		);
+	});
+
+	it('explains a request the server never answered', () => {
+		const error = toConnectionError(new TimeoutError());
+		expect(formatOrchardError(error).description).toBe("Orchard's server timed out. Check that it is running, then retry.");
+		expect(error.code).toBe(CONNECTION_ERROR_CODE);
 	});
 
 	it('uses the thrown message for other failures, and the catalog text when there is none', () => {
