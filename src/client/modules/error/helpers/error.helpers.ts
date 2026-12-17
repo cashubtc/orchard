@@ -1,5 +1,7 @@
 /* Core Dependencies */
 import {HttpErrorResponse} from '@angular/common/http';
+/* Vendor Dependencies */
+import {TimeoutError} from 'rxjs';
 /* Native Dependencies */
 import {type OrchardError} from '@client/modules/error/types/error.types';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
@@ -108,19 +110,24 @@ export function isAuthRedirectError(error: unknown): boolean {
 
 /** Describes an error that carries no Orchard code, such as an unreachable server, so error pages never render empty. */
 export function toConnectionError(error: unknown): OrchardError {
-	if (!(error instanceof HttpErrorResponse)) {
+	if (!(error instanceof HttpErrorResponse || error instanceof TimeoutError)) {
 		return {
 			code: CONNECTION_ERROR_CODE,
 			message: CONNECTION_ERROR_NAME,
 			details: error instanceof Error ? error.message : undefined,
 		};
 	}
-	const outcome = error.status ? `responded with HTTP ${error.status} ${error.statusText}`.trim() : 'did not respond';
 	return {
 		code: CONNECTION_ERROR_CODE,
 		message: CONNECTION_ERROR_NAME,
-		details: `Orchard's server ${outcome}. Check that it is running, then retry.`,
+		details: `Orchard's server ${getServerOutcome(error)}. Check that it is running, then retry.`,
 	};
+}
+
+/** What became of a request to Orchard's server that got no usable answer */
+function getServerOutcome(error: HttpErrorResponse | TimeoutError): string {
+	if (error instanceof TimeoutError) return 'timed out';
+	return error.status ? `responded with HTTP ${error.status} ${error.statusText}`.trim() : 'did not respond';
 }
 
 /** A failed request as one displayable error: Orchard's first error, or why its server couldn't be reached */

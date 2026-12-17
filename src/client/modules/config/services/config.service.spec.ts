@@ -1,11 +1,12 @@
 /* Core Dependencies */
-import {TestBed} from '@angular/core/testing';
+import {TestBed, fakeAsync, tick} from '@angular/core/testing';
 import {HttpClient} from '@angular/common/http';
 import {HttpTestingController} from '@angular/common/http/testing';
 /* Vendor Dependencies */
-import {throwError} from 'rxjs';
+import {throwError, TimeoutError} from 'rxjs';
 /* Application Dependencies */
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
+import {toOrchardError} from '@client/modules/error/helpers/error.helpers';
 /* Local Dependencies */
 import {ConfigService} from './config.service';
 
@@ -85,6 +86,19 @@ describe('ConfigService', () => {
 		expect(service.status_error()).toBeNull();
 		expect(service.status_loaded()).toBeTrue();
 	});
+
+	it('gives up on an unanswered request and asks again on the next call', fakeAsync(() => {
+		let error: unknown = null;
+		service.loadStatus().subscribe({error: (failure: unknown) => (error = failure)});
+		const hung_request = http.expectOne('/api');
+		tick(15000);
+		expect(error).toBeInstanceOf(TimeoutError);
+		expect(hung_request.cancelled).toBeTrue();
+		expect(service.status_error()).toEqual(toOrchardError(error));
+		service.loadStatus().subscribe();
+		http.expectOne('/api').flush({data: {service_status: []}});
+		expect(service.status_loaded()).toBeTrue();
+	}));
 
 	it('leaves session failures to the auth redirect without showing them', () => {
 		spyOn(TestBed.inject(HttpClient), 'post').and.returnValue(throwError(() => ({type: 'auth_error'})));

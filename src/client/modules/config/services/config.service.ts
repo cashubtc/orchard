@@ -2,7 +2,7 @@
 import {Injectable, inject, signal} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 /* Vendor Dependencies */
-import {finalize, map, of, shareReplay, tap, type Observable} from 'rxjs';
+import {finalize, map, of, shareReplay, tap, timeout, type Observable} from 'rxjs';
 /* Application Dependencies */
 import {getApiQuery} from '@client/modules/api/helpers/api.helpers';
 import type {OrchardRes} from '@client/modules/api/types/api.types';
@@ -15,6 +15,9 @@ import type {Config, ServiceStatusResponse} from '@client/modules/config/types/c
 import {SERVICE_STATUS_QUERY} from './config.queries';
 /* Shared Dependencies */
 import type {OrchardServiceStatus} from '@shared/generated.types';
+
+/** How long a service status request may go unanswered before it counts as failed */
+const SERVICE_STATUS_TIMEOUT_MS = 15000;
 
 @Injectable({
 	providedIn: 'root',
@@ -46,6 +49,8 @@ export class ConfigService {
 		this.pending = this.http
 			.post<OrchardRes<ServiceStatusResponse>>(`${api.proxy}/${api.path}`, getApiQuery(SERVICE_STATUS_QUERY))
 			.pipe(
+				// An unanswered request fails like any other and is cancelled, so the next call asks again
+				timeout(SERVICE_STATUS_TIMEOUT_MS),
 				map((response) => {
 					if (response.errors) throw new OrchardErrors(response.errors);
 					return response.data.service_status;
