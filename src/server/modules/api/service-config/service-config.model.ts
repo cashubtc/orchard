@@ -25,6 +25,9 @@ export class OrchardServiceStatus {
 	@Field(() => Boolean, {nullable: true, description: 'Mint only: whether the mint exposes metrics'})
 	metrics: boolean | null;
 
+	@Field(() => String, {nullable: true, description: 'Why the configured service is held off; config only, not reachability'})
+	error: string | null;
+
 	constructor(state: ServiceState) {
 		this.service = state.service;
 		this.enabled = state.enabled;
@@ -32,5 +35,6 @@ export class OrchardServiceStatus {
 		this.source = state.source;
 		this.database_type = state.database_type;
 		this.metrics = state.metrics;
+		this.error = state.error;
 	}
 }

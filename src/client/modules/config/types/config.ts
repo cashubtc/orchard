@@ -17,15 +17,19 @@ export type Config = {
 	};
 	bitcoin: {
 		enabled: boolean;
+		error: string | null;
 	};
 	lightning: {
 		enabled: boolean;
+		error: string | null;
 	};
 	taproot_assets: {
 		enabled: boolean;
+		error: string | null;
 	};
 	mint: {
 		enabled: boolean;
+		error: string | null;
 		type: string;
 		critical_path: string;
 		database_type: string;

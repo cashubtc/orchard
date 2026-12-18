@@ -17,6 +17,16 @@ describe('ServiceConfigResolver', () => {
 		source: ServiceSource.environment,
 		database_type: 'sqlite',
 		metrics: false,
+		error: null,
+	};
+	const held_off: ServiceState = {
+		service: ServiceKind.bitcoin,
+		enabled: false,
+		type: null,
+		source: ServiceSource.environment,
+		database_type: null,
+		metrics: null,
+		error: 'Invalid BITCOIN_TYPE: knots',
 	};
 	const getStatus = jest.fn();
 	let resolver: ServiceConfigResolver;
@@ -32,6 +42,11 @@ describe('ServiceConfigResolver', () => {
 		expect(result).toHaveLength(1);
 		expect(result[0]).toBeInstanceOf(OrchardServiceStatus);
 		expect({...result[0]}).toEqual(state);
+	});
+
+	it('carries a held-off service config error', () => {
+		getStatus.mockReturnValue([held_off]);
+		expect(resolver.service_status()[0].error).toBe('Invalid BITCOIN_TYPE: knots');
 	});
 
 	it('is open to any authenticated user', () => {

@@ -8,6 +8,11 @@ import {MintType} from '#server/modules/cashu/cashu.enums';
 import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
 import type {ServiceDefinition} from '#server/modules/service-config/types/service-config.types';
 
+export const SERVICE_CONFIG_APPLIED = 'SERVICE_CONFIG_APPLIED';
+
+export const MINT_DATABASE_DOCKER_HINT =
+	' Host paths are not visible inside the container — set MINT_DATANAME (filename) and MINT_DATADIR (host directory) so the sqlite file is mounted automatically.';
+
 export const SERVICE_DEFINITIONS: Record<ServiceKind, ServiceDefinition> = {
 	[ServiceKind.bitcoin]: {
 		service: ServiceKind.bitcoin,

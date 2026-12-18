@@ -17,12 +17,18 @@ export interface ErrorInfo {
 export const CONNECTION_ERROR_CODE = 0;
 /** The name such a failure carries in place of an Orchard error's */
 const CONNECTION_ERROR_NAME = 'OrchardConnectionError';
+/** The name a service config error carries in place of an Orchard error's */
+const SERVICE_CONFIG_ERROR_NAME = 'OrchardServiceConfigError';
 
 /** Wording by error name, which Orchard sends as an error's message */
 const error_messages: Readonly<Partial<Record<string, ErrorInfo>>> = {
 	[CONNECTION_ERROR_NAME]: {
 		title: 'ORCHARD CONNECTION ERROR',
 		description: 'Orchard could not get a usable response from its server. Check that it is running, then retry.',
+	},
+	[SERVICE_CONFIG_ERROR_NAME]: {
+		title: 'SERVICE CONFIGURATION ERROR',
+		description: 'This service is off because its configuration is invalid.',
 	},
 	[OrchardErrorCode.ThrottlerError]: {
 		title: 'TOO MANY ATTEMPTS',
@@ -128,6 +134,11 @@ export function toConnectionError(error: unknown): OrchardError {
 function getServerOutcome(error: HttpErrorResponse | TimeoutError): string {
 	if (error instanceof TimeoutError) return 'timed out';
 	return error.status ? `responded with HTTP ${error.status} ${error.statusText}`.trim() : 'did not respond';
+}
+
+/** A service's config error from service_status as a displayable error, with the server's message verbatim */
+export function toServiceConfigError(message: string): OrchardError {
+	return {code: CONNECTION_ERROR_CODE, message: SERVICE_CONFIG_ERROR_NAME, details: message};
 }
 
 /** A failed request as one displayable error: Orchard's first error, or why its server couldn't be reached */

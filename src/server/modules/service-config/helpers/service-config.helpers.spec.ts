@@ -4,7 +4,14 @@ import {expect} from '@jest/globals';
 import {ServiceKind, ServiceSource} from '#server/modules/service-config/enums/service-config.enums';
 import {SERVICE_DEFINITIONS} from '#server/modules/service-config/constants/service-config.constants';
 /* Local Dependencies */
-import {findStrayServiceHosts, normalizeServiceConfig, readServiceValues, resolveServiceSource} from './service-config.helpers.js';
+import {
+	findStrayServiceHosts,
+	getServiceVariable,
+	normalizeServiceConfig,
+	readServiceValues,
+	resolveServiceSource,
+	validateServiceConfig,
+} from './service-config.helpers.js';
 
 const TYPE_VARIABLES: [ServiceKind, string, string][] = [
 	[ServiceKind.bitcoin, 'BITCOIN_TYPE', 'core'],
@@ -78,5 +85,65 @@ describe('normalizeServiceConfig', () => {
 		expect(normalizeServiceConfig(ServiceKind.mint, values)).toEqual(
 			expect.objectContaining({database_type: 'postgres', rpc_mtls: true}),
 		);
+	});
+});
+
+describe('validateServiceConfig', () => {
+	const DOCKER_HINT =
+		' Host paths are not visible inside the container — set MINT_DATANAME (filename) and MINT_DATADIR (host directory) so the sqlite file is mounted automatically.';
+
+	/** Validate a group named the way env-owned services are. */
+	function validate(service: ServiceKind, values: Record<string, string>, docker = false, file_exists = false): string | null {
+		return validateServiceConfig(service, normalizeServiceConfig(service, values), {
+			name: (field) => getServiceVariable(SERVICE_DEFINITIONS[service], field) ?? field,
+			fileExists: () => file_exists,
+			docker,
+		});
+	}
+
+	it.each(TYPE_VARIABLES)('%s rejects an unknown type as Invalid %s', (service, variable) => {
+		expect(validate(service, {type: 'knots', database: 'postgres://db'})).toBe(`Invalid ${variable}: knots`);
+	});
+
+	it.each(TYPE_VARIABLES)('%s accepts a known type', (service, _variable, type) => {
+		expect(validate(service, {type, database: 'postgres://db'})).toBeNull();
+	});
+
+	it.each(TYPE_VARIABLES)('%s has nothing to check without a type', (service) => {
+		expect(validate(service, {database: '/missing.sqlite3'})).toBeNull();
+	});
+
+	it('requires a mint database', () => {
+		expect(validate(ServiceKind.mint, {type: 'cdk'})).toBe('MINT_DATABASE not configured');
+	});
+
+	it('reports a missing sqlite file', () => {
+		expect(validate(ServiceKind.mint, {type: 'nutshell', database: '/data/mint.sqlite3'})).toBe(
+			'MINT_DATABASE file not found at "/data/mint.sqlite3".',
+		);
+	});
+
+	it('adds the Docker hint to a missing sqlite file inside a container', () => {
+		expect(validate(ServiceKind.mint, {type: 'cdk', database: '/data/mint.sqlite3'}, true)).toBe(
+			`MINT_DATABASE file not found at "/data/mint.sqlite3".${DOCKER_HINT}`,
+		);
+	});
+
+	it('accepts an existing sqlite file', () => {
+		expect(validate(ServiceKind.mint, {type: 'cdk', database: '/data/mint.sqlite3'}, false, true)).toBeNull();
+	});
+
+	it('does not look for a postgres database on disk', () => {
+		expect(validate(ServiceKind.mint, {type: 'cdk', database: 'postgres://db'}, true)).toBeNull();
+	});
+
+	it('names fields through options.name', () => {
+		const group = normalizeServiceConfig(ServiceKind.mint, {type: 'cdk'});
+		const error = validateServiceConfig(ServiceKind.mint, group, {
+			name: (field) => `<${field}>`,
+			fileExists: () => true,
+			docker: false,
+		});
+		expect(error).toBe('<database> not configured');
 	});
 });
