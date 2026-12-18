@@ -37,6 +37,11 @@ export type ServiceStrayHost = {
 };
 export type ServiceValues = Record<string, string | undefined>;
 export type ServiceConfig = Record<string, string | boolean | undefined>;
+export type ServiceValidationOptions = {
+	name: (field: ServiceFieldName) => string;
+	fileExists: (path: string) => boolean;
+	docker: boolean;
+};
 export type ServiceState = {
 	service: ServiceKind;
 	enabled: boolean;
@@ -44,4 +49,5 @@ export type ServiceState = {
 	source: ServiceSource;
 	database_type: string | null;
 	metrics: boolean | null;
+	error: string | null;
 };

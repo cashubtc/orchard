@@ -4,13 +4,14 @@ import {MintDatabaseType} from '#server/modules/cashu/mintdb/cashumintdb.enums';
 
 /* Native Dependencies */
 import {ServiceKind, ServiceSource} from '#server/modules/service-config/enums/service-config.enums';
-import {SERVICE_DEFINITIONS} from '#server/modules/service-config/constants/service-config.constants';
+import {MINT_DATABASE_DOCKER_HINT, SERVICE_DEFINITIONS} from '#server/modules/service-config/constants/service-config.constants';
 import type {
 	ServiceConfig,
 	ServiceDefinition,
 	ServiceFieldName,
 	ServiceGroup,
 	ServiceStrayHost,
+	ServiceValidationOptions,
 	ServiceValues,
 } from '#server/modules/service-config/types/service-config.types';
 
@@ -57,6 +58,19 @@ export function findStrayServiceHosts(env: NodeJS.ProcessEnv): ServiceStrayHost[
 		if (!host_variable || !type_variable || !env[host_variable] || env[type_variable]) return [];
 		return [{service: definition.service, host_variable, type_variable}];
 	});
+}
+
+/** Why a normalized group cannot run, or null when it can or has no type. */
+export function validateServiceConfig(service: ServiceKind, group: ServiceConfig, options: ServiceValidationOptions): string | null {
+	const type = group.type;
+	if (!type) return null;
+	if (!SERVICE_DEFINITIONS[service].types.includes(String(type))) return `Invalid ${options.name('type')}: ${type}`;
+	if (service !== ServiceKind.mint) return null;
+	const database = group.database;
+	if (!database) return `${options.name('database')} not configured`;
+	if (group.database_type !== MintDatabaseType.sqlite || options.fileExists(String(database))) return null;
+	const hint = options.docker ? MINT_DATABASE_DOCKER_HINT : '';
+	return `${options.name('database')} file not found at "${database}".${hint}`;
 }
 
 /** Postgres when the database is a connection URL, otherwise a sqlite file path. */

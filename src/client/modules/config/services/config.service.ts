@@ -72,15 +72,19 @@ export class ConfigService {
 	private applyStatus(services: OrchardServiceStatus[]): void {
 		const current = this.config;
 		const find = (service: string): OrchardServiceStatus | undefined => services.find((status) => status.service === service);
+		const bitcoin = find('bitcoin');
+		const lightning = find('lightning');
+		const taproot_assets = find('taproot_assets');
 		const mint = find('mint');
 		this.configuration.set({
 			...current,
-			bitcoin: {...current.bitcoin, enabled: find('bitcoin')?.enabled ?? false},
-			lightning: {...current.lightning, enabled: find('lightning')?.enabled ?? false},
-			taproot_assets: {...current.taproot_assets, enabled: find('taproot_assets')?.enabled ?? false},
+			bitcoin: {...current.bitcoin, enabled: bitcoin?.enabled ?? false, error: bitcoin?.error ?? null},
+			lightning: {...current.lightning, enabled: lightning?.enabled ?? false, error: lightning?.error ?? null},
+			taproot_assets: {...current.taproot_assets, enabled: taproot_assets?.enabled ?? false, error: taproot_assets?.error ?? null},
 			mint: {
 				...current.mint,
 				enabled: mint?.enabled ?? false,
+				error: mint?.error ?? null,
 				type: mint?.type ?? current.mint.type,
 				database_type: mint?.database_type ?? current.mint.database_type,
 				metrics: mint?.metrics ?? false,

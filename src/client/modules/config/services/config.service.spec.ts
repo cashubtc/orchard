@@ -43,25 +43,100 @@ describe('ConfigService', () => {
 		http.expectOne('/api').flush({
 			data: {
 				service_status: [
-					{service: 'bitcoin', enabled: true, type: 'core', source: 'environment', database_type: null, metrics: null},
-					{service: 'lightning', enabled: false, type: null, source: 'none', database_type: null, metrics: null},
-					{service: 'taproot_assets', enabled: true, type: 'tapd', source: 'environment', database_type: null, metrics: null},
-					{service: 'mint', enabled: true, type: 'nutshell', source: 'environment', database_type: 'postgres', metrics: false},
+					{
+						service: 'bitcoin',
+						enabled: true,
+						type: 'core',
+						source: 'environment',
+						database_type: null,
+						metrics: null,
+						error: null,
+					},
+					{service: 'lightning', enabled: false, type: null, source: 'none', database_type: null, metrics: null, error: null},
+					{
+						service: 'taproot_assets',
+						enabled: true,
+						type: 'tapd',
+						source: 'environment',
+						database_type: null,
+						metrics: null,
+						error: null,
+					},
+					{
+						service: 'mint',
+						enabled: true,
+						type: 'nutshell',
+						source: 'environment',
+						database_type: 'postgres',
+						metrics: false,
+						error: null,
+					},
 				],
 			},
 		});
 		expect(done).toBeTrue();
 		expect(service.status_loaded()).toBeTrue();
-		expect(service.config.bitcoin.enabled).toBeTrue();
-		expect(service.config.lightning.enabled).toBeFalse();
-		expect(service.config.taproot_assets.enabled).toBeTrue();
+		expect(service.config.bitcoin).toEqual({enabled: true, error: null});
+		expect(service.config.lightning).toEqual({enabled: false, error: null});
+		expect(service.config.taproot_assets).toEqual({enabled: true, error: null});
 		expect(service.config.mint).toEqual({
 			enabled: true,
+			error: null,
 			type: 'nutshell',
 			critical_path: '/v1/info',
 			database_type: 'postgres',
 			metrics: false,
 		});
+	});
+
+	it('keeps each held-off service error next to its flag', () => {
+		service.loadStatus().subscribe();
+		http.expectOne('/api').flush({
+			data: {
+				service_status: [
+					{
+						service: 'bitcoin',
+						enabled: false,
+						type: null,
+						source: 'environment',
+						database_type: null,
+						metrics: null,
+						error: 'Invalid BITCOIN_TYPE: knots',
+					},
+					{
+						service: 'lightning',
+						enabled: false,
+						type: null,
+						source: 'environment',
+						database_type: null,
+						metrics: null,
+						error: 'Invalid LIGHTNING_TYPE: eclair',
+					},
+					{
+						service: 'taproot_assets',
+						enabled: false,
+						type: null,
+						source: 'environment',
+						database_type: null,
+						metrics: null,
+						error: 'Invalid TAPROOT_ASSETS_TYPE: litd',
+					},
+					{
+						service: 'mint',
+						enabled: false,
+						type: null,
+						source: 'environment',
+						database_type: 'sqlite',
+						metrics: false,
+						error: 'MINT_DATABASE not configured',
+					},
+				],
+			},
+		});
+		expect(service.config.bitcoin).toEqual({enabled: false, error: 'Invalid BITCOIN_TYPE: knots'});
+		expect(service.config.lightning).toEqual({enabled: false, error: 'Invalid LIGHTNING_TYPE: eclair'});
+		expect(service.config.taproot_assets).toEqual({enabled: false, error: 'Invalid TAPROOT_ASSETS_TYPE: litd'});
+		expect(service.config.mint).toEqual(jasmine.objectContaining({enabled: false, error: 'MINT_DATABASE not configured'}));
 	});
 
 	it('shares one request and skips it once loaded', () => {

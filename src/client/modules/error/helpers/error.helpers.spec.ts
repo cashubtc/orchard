@@ -11,6 +11,7 @@ import {
 	isAuthRedirectError,
 	toConnectionError,
 	toOrchardError,
+	toServiceConfigError,
 } from './error.helpers';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
 
@@ -145,5 +146,12 @@ describe('toConnectionError', () => {
 	it('can be cloned into router state, unlike the raw HTTP error', () => {
 		const http_error = new HttpErrorResponse({status: 502, statusText: 'Bad Gateway', url: '/proxy/api'});
 		expect(() => structuredClone(toConnectionError(http_error))).not.toThrow();
+	});
+});
+
+describe('toServiceConfigError', () => {
+	it('shows the server message verbatim under the service configuration title', () => {
+		const message = 'MINT_DATABASE file not found at "/data/mint.sqlite3".';
+		expect(formatOrchardError(toServiceConfigError(message))).toEqual({title: 'SERVICE CONFIGURATION ERROR', description: message});
 	});
 });

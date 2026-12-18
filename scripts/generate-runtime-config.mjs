@@ -21,18 +21,22 @@ const api = {
 // Service flags start disabled; the client fills them from the server's service_status query
 const bitcoin = {
 	enabled: false,
+	error: null,
 };
 
 const lightning = {
 	enabled: false,
+	error: null,
 };
 
 const taproot_assets = {
 	enabled: false,
+	error: null,
 };
 
 const mint = {
 	enabled: false,
+	error: null,
 	type: 'cdk',
 	critical_path: '/v1/info',
 	database_type: 'sqlite',
