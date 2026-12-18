@@ -7,6 +7,10 @@ import * as grpc from '@grpc/grpc-js';
 import * as protoLoader from '@grpc/proto-loader';
 /* Application Dependencies */
 import {CredentialService} from '#server/modules/credential/credential.service';
+import {closeGrpcChannel} from '#server/modules/grpc/helpers/grpc.helpers';
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
+import {ServiceLifecycleOrder} from '#server/modules/service-lifecycle/enums/service-lifecycle.enums';
 /* Native Dependencies */
 import type {LightningInfo, LightningChannelBalance, LightningRequest} from '#server/modules/lightning/lightning/lightning.types';
 import type {LightningAddresses} from '#server/modules/lightning/walletkit/lnwalletkit.types';
@@ -22,7 +26,20 @@ export class ClnService {
 	constructor(
 		private configService: ConfigService,
 		private credentialService: CredentialService,
-	) {}
+		serviceLifecycleService: ServiceLifecycleService,
+	) {
+		serviceLifecycleService.register(ServiceKind.lightning, {
+			name: ClnService.name,
+			order: ServiceLifecycleOrder.backend,
+			stop: () => this.closeClient(),
+		});
+	}
+
+	/** Close the shared client; the next initialize builds one from current config */
+	private closeClient(): void {
+		closeGrpcChannel(this.lightning_client);
+		this.lightning_client = null;
+	}
 
 	private createGrpcCredentials() {
 		const rpc_host = this.configService.get('lightning.host');

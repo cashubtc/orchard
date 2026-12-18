@@ -4,6 +4,9 @@ import {ConfigService} from '@nestjs/config';
 /* Application Dependencies */
 import {BitcoinType} from '#server/modules/bitcoin/bitcoin.enums';
 import {CoreService} from '#server/modules/bitcoin/core/core.service';
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
+import {ServiceLifecycleOrder} from '#server/modules/service-lifecycle/enums/service-lifecycle.enums';
 /* Local Dependencies */
 import type {
 	BitcoinBlockchainInfo,
@@ -17,23 +20,46 @@ import type {
 	BitcoinTxOut,
 } from './btcrpc.types.js';
 
+const CHAIN_INIT_TIMEOUT_MS = 10_000;
+
 @Injectable()
 export class BitcoinRpcService implements OnModuleInit {
 	private readonly logger = new Logger(BitcoinRpcService.name);
 
 	private type: BitcoinType;
 	private chain: string; // stores the chain type (main, test, regtest, signet)
+	private chain_generation = 0;
 
 	constructor(
 		private configService: ConfigService,
 		private coreService: CoreService,
-	) {}
+		serviceLifecycleService: ServiceLifecycleService,
+	) {
+		serviceLifecycleService.register(ServiceKind.bitcoin, {
+			name: BitcoinRpcService.name,
+			order: ServiceLifecycleOrder.client,
+			stop: () => this.stop(),
+			start: () => this.start(),
+		});
+	}
 
 	public async onModuleInit() {
 		if (process.env.SCHEMA_ONLY) return;
+		await this.start();
+	}
+
+	/** Read the configured node type, build its RPC and learn its chain */
+	private async start(): Promise<void> {
 		this.type = this.configService.get('bitcoin.type');
 		this.initializeRpc();
 		await this.initializeChain();
+	}
+
+	/** Forget the node type and its chain, and any chain lookup still in flight */
+	private stop(): void {
+		this.type = undefined;
+		this.chain = undefined;
+		this.chain_generation++;
 	}
 
 	private initializeRpc() {
@@ -46,7 +72,7 @@ export class BitcoinRpcService implements OnModuleInit {
 	 */
 	private async initializeChain(): Promise<void> {
 		try {
-			const blockchain_info = await this.getBitcoinBlockchainInfo();
+			const blockchain_info = await this.getBitcoinBlockchainInfo({timeout_ms: CHAIN_INIT_TIMEOUT_MS});
 			this.chain = blockchain_info.chain;
 			this.logger.log(`Initialized on chain: ${this.chain}`);
 		} catch (error) {
@@ -117,8 +143,9 @@ export class BitcoinRpcService implements OnModuleInit {
 
 	public async getBitcoinBlockTemplate(options?: BitcoinRpcOptions): Promise<BitcoinBlockTemplate> {
 		if (this.type === BitcoinType.CORE && !this.chain) {
+			const generation = this.chain_generation;
 			const blockchain_info = await this.getBitcoinBlockchainInfo(options);
-			this.chain = blockchain_info.chain;
+			if (generation === this.chain_generation) this.chain = blockchain_info.chain;
 		}
 		const rules = ['segwit'];
 		if (this.chain === 'signet') rules.push('signet');

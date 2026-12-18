@@ -13,6 +13,9 @@ import {CredentialService} from '#server/modules/credential/credential.service';
 import {NutshellService} from '#server/modules/cashu/nutshell/nutshell.service';
 import {CdkService} from '#server/modules/cashu/cdk/cdk.service';
 import {OrchardErrorCode} from '#server/modules/error/error.types';
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
+import {ServiceLifecycleOrder} from '#server/modules/service-lifecycle/enums/service-lifecycle.enums';
 /* Local Dependencies */
 import type {
 	CashuMintDatabase,
@@ -49,12 +52,31 @@ export class CashuMintDatabaseService implements OnModuleInit {
 		private credentialService: CredentialService,
 		private nutshellService: NutshellService,
 		private cdkService: CdkService,
-	) {}
+		serviceLifecycleService: ServiceLifecycleService,
+	) {
+		serviceLifecycleService.register(ServiceKind.mint, {
+			name: CashuMintDatabaseService.name,
+			order: ServiceLifecycleOrder.client,
+			stop: () => this.stop(),
+			start: () => this.start(),
+		});
+	}
 
 	public async onModuleInit() {
 		if (process.env.SCHEMA_ONLY) return;
+		this.start();
+	}
+
+	/** Read the configured mint type and database; connections are opened per call */
+	private start(): void {
 		this.type = this.configService.get('cashu.type');
 		this.database = this.configService.get('cashu.database');
+	}
+
+	/** Forget the mint type and database */
+	private stop(): void {
+		this.type = undefined;
+		this.database = undefined;
 	}
 
 	public async getMintDatabase(): Promise<CashuMintDatabase> {

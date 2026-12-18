@@ -1,12 +1,15 @@
 /* Core Dependencies */
 import {Test, TestingModule} from '@nestjs/testing';
 import {getRepositoryToken} from '@nestjs/typeorm';
+import {Logger} from '@nestjs/common';
 import {expect} from '@jest/globals';
 /* Core Dependencies */
 import {ConfigService} from '@nestjs/config';
 /* Application Dependencies */
 import {PrometheusService} from '#server/modules/prometheus/prometheus.service';
 import type {PromFamily} from '#server/modules/prometheus/prometheus.types';
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
 /* Local Dependencies */
 import {MintMetrics} from './mintmetrics.entity.js';
 import {MintMetricsService} from './mintmetrics.service.js';
@@ -62,6 +65,7 @@ describe('MintMetricsService', () => {
 	};
 	let prometheusService: jest.Mocked<PrometheusService>;
 	let configService: jest.Mocked<ConfigService>;
+	let serviceLifecycleService: ServiceLifecycleService;
 
 	beforeEach(async () => {
 		repository = {
@@ -75,6 +79,7 @@ describe('MintMetricsService', () => {
 		const module: TestingModule = await Test.createTestingModule({
 			providers: [
 				MintMetricsService,
+				ServiceLifecycleService,
 				{provide: getRepositoryToken(MintMetrics), useValue: repository},
 				{provide: PrometheusService, useValue: {scrapeMetrics: jest.fn()}},
 				{
@@ -93,10 +98,71 @@ describe('MintMetricsService', () => {
 		mintMetricsService = module.get<MintMetricsService>(MintMetricsService);
 		prometheusService = module.get(PrometheusService);
 		configService = module.get(ConfigService);
+		serviceLifecycleService = module.get(ServiceLifecycleService);
 	});
 
 	it('should be defined', () => {
 		expect(mintMetricsService).toBeDefined();
+	});
+
+	describe('restart', () => {
+		let warn: jest.SpiedFunction<Logger['warn']>;
+		let log: jest.SpiedFunction<Logger['log']>;
+
+		beforeEach(() => {
+			warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+			log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+		});
+
+		afterEach(() => {
+			warn.mockRestore();
+			log.mockRestore();
+		});
+
+		it('discards a scrape of the old mint that lands after the restart', async () => {
+			let answer: (families: PromFamily[]) => void = () => undefined;
+			prometheusService.scrapeMetrics.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+			const collecting = mintMetricsService.collectAndStore();
+			await serviceLifecycleService.restart(ServiceKind.mint);
+			answer([GAUGE_FAMILY]);
+			await collecting;
+			expect(repository.upsert).not.toHaveBeenCalled();
+		});
+
+		it('discards a failed scrape of the old mint, so the new mint is not marked unreachable', async () => {
+			let fail: (error: Error) => void = () => undefined;
+			prometheusService.scrapeMetrics.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+			const collecting = mintMetricsService.collectAndStore();
+			await serviceLifecycleService.restart(ServiceKind.mint);
+			fail(new Error('ECONNREFUSED'));
+			await collecting;
+			expect(warn).not.toHaveBeenCalled();
+
+			prometheusService.scrapeMetrics.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+			await mintMetricsService.collectAndStore();
+			expect(warn).toHaveBeenCalledTimes(1);
+		});
+
+		it('reports the first failure of the new mint even when the old one was already unreachable', async () => {
+			prometheusService.scrapeMetrics.mockRejectedValue(new Error('ECONNREFUSED'));
+			await mintMetricsService.collectAndStore();
+			await mintMetricsService.collectAndStore();
+			expect(warn).toHaveBeenCalledTimes(1);
+			await serviceLifecycleService.restart(ServiceKind.mint);
+			await mintMetricsService.collectAndStore();
+			expect(warn).toHaveBeenCalledTimes(2);
+		});
+
+		it('warns again about an oversized family from the new mint', async () => {
+			const samples = Array.from({length: 101}, (_, i) => ({labels: {operation: `op_${i}`}, value: i}));
+			prometheusService.scrapeMetrics.mockResolvedValue([{name: 'cdk_exploding', type: 'counter', samples}]);
+			await mintMetricsService.collectAndStore();
+			await mintMetricsService.collectAndStore();
+			expect(warn).toHaveBeenCalledTimes(1);
+			await serviceLifecycleService.restart(ServiceKind.mint);
+			await mintMetricsService.collectAndStore();
+			expect(warn).toHaveBeenCalledTimes(2);
+		});
 	});
 
 	describe('isEnabled', () => {

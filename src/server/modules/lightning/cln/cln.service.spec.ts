@@ -5,6 +5,8 @@ import {ConfigService} from '@nestjs/config';
 /* Application Dependencies */
 import {mockGrpcModules} from '#server/test/grpc-esm-mocks';
 import {CredentialService} from '#server/modules/credential/credential.service';
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
 /* Local Dependencies */
 import type {ClnService as ClnServiceType} from './cln.service.js';
 
@@ -15,11 +17,13 @@ describe('ClnService', () => {
 	let clnService: ClnServiceType;
 	let configService: jest.Mocked<ConfigService>;
 	let credentialService: jest.Mocked<CredentialService>;
+	let serviceLifecycleService: ServiceLifecycleService;
 
 	beforeEach(async () => {
 		const module: TestingModule = await Test.createTestingModule({
 			providers: [
 				ClnService,
+				ServiceLifecycleService,
 				{provide: ConfigService, useValue: {get: jest.fn()}},
 				{provide: CredentialService, useValue: {loadPemOrPath: jest.fn()}},
 			],
@@ -28,10 +32,53 @@ describe('ClnService', () => {
 		clnService = module.get(ClnService);
 		configService = module.get(ConfigService);
 		credentialService = module.get(CredentialService);
+		serviceLifecycleService = module.get(ServiceLifecycleService);
 	});
 
 	it('should be defined', () => {
 		expect(clnService).toBeDefined();
+	});
+
+	describe('restart', () => {
+		let channel_close: jest.Mock;
+
+		beforeEach(() => {
+			channel_close = jest.fn();
+			configService.get.mockImplementation((key: string) => (key === 'lightning.host' ? 'cln-a' : 'x'));
+			credentialService.loadPemOrPath.mockReturnValue(Buffer.from('x'));
+			jest.spyOn(grpc.credentials, 'createSsl').mockReturnValue({} as any);
+			proto_loader.loadSync.mockReturnValue({});
+			const Node = jest.fn((url: string) => ({url, getChannel: () => ({close: channel_close})}));
+			grpc.loadPackageDefinition.mockReturnValue({cln: {Node}});
+		});
+
+		it('closes the shared client and builds the next one from current config', async () => {
+			const first = clnService.initializeLightningClient() as any;
+			expect(clnService.initializeWalletKitClient()).toBe(first);
+			configService.get.mockImplementation((key: string) => (key === 'lightning.host' ? 'cln-b' : 'x'));
+			await serviceLifecycleService.restart(ServiceKind.lightning);
+			expect(channel_close).toHaveBeenCalledTimes(1);
+			const second = clnService.initializeLightningClient() as any;
+			expect(second).not.toBe(first);
+			expect(second.url).toBe('cln-b:x');
+		});
+
+		it('closes only the live client across repeated restarts', async () => {
+			for (let i = 0; i < 3; i++) {
+				clnService.initializeLightningClient();
+				await serviceLifecycleService.restart(ServiceKind.lightning);
+			}
+			expect(channel_close).toHaveBeenCalledTimes(3);
+			await serviceLifecycleService.restart(ServiceKind.lightning);
+			expect(channel_close).toHaveBeenCalledTimes(3);
+		});
+
+		it('builds nothing once cln is no longer configured', async () => {
+			clnService.initializeLightningClient();
+			configService.get.mockReturnValue(undefined);
+			await serviceLifecycleService.restart(ServiceKind.lightning);
+			expect(clnService.initializeLightningClient()).toBeUndefined();
+		});
 	});
 
 	it('returns undefined client when credentials missing', () => {

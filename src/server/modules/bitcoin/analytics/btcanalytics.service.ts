@@ -11,6 +11,10 @@ import {AnalyticsCheckpoint} from '#server/modules/analytics/analytics-checkpoin
 import type {LightningTransaction} from '#server/modules/lightning/lightning/lightning.types';
 import type {AssetTransfer, AddrEvent, TaprootAsset} from '#server/modules/tapass/tapass/tapass.types';
 import type {AnalyticsBackfillStatus} from '#server/modules/analytics/analytics.interfaces';
+import {AnalyticsLifecycle} from '#server/modules/analytics/classes/analytics-lifecycle.class';
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
+import {ServiceLifecycleOrder} from '#server/modules/service-lifecycle/enums/service-lifecycle.enums';
 /* Local Dependencies */
 import {BitcoinAnalytics} from './btcanalytics.entity.js';
 import {BitcoinAnalyticsMetric} from './btcanalytics.enums.js';
@@ -23,6 +27,7 @@ export class BitcoinAnalyticsService implements OnApplicationBootstrap {
 	private readonly logger = new Logger(BitcoinAnalyticsService.name);
 	private backfill_status: AnalyticsBackfillStatus = {is_running: false};
 	private node_pubkey: string | null = null;
+	private readonly lifecycle = new AnalyticsLifecycle();
 
 	constructor(
 		@InjectRepository(BitcoinAnalytics)
@@ -31,10 +36,27 @@ export class BitcoinAnalyticsService implements OnApplicationBootstrap {
 		private checkpointRepository: Repository<AnalyticsCheckpoint>,
 		private lightningService: LightningService,
 		private taprootAssetsService: TaprootAssetsService,
-	) {}
+		serviceLifecycleService: ServiceLifecycleService,
+	) {
+		// keyed by the lightning node's identity
+		serviceLifecycleService.register(ServiceKind.lightning, {
+			name: BitcoinAnalyticsService.name,
+			order: ServiceLifecycleOrder.analytics,
+			stop: () => this.lifecycle.pause(),
+			start: () => this.start(),
+		});
+	}
 
 	async onApplicationBootstrap() {
 		if (process.env.SCHEMA_ONLY) return;
+		this.start();
+	}
+
+	/** Forget the node identity and backfill status, and kick off the backfill when lightning is configured */
+	private start(): void {
+		this.lifecycle.resume();
+		this.node_pubkey = null;
+		this.backfill_status = {is_running: false};
 		if (!this.lightningService.isConfigured()) {
 			this.logger.log('Lightning not configured, skipping bitcoin analytics auto-backfill');
 			return;
@@ -54,7 +76,7 @@ export class BitcoinAnalyticsService implements OnApplicationBootstrap {
 	 */
 	private async getNodePubkey(): Promise<string> {
 		if (this.node_pubkey) return this.node_pubkey;
-		const info = await this.lightningService.getLightningInfo();
+		const info = await this.lifecycle.load(() => this.lightningService.getLightningInfo());
 		if (!info.identity_pubkey) {
 			throw new Error('Could not get node pubkey from lightning info');
 		}
@@ -120,6 +142,7 @@ export class BitcoinAnalyticsService implements OnApplicationBootstrap {
 	 * Saves the checkpoint for a specific data type
 	 */
 	private async saveCheckpoint(data_type: string, index: number): Promise<void> {
+		this.lifecycle.assertActive();
 		const node_pubkey = await this.getNodePubkey();
 		await this.checkpointRepository.upsert(
 			{
@@ -150,6 +173,7 @@ export class BitcoinAnalyticsService implements OnApplicationBootstrap {
 		count: number;
 	}): Promise<void> {
 		if (params.amount <= BigInt(0) && params.count <= 0) return;
+		this.lifecycle.assertActive();
 
 		await this.bitcoinAnalyticsRepository.upsert(
 			{
@@ -197,20 +221,28 @@ export class BitcoinAnalyticsService implements OnApplicationBootstrap {
 
 	/** Records a processed hour, seeding first_processed_at on the first call */
 	private recordProcessedHour(hour: number): void {
+		this.lifecycle.assertActive();
 		if (this.backfill_status.first_processed_at == null) this.backfill_status.first_processed_at = hour;
 		this.backfill_status.last_processed_at = hour;
+	}
+
+	/** Run the backfill unless a restart has paused analytics */
+	public runStreamingBackfill(): Promise<void> {
+		return this.lifecycle.run(() => this.backfill());
 	}
 
 	/**
 	 * Runs all backfill streams: BTC transactions, asset transfers, asset receives
 	 */
-	async runStreamingBackfill(): Promise<void> {
+	private async backfill(): Promise<void> {
 		if (this.backfill_status.is_running) {
 			this.logger.warn('Bitcoin analytics backfill already running');
 			return;
 		}
 
-		this.backfill_status = {is_running: true, total_streams: 3, streams_completed: 0, errors: 0};
+		// the run keeps its own status, so one left over from a restart cannot touch the next
+		const status: AnalyticsBackfillStatus = {is_running: true, total_streams: 3, streams_completed: 0, errors: 0};
+		this.backfill_status = status;
 		this.logger.log('Starting bitcoin analytics backfill');
 
 		try {
@@ -224,7 +256,7 @@ export class BitcoinAnalyticsService implements OnApplicationBootstrap {
 
 			// Stream 1: BTC on-chain transactions
 			await this.backfillBtcTransactions(current_hour);
-			this.backfill_status.streams_completed++;
+			status.streams_completed++;
 
 			// Streams 2 & 3: Taproot Asset transfers and receives (share asset info map)
 			let asset_info_map: AssetInfoMap = new Map();
@@ -240,17 +272,17 @@ export class BitcoinAnalyticsService implements OnApplicationBootstrap {
 					this.backfillAssetTransfers(current_hour, asset_info_map),
 					this.backfillAssetReceives(current_hour, asset_info_map),
 				]);
-				this.backfill_status.streams_completed += 2;
+				status.streams_completed += 2;
 			} else {
-				this.backfill_status.total_streams -= 2;
+				status.total_streams -= 2;
 			}
 
 			this.logger.log('Bitcoin analytics backfill complete');
 		} catch (error) {
 			this.logger.error('Bitcoin analytics backfill error', error);
-			this.backfill_status.errors++;
+			status.errors++;
 		} finally {
-			this.backfill_status.is_running = false;
+			status.is_running = false;
 		}
 	}
 
@@ -542,11 +574,16 @@ export class BitcoinAnalyticsService implements OnApplicationBootstrap {
 		Rescan
 	******************************************************** */
 
+	/** Run the rescan unless a restart has paused analytics */
+	public rescanRecentRecords(): Promise<void> {
+		return this.lifecycle.run(() => this.rescan());
+	}
+
 	/**
 	 * Re-scans recent records to catch late confirmations and status changes.
 	 * Resets checkpoints back by RESCAN_SECONDS to re-process recent data.
 	 */
-	async rescanRecentRecords(): Promise<void> {
+	private async rescan(): Promise<void> {
 		if (this.backfill_status.is_running) {
 			this.logger.warn('Bitcoin analytics backfill already running, skipping rescan');
 			return;
@@ -561,6 +598,6 @@ export class BitcoinAnalyticsService implements OnApplicationBootstrap {
 		await this.saveCheckpoint('asset_transfers', Math.max(0, transfers_checkpoint - RESCAN_SECONDS));
 		await this.saveCheckpoint('asset_receives', Math.max(0, receives_checkpoint - RESCAN_SECONDS));
 
-		await this.runStreamingBackfill();
+		await this.backfill();
 	}
 }

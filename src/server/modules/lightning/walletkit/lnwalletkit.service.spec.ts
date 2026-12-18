@@ -2,6 +2,9 @@
 import {Test, TestingModule} from '@nestjs/testing';
 import {expect} from '@jest/globals';
 import {ConfigService} from '@nestjs/config';
+/* Application Dependencies */
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
 /* Native Dependencies */
 import {LndService} from '#server/modules/lightning/lnd/lnd.service';
 import {ClnService} from '#server/modules/lightning/cln/cln.service';
@@ -14,11 +17,13 @@ describe('LightningWalletKitService', () => {
 	let configService: jest.Mocked<ConfigService>;
 	let lndService: jest.Mocked<LndService>;
 	let clnService: jest.Mocked<ClnService>;
+	let serviceLifecycleService: ServiceLifecycleService;
 
 	beforeEach(async () => {
 		const module: TestingModule = await Test.createTestingModule({
 			providers: [
 				LightningWalletKitService,
+				ServiceLifecycleService,
 				{provide: ConfigService, useValue: {get: jest.fn()}},
 				{provide: LndService, useValue: {initializeWalletKitClient: jest.fn()}},
 				{provide: ClnService, useValue: {initializeWalletKitClient: jest.fn(), mapClnAddresses: jest.fn()}},
@@ -29,10 +34,48 @@ describe('LightningWalletKitService', () => {
 		configService = module.get(ConfigService);
 		lndService = module.get(LndService);
 		clnService = module.get(ClnService);
+		serviceLifecycleService = module.get(ServiceLifecycleService);
 	});
 
 	it('should be defined', () => {
 		expect(lightningWalletKitService).toBeDefined();
+	});
+
+	describe('restart', () => {
+		/** A client that answers ListAddresses with its own name and records channel closes */
+		function fakeClient(name: string) {
+			const close = jest.fn();
+			return {ListAddresses: jest.fn((_req: any, cb: any) => cb(null, {name})), getChannel: () => ({close}), close};
+		}
+
+		it('switches lnd to cln and back, closing only the lnd channels it owned', async () => {
+			const lnd_first = fakeClient('lnd-1');
+			const lnd_second = fakeClient('lnd-2');
+			const cln_client = fakeClient('cln');
+			(lndService.initializeWalletKitClient as jest.Mock).mockReturnValueOnce(lnd_first).mockReturnValueOnce(lnd_second);
+			(clnService.initializeWalletKitClient as jest.Mock).mockReturnValue(cln_client);
+			configService.get.mockReturnValue('lnd');
+			await lightningWalletKitService.onModuleInit();
+			configService.get.mockReturnValue('cln');
+			await serviceLifecycleService.restart(ServiceKind.lightning);
+			expect(lnd_first.close).toHaveBeenCalledTimes(1);
+			configService.get.mockReturnValue('lnd');
+			await serviceLifecycleService.restart(ServiceKind.lightning);
+			expect(cln_client.close).not.toHaveBeenCalled();
+			expect(lnd_second.close).not.toHaveBeenCalled();
+			await expect(lightningWalletKitService.getLightningAddresses()).resolves.toEqual({name: 'lnd-2'});
+		});
+
+		it('is cleanly off once lightning is no longer configured', async () => {
+			const lnd_client = fakeClient('lnd');
+			(lndService.initializeWalletKitClient as jest.Mock).mockReturnValue(lnd_client);
+			configService.get.mockReturnValue('lnd');
+			await lightningWalletKitService.onModuleInit();
+			configService.get.mockReturnValue(undefined);
+			await serviceLifecycleService.restart(ServiceKind.lightning);
+			expect(lnd_client.close).toHaveBeenCalledTimes(1);
+			expect(lightningWalletKitService.isConfigured()).toBe(false);
+		});
 	});
 
 	it('throws connection error when no client', async () => {

@@ -6,6 +6,7 @@ import {FetchModule} from '#server/modules/fetch/fetch.module';
 import {UserModule} from '#server/modules/user/user.module';
 import {CashuMintRpcModule} from '#server/modules/cashu/mintrpc/cashumintrpc.module';
 import {BitcoinRpcModule} from '#server/modules/bitcoin/rpc/btcrpc.module';
+import {ServiceLifecycleModule} from '#server/modules/service-lifecycle/service-lifecycle.module';
 /* Local Dependencies */
 import {CashuWalletSeed} from './seed/cashuwalletseed.entity.js';
 import {CashuWalletCounter} from './saga/cashuwalletcounter.entity.js';
@@ -46,6 +47,7 @@ import {CashuWalletChainService} from './chain/cashuwalletchain.service.js';
 		UserModule,
 		CashuMintRpcModule,
 		BitcoinRpcModule,
+		ServiceLifecycleModule,
 	],
 	providers: [
 		CashuWalletSeedService,

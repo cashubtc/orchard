@@ -18,6 +18,10 @@ import type {
 } from '#server/modules/lightning/lightning/lightning.types';
 import {LightningChannelOpenInitiator} from '#server/modules/lightning/lightning.enums';
 import type {AnalyticsBackfillStatus} from '#server/modules/analytics/analytics.interfaces';
+import {AnalyticsLifecycle} from '#server/modules/analytics/classes/analytics-lifecycle.class';
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
+import {ServiceLifecycleOrder} from '#server/modules/service-lifecycle/enums/service-lifecycle.enums';
 /* Local Dependencies */
 import {LightningAnalytics} from './lnanalytics.entity.js';
 import {LightningAnalyticsMetric} from './lnanalytics.enums.js';
@@ -33,6 +37,7 @@ export class LightningAnalyticsService implements OnApplicationBootstrap {
 	private readonly logger = new Logger(LightningAnalyticsService.name);
 	private backfill_status: AnalyticsBackfillStatus = {is_running: false};
 	private node_pubkey: string | null = null;
+	private readonly lifecycle = new AnalyticsLifecycle();
 
 	constructor(
 		@InjectRepository(LightningAnalytics)
@@ -42,10 +47,26 @@ export class LightningAnalyticsService implements OnApplicationBootstrap {
 		private dataSource: DataSource,
 		private lightningService: LightningService,
 		private bitcoinRpcService: BitcoinRpcService,
-	) {}
+		serviceLifecycleService: ServiceLifecycleService,
+	) {
+		serviceLifecycleService.register(ServiceKind.lightning, {
+			name: LightningAnalyticsService.name,
+			order: ServiceLifecycleOrder.analytics,
+			stop: () => this.lifecycle.pause(),
+			start: () => this.start(),
+		});
+	}
 
 	async onApplicationBootstrap() {
 		if (process.env.SCHEMA_ONLY) return;
+		this.start();
+	}
+
+	/** Forget the node identity and backfill status, and kick off the backfill when lightning is configured */
+	private start(): void {
+		this.lifecycle.resume();
+		this.node_pubkey = null;
+		this.backfill_status = {is_running: false};
 		if (!this.lightningService.isConfigured()) {
 			this.logger.log('Lightning not configured, skipping auto-backfill');
 			return;
@@ -61,7 +82,7 @@ export class LightningAnalyticsService implements OnApplicationBootstrap {
 	 */
 	private async getNodePubkey(): Promise<string> {
 		if (this.node_pubkey) return this.node_pubkey;
-		const info = await this.lightningService.getLightningInfo();
+		const info = await this.lifecycle.load(() => this.lightningService.getLightningInfo());
 		if (!info.identity_pubkey) {
 			throw new Error('Could not get node pubkey from lightning info');
 		}
@@ -291,6 +312,7 @@ export class LightningAnalyticsService implements OnApplicationBootstrap {
 		},
 	): Promise<void> {
 		if (params.amount <= BigInt(0) && params.count <= 0) return;
+		this.lifecycle.assertActive();
 
 		await repo.upsert(
 			{
@@ -326,6 +348,7 @@ export class LightningAnalyticsService implements OnApplicationBootstrap {
 	 * Saves the checkpoint for a specific data type
 	 */
 	private async saveCheckpoint(data_type: string, index: number): Promise<void> {
+		this.lifecycle.assertActive();
 		const node_pubkey = await this.getNodePubkey();
 		await this.checkpointRepository.upsert(
 			{
@@ -341,20 +364,28 @@ export class LightningAnalyticsService implements OnApplicationBootstrap {
 
 	/** Records a processed hour, seeding first_processed_at on the first call */
 	private recordProcessedHour(hour: number): void {
+		this.lifecycle.assertActive();
 		if (this.backfill_status.first_processed_at == null) this.backfill_status.first_processed_at = hour;
 		this.backfill_status.last_processed_at = hour;
+	}
+
+	/** Run the backfill unless a restart has paused analytics */
+	public runStreamingBackfill(): Promise<void> {
+		return this.lifecycle.run(() => this.backfill());
 	}
 
 	/**
 	 * Runs the streaming backfill - fetches data in batches, buckets by hour, inserts when complete
 	 */
-	async runStreamingBackfill(): Promise<void> {
+	private async backfill(): Promise<void> {
 		if (this.backfill_status.is_running) {
 			this.logger.warn('Backfill already running');
 			return;
 		}
 
-		this.backfill_status = {is_running: true, total_streams: 3, streams_completed: 0, errors: 0};
+		// the run keeps its own status, so one left over from a restart cannot touch the next
+		const status: AnalyticsBackfillStatus = {is_running: true, total_streams: 3, streams_completed: 0, errors: 0};
+		this.backfill_status = status;
 		this.logger.log('Starting lightning analytics backfill');
 
 		try {
@@ -376,11 +407,11 @@ export class LightningAnalyticsService implements OnApplicationBootstrap {
 
 			// Stream and bucket each data type
 			await this.streamAndBucketPayments(current_hour, channels, closed_channels);
-			this.backfill_status.streams_completed++;
+			status.streams_completed++;
 			await this.streamAndBucketInvoices(current_hour, channels, closed_channels);
-			this.backfill_status.streams_completed++;
+			status.streams_completed++;
 			await this.streamAndBucketForwards(current_hour, channels, closed_channels);
-			this.backfill_status.streams_completed++;
+			status.streams_completed++;
 
 			// Handle channel opens/closes
 			await this.backfillChannelMetrics(channels, closed_channels, tx_timestamps, current_hour);
@@ -388,9 +419,9 @@ export class LightningAnalyticsService implements OnApplicationBootstrap {
 			this.logger.log('Lightning analytics backfill complete');
 		} catch (error) {
 			this.logger.error('Lightning analytics backfill error', error);
-			this.backfill_status.errors++;
+			status.errors++;
 		} finally {
-			this.backfill_status.is_running = false;
+			status.is_running = false;
 		}
 	}
 
@@ -408,6 +439,7 @@ export class LightningAnalyticsService implements OnApplicationBootstrap {
 		const group_to_name = this.buildGroupKeyToNameMap(channels, closed_channels);
 
 		while (true) {
+			this.lifecycle.assertActive();
 			const result = await this.lightningService.getPayments({index_offset: offset, max_results: BATCH_SIZE});
 			const batch = result.data;
 
@@ -479,6 +511,7 @@ export class LightningAnalyticsService implements OnApplicationBootstrap {
 		const group_to_name = this.buildGroupKeyToNameMap(channels, closed_channels);
 
 		while (true) {
+			this.lifecycle.assertActive();
 			const result = await this.lightningService.getInvoices({index_offset: offset, max_results: BATCH_SIZE});
 			const batch = result.data;
 
@@ -550,6 +583,7 @@ export class LightningAnalyticsService implements OnApplicationBootstrap {
 		const pending_bucket: Map<number, LightningForward[]> = new Map();
 
 		while (true) {
+			this.lifecycle.assertActive();
 			const result = await this.lightningService.getForwards({index_offset: offset, max_results: BATCH_SIZE});
 			const batch = result.data;
 
@@ -940,7 +974,12 @@ export class LightningAnalyticsService implements OnApplicationBootstrap {
 	 * Resets checkpoints back by RESCAN_RECORDS to re-process recent data.
 	 * Call this daily to catch any lagging settlements.
 	 */
-	async rescanRecentRecords(): Promise<void> {
+	public rescanRecentRecords(): Promise<void> {
+		return this.lifecycle.run(() => this.rescan());
+	}
+
+	/** Pull checkpoints back by RESCAN_RECORDS, then backfill */
+	private async rescan(): Promise<void> {
 		if (this.backfill_status.is_running) {
 			this.logger.warn('Backfill already running, skipping rescan');
 			return;
@@ -952,6 +991,6 @@ export class LightningAnalyticsService implements OnApplicationBootstrap {
 		await this.saveCheckpoint('payments', Math.max(0, payments_checkpoint - RESCAN_RECORDS));
 		await this.saveCheckpoint('invoices', Math.max(0, invoices_checkpoint - RESCAN_RECORDS));
 		await this.saveCheckpoint('forwards', Math.max(0, forwards_checkpoint - RESCAN_RECORDS));
-		await this.runStreamingBackfill();
+		await this.backfill();
 	}
 }

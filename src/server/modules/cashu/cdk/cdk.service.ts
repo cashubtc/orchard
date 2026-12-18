@@ -7,6 +7,9 @@ import * as grpc from '@grpc/grpc-js';
 import * as protoLoader from '@grpc/proto-loader';
 /* Application Dependencies */
 import {CredentialService} from '#server/modules/credential/credential.service';
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
+import {ServiceLifecycleOrder} from '#server/modules/service-lifecycle/enums/service-lifecycle.enums';
 /* Native Dependencies */
 import type {
 	CashuMintDatabase,
@@ -48,7 +51,14 @@ export class CdkService {
 	constructor(
 		private configService: ConfigService,
 		private credentialService: CredentialService,
-	) {}
+		serviceLifecycleService: ServiceLifecycleService,
+	) {
+		serviceLifecycleService.register(ServiceKind.mint, {
+			name: CdkService.name,
+			order: ServiceLifecycleOrder.backend,
+			stop: () => (this.grpc_credentials = undefined),
+		});
+	}
 
 	/** Built once so every cdk client shares one connection and credential problems are logged once */
 	private grpc_credentials: CdkGrpcCredentials | null | undefined = undefined;

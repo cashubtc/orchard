@@ -11,6 +11,9 @@ import {flattenFamily} from '#server/modules/prometheus/prometheus.helpers';
 import type {PromFamily} from '#server/modules/prometheus/prometheus.types';
 import {METRICS_RETENTION_DAYS, METRICS_DOWNSAMPLE_AFTER_DAYS} from '#server/modules/system/metrics/sysmetrics.constants';
 import {MintType} from '#server/modules/cashu/cashu.enums';
+import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
+import {ServiceLifecycleOrder} from '#server/modules/service-lifecycle/enums/service-lifecycle.enums';
 /* Local Dependencies */
 import {MintMetrics} from './mintmetrics.entity.js';
 import {MintMetricType} from './mintmetrics.enums.js';
@@ -29,13 +32,28 @@ export class MintMetricsService {
 	private mint_reachable: boolean | null = null;
 	private warned_families = new Set<string>();
 	private collecting = false;
+	private generation = 0;
 
 	constructor(
 		@InjectRepository(MintMetrics)
 		private mintMetricsRepository: Repository<MintMetrics>,
 		private prometheusService: PrometheusService,
 		private configService: ConfigService,
-	) {}
+		serviceLifecycleService: ServiceLifecycleService,
+	) {
+		serviceLifecycleService.register(ServiceKind.mint, {
+			name: MintMetricsService.name,
+			order: ServiceLifecycleOrder.cache,
+			start: () => this.resetCollection(),
+		});
+	}
+
+	/** Forget what was learned about the previous mint's endpoint; a scrape already in flight is discarded */
+	private resetCollection(): void {
+		this.generation++;
+		this.mint_reachable = null;
+		this.warned_families.clear();
+	}
 
 	/**
 	 * Determines whether Prometheus metrics are supported and configured for the active mint.
@@ -71,17 +89,20 @@ export class MintMetricsService {
 			return;
 		}
 		this.collecting = true;
+		const generation = this.generation;
 		try {
 			let families: PromFamily[];
 			try {
 				families = await this.scrapeMintMetrics();
 			} catch (error) {
+				if (generation !== this.generation) return;
 				if (this.mint_reachable !== false) {
 					this.logger.warn(`Mint metrics endpoint unreachable: ${error.message}`);
 				}
 				this.mint_reachable = false;
 				return;
 			}
+			if (generation !== this.generation) return;
 			if (this.mint_reachable === false) this.logger.log('Mint metrics endpoint reachable again, resuming collection');
 			this.mint_reachable = true;
 			const rows = this.buildRows(families);
