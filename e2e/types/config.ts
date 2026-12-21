@@ -65,6 +65,9 @@ interface BaseConfigInfo {
 	/** Host port of cdk-mintd's management RPC (cdk only) — the oracle for
 	 *  the mint's on-chain wallet balance via `WalletService.GetBalance`. */
 	mintRpcPort?: number;
+	/** Directory in the mint container holding Orchard's `ca.pem`, `client.pem`
+	 *  and `client.key`, set when the management RPC requires mTLS. */
+	mintRpcCertDir?: string;
 	/** Stack ships a `compose.mainchain.yml` overlay. The overlay is always
 	 *  loaded when present, and `@mainchain` is always in this stack's grep. */
 	mainchain: boolean;

@@ -166,6 +166,7 @@ export const CONFIGS: Record<ConfigName, ConfigInfo> = {
 		},
 		mintPort: 3339,
 		mintRpcPort: 8086,
+		mintRpcCertDir: '/tls/orchard',
 		appSettings: {
 			ai_enabled: true,
 			ai_vendor: 'ollama',
