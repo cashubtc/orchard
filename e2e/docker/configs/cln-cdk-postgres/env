@@ -40,10 +40,11 @@ LIGHTNING_RPC_PORT=11001
 # ----- Orchard → Mint (cdk-mintd) -----
 MINT_TYPE=cdk
 MINT_API=http://cdk-mintd:3339
-# MINT_DATABASE (postgres URL) set inline in compose
+# MINT_DATABASE (postgres URL, sslmode=verify-full) and MINT_DATABASE_CA set inline in compose
 MINT_RPC_HOST=cdk-mintd
 MINT_RPC_PORT=8086
-MINT_RPC_MTLS=false
+# Management RPC uses mTLS — MINT_RPC_KEY / MINT_RPC_CERT / MINT_RPC_CA set inline in compose
+MINT_RPC_MTLS=true
 
 # Throttler bumped above defaults so the Playwright suite's serial dashboard
 # navigations (6+ tests per spec across 4 stacks) do not trip the default

@@ -43,6 +43,7 @@ e2e/
 │   │   ├── fund-cln-topology.sh        # runs inside setup for cln-* configs
 │   │   ├── activity-pecan.mjs           # real teller-paid/voided ora/branch quotes
 │   │   ├── activity-fake.sh            # runs inside activity for fake-backed paths
+│   │   ├── gen-mint-tls.sh             # throwaway mint TLS certificates (cln-cdk-postgres)
 │   │   └── gen-one-bolt11.js           # in-script bolt11 signer (no-LN-stack fallback)
 │   └── configs/
 │       ├── lnd-nutshell-sqlite/
@@ -168,8 +169,9 @@ CDK 0.18 stores its configuration in the mint database. The shared
 `start-cdk-mintd.sh` imports each stack's `mintd.toml` once with
 `config init --new-mint`; ordinary restarts preserve changes made through Orchard.
 Public regtest mnemonics are supplied by `docker/cdk-regtest.env` using `env:`
-references. The stacks explicitly allow plaintext management RPC on their test
-networks. The mint quote payment override is on for `cln-cdk-postgres`,
+references. Every cdk stack except `cln-cdk-postgres` allows plaintext
+management RPC on its test network; `cln-cdk-postgres` requires mTLS (see
+[Mint TLS on cln-cdk-postgres](#mint-tls-on-cln-cdk-postgres)). The mint quote payment override is on for `cln-cdk-postgres`,
 `lnd-cdk-sqlite` and `pecan-cdk-sqlite` so the wallet can issue ecash, and left
 at CDK's default (off) on `fake-cdk-postgres` to test the refusal.
 
@@ -178,6 +180,28 @@ stack to 0.18, recreate that stack with `e2e:down <config>` (deletes its test
 volumes) before `e2e:up <config>`. For an already initialized 0.18 stack, changes
 to `mintd.toml` require an explicit `cdk-mintd config apply --file /config.toml`
 inside the mint container, followed by restarting that container.
+
+## Mint TLS on cln-cdk-postgres
+
+`cln-cdk-postgres` covers the TLS paths the other stacks leave plaintext:
+Orchard reads the mint's postgres with `sslmode=verify-full` and calls the cdk
+management RPC over mTLS. The one-shot `tls-certs` service
+(`docker/scripts/gen-mint-tls.sh`) writes a throwaway CA and certificates into
+the stack's `tls` volume on first start and keeps them on later starts:
+
+- `postgres/` — server certificate for `postgres` (and `localhost`), key owned by uid 70, mode 0600
+- `mintd/` — `server.pem`, `server.key`, `ca.pem`: cdk-mintd's `tls_dir`
+- `orchard/` — `client.pem`, `client.key`, `ca.pem`: Orchard's client identity
+
+Nothing is committed; `e2e:down` deletes the volume and the next `e2e:up`
+issues new certificates. Postgres offers TLS without requiring it, so cdk-mintd
+(`tls_mode = "disable"`) and the `docker exec psql` readers stay plaintext. The
+`walletBalance` e2e helper reads `orchard/` from the mint container to call the RPC.
+
+An existing `cln-cdk-postgres` stack needs its volumes wiped
+(`e2e:down cln-cdk-postgres`, then `e2e:up`): cdk-mintd reads `tls_dir` from its
+database, so over old volumes it keeps a plaintext RPC and Orchard's calls fail.
+To keep the volumes instead, run the `config apply` and restart above after `e2e:up`.
 
 ## Cadence activity simulator
 
@@ -332,8 +356,8 @@ auth bootstrapping always happens.
 | cln-orchard  | 21001      | gRPC                       |
 | cln-alice    | 21011      | gRPC                       |
 | lnd-carol    | 20029      | gRPC                       |
-| postgres     | 5532       | shared DB                  |
-| cdk-mintd    | 3339/8086  | mint HTTP / management RPC |
+| postgres     | 5532       | shared DB (TLS offered)    |
+| cdk-mintd    | 3339/8086  | mint HTTP / management RPC (mTLS) |
 | orchard      | 3323       | Orchard GraphQL + UI       |
 
 ### cln-nutshell-postgres

@@ -16,6 +16,14 @@ import {mintDbQuery, parseSqlBoolean} from './_sql';
 import type {ConfigInfo, MintUnit} from '@e2e/types/config';
 import type {MintNutInfo, MintWalletBalance} from '@e2e/types/mint';
 
+/** Management RPC credentials: mTLS with Orchard's client certificate read from the mint container, else plaintext. */
+function mintRpcCredentials(config: ConfigInfo): grpc.ChannelCredentials {
+	const dir = config.mintRpcCertDir;
+	if (!dir) return grpc.credentials.createInsecure();
+	const read = (file: string) => Buffer.from(dockerExec(['exec', config.containers.mint, 'cat', `${dir}/${file}`]) + '\n');
+	return grpc.credentials.createSsl(read('ca.pem'), read('client.key'), read('client.pem'));
+}
+
 export const mint = {
 	/** Read mint state straight from the daemon. Both nutshell and cdk
 	 *  expose NUT-06 at `/v1/info` over their in-container loopback port,
@@ -650,7 +658,7 @@ export const mint = {
 		});
 		const wallet_package = grpc.loadPackageDefinition(definition).cdk_mint_wallet_v1 as grpc.GrpcObject;
 		const WalletService = wallet_package.WalletService as grpc.ServiceClientConstructor;
-		const client = new WalletService(`localhost:${config.mintRpcPort}`, grpc.credentials.createInsecure());
+		const client = new WalletService(`localhost:${config.mintRpcPort}`, mintRpcCredentials(config));
 		const metadata = new grpc.Metadata();
 		metadata.set('x-cdk-protocol-version', '1.0.0');
 		return new Promise((resolve, reject) => {

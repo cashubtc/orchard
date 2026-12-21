@@ -4,7 +4,8 @@
 #   cln-alice ⇄ cln-orchard ⇄ lnd-carol     (cross-implementation cln↔lnd)
 #   cdk-mintd backend: cln-orchard (via unix socket at /cln/regtest/lightning-rpc)
 #   cdk-mintd database: postgres (shared instance)
-#   orchard mintdb target: postgres
+#   orchard mintdb target: postgres (TLS, verify-full)
+#   orchard → cdk-mintd management RPC: mTLS (certificates from tls-certs)
 
 name: orchard-e2e-cln-cdk-postgres
 
@@ -24,6 +25,7 @@ volumes:
   orchard-data:
   wallet-data:
   shared:
+  tls:
 
 x-cln-defaults: &cln-defaults
   image: elementsproject/lightningd:${CLN_VERSION}
@@ -141,6 +143,21 @@ services:
       - MINE_INTERVAL_SECONDS=${MINE_INTERVAL_SECONDS:-30}
     entrypoint: ["/scripts/block-miner.sh"]
 
+  # One-shot: throwaway CA and certificates for postgres TLS and the mint
+  # management RPC's mTLS, written once into the `tls` volume.
+  tls-certs:
+    image: alpine:${ALPINE_VERSION}
+    container_name: cln-cdk-postgres-tls-certs
+    networks: [net]
+    volumes:
+      - ../../scripts:/scripts:ro
+      - tls:/tls
+    environment:
+      - POSTGRES_HOST=postgres
+      - MINT_RPC_HOST=cdk-mintd
+    entrypoint: ["/bin/sh", "/scripts/gen-mint-tls.sh"]
+    restart: "no"
+
   postgres:
     image: postgres:${POSTGRES_VERSION}
     container_name: cln-cdk-postgres-postgres
@@ -148,8 +165,16 @@ services:
     networks: [net]
     ports:
       - "5532:5432"
+    depends_on:
+      tls-certs: { condition: service_completed_successfully }
     volumes:
       - postgres-data:/var/lib/postgresql
+      - tls:/tls:ro
+    # TLS is offered, not required: cdk-mintd and psql over the socket stay plaintext.
+    command: >
+      -c ssl=on
+      -c ssl_cert_file=/tls/postgres/server.crt
+      -c ssl_key_file=/tls/postgres/server.key
     environment:
       - POSTGRES_USER=${PG_USER}
       - POSTGRES_PASSWORD=${PG_PASS}
@@ -263,6 +288,7 @@ services:
       - cln-orchard-data:/cln:ro
       # BDK keeps its on-chain wallet here even when the mint uses PostgreSQL.
       - cdk-mintd-data:/tmp/cdk-mintd
+      - tls:/tls:ro
       - ./mintd.toml:/config.toml:ro
       - ../../scripts/start-cdk-mintd.sh:/start-cdk-mintd.sh:ro
     env_file:
@@ -295,6 +321,7 @@ services:
     volumes:
       - orchard-data:/app/data
       - cln-orchard-data:/certs/cln:ro
+      - tls:/certs/tls:ro
     env_file:
       - ./env
     environment:
@@ -305,7 +332,12 @@ services:
       - LIGHTNING_CERT=/certs/cln/regtest/client.pem
       - LIGHTNING_KEY=/certs/cln/regtest/client-key.pem
       - LIGHTNING_CA=/certs/cln/regtest/ca.pem
-      - MINT_DATABASE=postgresql://${PG_USER}:${PG_PASS}@postgres:5432/${PG_DB}
+      # sslmode must stay the only query parameter
+      - MINT_DATABASE=postgresql://${PG_USER}:${PG_PASS}@postgres:5432/${PG_DB}?sslmode=verify-full
+      - MINT_DATABASE_CA=/certs/tls/orchard/ca.pem
+      - MINT_RPC_CA=/certs/tls/orchard/ca.pem
+      - MINT_RPC_CERT=/certs/tls/orchard/client.pem
+      - MINT_RPC_KEY=/certs/tls/orchard/client.key
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:3321/"]
       interval: 3s
