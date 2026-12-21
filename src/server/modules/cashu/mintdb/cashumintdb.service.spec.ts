@@ -8,6 +8,7 @@ import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service
 import type {CashuMintDatabaseService as CashuMintDatabaseServiceType} from './cashumintdb.service.js';
 import {ConfigService} from '@nestjs/config';
 import {CredentialService} from '#server/modules/credential/credential.service';
+import {CredentialError} from '#server/modules/credential/classes/credential-error.class';
 import {NutshellService} from '#server/modules/cashu/nutshell/nutshell.service';
 import {CdkService} from '#server/modules/cashu/cdk/cdk.service';
 import {OrchardErrorCode} from '#server/modules/error/error.types';
@@ -42,6 +43,7 @@ const {CashuMintDatabaseService} = await import('./cashumintdb.service.js');
 describe('CashuMintDatabaseService', () => {
 	let cashuMintDatabaseService: CashuMintDatabaseServiceType;
 	let configService: jest.Mocked<ConfigService>;
+	let credentialService: jest.Mocked<CredentialService>;
 	let nutshellService: jest.Mocked<NutshellService>;
 	let cdkService: jest.Mocked<CdkService>;
 	let serviceLifecycleService: ServiceLifecycleService;
@@ -60,6 +62,7 @@ describe('CashuMintDatabaseService', () => {
 
 		cashuMintDatabaseService = module.get(CashuMintDatabaseService);
 		configService = module.get(ConfigService);
+		credentialService = module.get(CredentialService);
 		nutshellService = module.get(NutshellService);
 		cdkService = module.get(CdkService);
 		serviceLifecycleService = module.get(ServiceLifecycleService);
@@ -73,9 +76,9 @@ describe('CashuMintDatabaseService', () => {
 		/** Point the config at a mint type and sqlite file */
 		function useMint(type: string | undefined, database: string | undefined): void {
 			configService.get.mockImplementation((k: string) => {
+				if (k === 'cashu') return {type, database, database_type: 'sqlite'};
 				if (k === 'cashu.type') return type;
 				if (k === 'cashu.database') return database;
-				if (k === 'cashu.database_type') return 'sqlite';
 				return undefined as any;
 			});
 		}
@@ -140,7 +143,7 @@ describe('CashuMintDatabaseService', () => {
 
 	it('getMintDatabase returns sqlite client with pragma and readonly', async () => {
 		configService.get.mockImplementation((k: string) => {
-			if (k === 'cashu.database_type') return 'sqlite';
+			if (k === 'cashu') return {database_type: 'sqlite'};
 			if (k === 'cashu.database') return '/tmp/sqlite.db';
 			return undefined as any;
 		});
@@ -155,12 +158,60 @@ describe('CashuMintDatabaseService', () => {
 			throw new Error('boom');
 		});
 		configService.get.mockImplementation((k: string) => {
-			if (k === 'cashu.database_type') return 'sqlite';
+			if (k === 'cashu') return {database_type: 'sqlite'};
 			if (k === 'cashu.database') return '/tmp/sqlite.db';
 			return undefined as any;
 		});
 		await cashuMintDatabaseService.onModuleInit();
 		await expect(cashuMintDatabaseService.getMintDatabase()).rejects.toBe(OrchardErrorCode.MintDatabaseConnectionError);
+	});
+
+	it('warns when postgres verification is asked for without a CA, and still builds the client', async () => {
+		const database = 'postgres://db/mint?sslmode=verify-full';
+		configService.get.mockImplementation((k: string) => {
+			if (k === 'cashu') return {database_type: 'postgres', database};
+			if (k === 'cashu.database') return database;
+			return undefined as any;
+		});
+		const warn_spy = jest.spyOn((cashuMintDatabaseService as any).logger, 'warn').mockImplementation(() => undefined);
+		await cashuMintDatabaseService.onModuleInit();
+		await expect(cashuMintDatabaseService.getMintDatabase()).resolves.toMatchObject({type: MintDatabaseType.postgres});
+		expect(warn_spy).toHaveBeenCalledWith(expect.stringContaining('MINT_DATABASE_CA not provided'));
+	});
+
+	it('logs a certificate that cannot be loaded once, as an error, and maps it to MintDatabaseConnectionError', async () => {
+		const database = 'postgres://db/mint?sslmode=verify-ca';
+		const message = 'Cannot read mint database CA certificate at "/missing/ca.pem" (ENOENT) — check the path and its permissions';
+		configService.get.mockImplementation((k: string) => {
+			if (k === 'cashu') return {database_type: 'postgres', database, database_ca: '/missing/ca.pem'};
+			if (k === 'cashu.database') return database;
+			return undefined as any;
+		});
+		credentialService.loadPemOrPath.mockImplementation(() => {
+			throw new CredentialError('mint database CA certificate', message);
+		});
+		const error_spy = jest.spyOn((cashuMintDatabaseService as any).logger, 'error').mockImplementation(() => undefined);
+		await cashuMintDatabaseService.onModuleInit();
+		await expect(cashuMintDatabaseService.getMintDatabase()).rejects.toBe(OrchardErrorCode.MintDatabaseConnectionError);
+		expect(error_spy.mock.calls).toEqual([[message]]);
+	});
+
+	it('logs a failure that is not a credential only at debug', async () => {
+		(BetterSqlite3 as jest.Mock).mockImplementationOnce(() => {
+			throw new Error('unable to open database file');
+		});
+		configService.get.mockImplementation((k: string) => {
+			if (k === 'cashu') return {database_type: 'sqlite'};
+			if (k === 'cashu.database') return '/tmp/sqlite.db';
+			return undefined as any;
+		});
+		const logger = (cashuMintDatabaseService as any).logger;
+		const error_spy = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+		const debug_spy = jest.spyOn(logger, 'debug').mockImplementation(() => undefined);
+		await cashuMintDatabaseService.onModuleInit();
+		await expect(cashuMintDatabaseService.getMintDatabase()).rejects.toBe(OrchardErrorCode.MintDatabaseConnectionError);
+		expect(error_spy).not.toHaveBeenCalled();
+		expect(debug_spy).toHaveBeenCalledWith(expect.objectContaining({message: 'unable to open database file'}));
 	});
 
 	it('delegates by type for balances', async () => {

@@ -6,6 +6,7 @@ import {Logger} from '@nestjs/common';
 /* Application Dependencies */
 import {mockGrpcModules} from '#server/test/grpc-esm-mocks';
 import {CredentialService} from '#server/modules/credential/credential.service';
+import {CredentialError} from '#server/modules/credential/classes/credential-error.class';
 import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
 import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
 /* Local Dependencies */
@@ -55,8 +56,7 @@ describe('CdkService', () => {
 		/** Point the config at an insecure mint RPC host, or at none */
 		function useHost(host: string | undefined): void {
 			configService.get.mockImplementation((key: string) => {
-				if (key === 'cashu.rpc_host') return host;
-				if (key === 'cashu.rpc_port') return 8086;
+				if (key === 'cashu') return {rpc_host: host, rpc_port: 8086};
 				if (key === 'server.assets_dir') return '/orchard';
 				return undefined as any;
 			});
@@ -98,18 +98,8 @@ describe('CdkService', () => {
 	it('initializes client when credentials present', () => {
 		configService.get.mockImplementation((key: string) => {
 			switch (key) {
-				case 'cashu.rpc_key':
-					return 'KEY';
-				case 'cashu.rpc_cert':
-					return 'CERT';
-				case 'cashu.rpc_ca':
-					return 'CA';
-				case 'cashu.rpc_mtls':
-					return true;
-				case 'cashu.rpc_host':
-					return 'localhost';
-				case 'cashu.rpc_port':
-					return 3333;
+				case 'cashu':
+					return {rpc_key: 'KEY', rpc_cert: 'CERT', rpc_ca: 'CA', rpc_mtls: true, rpc_host: 'localhost', rpc_port: 3333};
 				case 'server.assets_dir':
 					return '/orchard';
 				default:
@@ -122,7 +112,7 @@ describe('CdkService', () => {
 		grpc.loadPackageDefinition.mockReturnValue({cdk_mint_management_v1: {CdkMint: jest.fn()}});
 		cdkService.initializeGrpcClient();
 		expect(createSsl).toHaveBeenCalled();
-		expect(proto_loader.loadSync).toHaveBeenCalledWith('/orchard/proto/cdk/cdk-mint-rpc.proto', expect.any(Object));
+		expect(proto_loader.loadSync).toHaveBeenCalledWith(['/orchard/proto/cdk/cdk-mint-rpc.proto'], expect.any(Object));
 		expect(grpc.loadPackageDefinition).toHaveBeenCalled();
 	});
 
@@ -130,18 +120,15 @@ describe('CdkService', () => {
 		const CdkMintMock = jest.fn();
 		configService.get.mockImplementation((key: string) => {
 			switch (key) {
-				case 'cashu.rpc_key':
-					return 'KEY';
-				case 'cashu.rpc_cert':
-					return 'CERT';
-				case 'cashu.rpc_ca':
-					return 'CA';
-				case 'cashu.rpc_mtls':
-					return true;
-				case 'cashu.rpc_host':
-					return 'host.docker.internal';
-				case 'cashu.rpc_port':
-					return 3333;
+				case 'cashu':
+					return {
+						rpc_key: 'KEY',
+						rpc_cert: 'CERT',
+						rpc_ca: 'CA',
+						rpc_mtls: true,
+						rpc_host: 'host.docker.internal',
+						rpc_port: 3333,
+					};
 				case 'server.assets_dir':
 					return '/orchard';
 				default:
@@ -165,12 +152,8 @@ describe('CdkService', () => {
 		const CdkMintMock = jest.fn();
 		configService.get.mockImplementation((key: string) => {
 			switch (key) {
-				case 'cashu.rpc_mtls':
-					return false;
-				case 'cashu.rpc_host':
-					return 'localhost';
-				case 'cashu.rpc_port':
-					return 3333;
+				case 'cashu':
+					return {rpc_mtls: false, rpc_host: 'localhost', rpc_port: 3333};
 				case 'server.assets_dir':
 					return '/orchard';
 				default:
@@ -195,12 +178,8 @@ describe('CdkService', () => {
 		const WalletServiceMock = jest.fn();
 		configService.get.mockImplementation((key: string) => {
 			switch (key) {
-				case 'cashu.rpc_mtls':
-					return false;
-				case 'cashu.rpc_host':
-					return 'localhost';
-				case 'cashu.rpc_port':
-					return 3333;
+				case 'cashu':
+					return {rpc_mtls: false, rpc_host: 'localhost', rpc_port: 3333};
 				case 'server.assets_dir':
 					return '/orchard';
 				default:
@@ -216,7 +195,7 @@ describe('CdkService', () => {
 		cdkService.initializeGrpcClient();
 		const client = cdkService.initializeWalletClient();
 		expect(client).toBeDefined();
-		expect(proto_loader.loadSync.mock.calls[1][0]).toMatch(/proto\/cdk\/wallet\.proto$/);
+		expect(proto_loader.loadSync.mock.calls[1][0]).toEqual([expect.stringMatching(/proto\/cdk\/wallet\.proto$/)]);
 		expect(createInsecure).toHaveBeenCalledTimes(1);
 		expect(WalletServiceMock.mock.calls[0]).toEqual(CdkMintMock.mock.calls[0]);
 	});
@@ -225,16 +204,8 @@ describe('CdkService', () => {
 		const error_spy = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined as any);
 		configService.get.mockImplementation((key: string) => {
 			switch (key) {
-				case 'cashu.rpc_key':
-					return 'KEY';
-				case 'cashu.rpc_cert':
-					return 'CERT';
-				case 'cashu.rpc_ca':
-					return 'CA';
-				case 'cashu.rpc_host':
-					return 'localhost';
-				case 'cashu.rpc_port':
-					return 3333;
+				case 'cashu':
+					return {rpc_key: 'KEY', rpc_cert: 'CERT', rpc_ca: 'CA', rpc_host: 'localhost', rpc_port: 3333};
 				case 'server.assets_dir':
 					return '/orchard';
 				default:
@@ -248,6 +219,22 @@ describe('CdkService', () => {
 		const client = cdkService.initializeGrpcClient();
 		expect(client).toBeUndefined();
 		expect(error_spy).toHaveBeenCalled();
+	});
+
+	it('logs a credential that cannot be loaded once for both clients, as an error, and builds neither', () => {
+		const error_spy = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined as any);
+		configService.get.mockImplementation((key: string) =>
+			key === 'cashu'
+				? {rpc_mtls: true, rpc_key: '/key', rpc_cert: '/cert', rpc_ca: '/ca', rpc_host: 'mint', rpc_port: 3333}
+				: '/orchard',
+		);
+		credentialService.loadPemOrPath.mockImplementation(() => {
+			throw new CredentialError('CDK client key', 'Cannot read CDK client key');
+		});
+		expect(cdkService.initializeGrpcClient()).toBeUndefined();
+		expect(cdkService.initializeWalletClient()).toBeUndefined();
+		expect(error_spy.mock.calls).toEqual([['Cannot read CDK client key']]);
+		error_spy.mockRestore();
 	});
 
 	it('listMeltQuotes maps request using extractRequestString', async () => {

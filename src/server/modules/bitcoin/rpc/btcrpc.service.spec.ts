@@ -149,12 +149,9 @@ describe('BitcoinRpcService', () => {
 			});
 			const warn_spy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
 			try {
-				const config: Record<string, string> = {
+				const config: Record<string, unknown> = {
 					'bitcoin.type': BitcoinType.CORE,
-					'bitcoin.host': 'localhost',
-					'bitcoin.port': '18443',
-					'bitcoin.user': 'user',
-					'bitcoin.pass': 'pass',
+					bitcoin: {type: BitcoinType.CORE, host: 'localhost', port: '18443', user: 'user', pass: 'pass'},
 				};
 				const fetch_with_proxy = jest.fn(
 					(_url: string, init: {signal: AbortSignal}) =>

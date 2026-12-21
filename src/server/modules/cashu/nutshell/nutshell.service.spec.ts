@@ -8,6 +8,7 @@ import {Logger} from '@nestjs/common';
 /* Application Dependencies */
 import {mockGrpcModules} from '#server/test/grpc-esm-mocks';
 import {CredentialService} from '#server/modules/credential/credential.service';
+import {CredentialError} from '#server/modules/credential/classes/credential-error.class';
 import {MintDatabaseType} from '#server/modules/cashu/mintdb/cashumintdb.enums';
 /* Local Dependencies */
 import type {NutshellService as NutshellServiceType} from './nutshell.service.js';
@@ -55,18 +56,8 @@ describe('NutshellService', () => {
 	it('initializes client with mTLS when rpc_mtls is true', () => {
 		configService.get.mockImplementation((key: string) => {
 			switch (key) {
-				case 'cashu.rpc_key':
-					return 'KEY';
-				case 'cashu.rpc_cert':
-					return 'CERT';
-				case 'cashu.rpc_ca':
-					return 'CA';
-				case 'cashu.rpc_mtls':
-					return true;
-				case 'cashu.rpc_host':
-					return 'localhost';
-				case 'cashu.rpc_port':
-					return 3333;
+				case 'cashu':
+					return {rpc_key: 'KEY', rpc_cert: 'CERT', rpc_ca: 'CA', rpc_mtls: true, rpc_host: 'localhost', rpc_port: 3333};
 				case 'server.assets_dir':
 					return '/orchard';
 				default:
@@ -86,18 +77,15 @@ describe('NutshellService', () => {
 	it('initializes client with docker host channel options when using mTLS', () => {
 		configService.get.mockImplementation((key: string) => {
 			switch (key) {
-				case 'cashu.rpc_key':
-					return 'KEY';
-				case 'cashu.rpc_cert':
-					return 'CERT';
-				case 'cashu.rpc_ca':
-					return 'CA';
-				case 'cashu.rpc_mtls':
-					return true;
-				case 'cashu.rpc_host':
-					return 'host.docker.internal';
-				case 'cashu.rpc_port':
-					return 3333;
+				case 'cashu':
+					return {
+						rpc_key: 'KEY',
+						rpc_cert: 'CERT',
+						rpc_ca: 'CA',
+						rpc_mtls: true,
+						rpc_host: 'host.docker.internal',
+						rpc_port: 3333,
+					};
 				case 'server.assets_dir':
 					return '/orchard';
 				default:
@@ -120,12 +108,8 @@ describe('NutshellService', () => {
 	it('initializes client with insecure connection when rpc_mtls is false', () => {
 		configService.get.mockImplementation((key: string) => {
 			switch (key) {
-				case 'cashu.rpc_mtls':
-					return false;
-				case 'cashu.rpc_host':
-					return 'localhost';
-				case 'cashu.rpc_port':
-					return 3333;
+				case 'cashu':
+					return {rpc_mtls: false, rpc_host: 'localhost', rpc_port: 3333};
 				case 'server.assets_dir':
 					return '/orchard';
 				default:
@@ -145,18 +129,8 @@ describe('NutshellService', () => {
 	it('initializeGrpcClient logs error and returns undefined when loader throws', () => {
 		configService.get.mockImplementation((key: string) => {
 			switch (key) {
-				case 'cashu.rpc_key':
-					return 'KEY';
-				case 'cashu.rpc_cert':
-					return 'CERT';
-				case 'cashu.rpc_ca':
-					return 'CA';
-				case 'cashu.rpc_mtls':
-					return true;
-				case 'cashu.rpc_host':
-					return 'localhost';
-				case 'cashu.rpc_port':
-					return 3333;
+				case 'cashu':
+					return {rpc_key: 'KEY', rpc_cert: 'CERT', rpc_ca: 'CA', rpc_mtls: true, rpc_host: 'localhost', rpc_port: 3333};
 				case 'server.assets_dir':
 					return '/orchard';
 				default:
@@ -177,18 +151,8 @@ describe('NutshellService', () => {
 	it('initializeGrpcClient uses correct proto path and buffers with mTLS', () => {
 		configService.get.mockImplementation((key: string) => {
 			switch (key) {
-				case 'cashu.rpc_key':
-					return 'KEY';
-				case 'cashu.rpc_cert':
-					return 'CERT';
-				case 'cashu.rpc_ca':
-					return 'CA';
-				case 'cashu.rpc_mtls':
-					return true;
-				case 'cashu.rpc_host':
-					return 'localhost';
-				case 'cashu.rpc_port':
-					return 3333;
+				case 'cashu':
+					return {rpc_key: 'KEY', rpc_cert: 'CERT', rpc_ca: 'CA', rpc_mtls: true, rpc_host: 'localhost', rpc_port: 3333};
 				case 'server.assets_dir':
 					return '/orchard';
 				default:
@@ -204,7 +168,7 @@ describe('NutshellService', () => {
 		grpc.loadPackageDefinition.mockReturnValue({cashu: {Mint: jest.fn()}});
 		nutshellService.initializeGrpcClient();
 		const load_arg = proto_loader.loadSync.mock.calls[0][0];
-		expect(load_arg).toBe('/orchard/proto/nutshell/management.proto');
+		expect(load_arg).toEqual(['/orchard/proto/nutshell/management.proto']);
 		expect(createSsl).toHaveBeenCalledWith(ca_buf, key_buf, cert_buf);
 		const logger_log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined as any);
 		logger_log.mockClear();
@@ -212,6 +176,21 @@ describe('NutshellService', () => {
 		nutshellService.initializeGrpcClient();
 		// ensure success path log is called
 		expect(logger_log).toHaveBeenCalledTimes(1);
+	});
+
+	it('logs a credential that cannot be loaded once, as an error, and builds nothing', () => {
+		configService.get.mockImplementation((key: string) =>
+			key === 'cashu'
+				? {rpc_mtls: true, rpc_key: '/key', rpc_cert: '/cert', rpc_ca: '/ca', rpc_host: 'mint', rpc_port: 3333}
+				: '/orchard',
+		);
+		credentialService.loadPemOrPath.mockImplementation(() => {
+			throw new CredentialError('Nutshell client key', 'Cannot read Nutshell client key');
+		});
+		const error_spy = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined as any);
+		expect(nutshellService.initializeGrpcClient()).toBeUndefined();
+		expect(error_spy.mock.calls).toEqual([['Cannot read Nutshell client key']]);
+		error_spy.mockRestore();
 	});
 
 	it('getKeysets converts dates and derives path index', async () => {

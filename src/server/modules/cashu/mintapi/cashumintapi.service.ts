@@ -3,6 +3,8 @@ import {Injectable} from '@nestjs/common';
 import {ConfigService} from '@nestjs/config';
 /* Application Dependencies */
 import {FetchService} from '#server/modules/fetch/fetch.service';
+/* Native Dependencies */
+import {fetchCashuMintInfo} from '#server/modules/cashu/mintapi/helpers/cashumintapi.helpers';
 /* Local Dependencies  */
 import type {CashuMintInfo} from './cashumintapi.types.js';
 
@@ -14,10 +16,6 @@ export class CashuMintApiService {
 	) {}
 
 	async getMintInfo(): Promise<CashuMintInfo> {
-		const response = await this.fetchService.fetchWithProxy(`${this.configService.get('cashu.api')}/v1/info`, {
-			method: 'GET',
-			headers: {'Content-Type': 'application/json'},
-		});
-		return (await response.json()) as CashuMintInfo;
+		return fetchCashuMintInfo(this.fetchService, this.configService.get('cashu.api'));
 	}
 }

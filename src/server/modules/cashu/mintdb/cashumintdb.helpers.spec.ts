@@ -2,7 +2,7 @@
 import {describe, expect, it} from '@jest/globals';
 
 /* Native Dependencies */
-import {extractRequestString, getPgToolError} from './cashumintdb.helpers.js';
+import {extractRequestString, getPgToolError, getPostgresSslMode, isMintDatabaseCaMissing} from './cashumintdb.helpers.js';
 
 describe('extractRequestString', () => {
 	const address = 'bcrt1qk6j0nzv6p2dy84ff6h0ukwv0309xct2huplpu5';
@@ -72,5 +72,32 @@ describe('getPgToolError', () => {
 
 	it('returns undefined when nothing was written', () => {
 		expect(getPgToolError('\n')).toBeUndefined();
+	});
+});
+
+describe('getPostgresSslMode', () => {
+	it.each([
+		['postgres://db/mint', undefined],
+		['postgres://db/mint?ssl=true', null],
+		['postgres://db/mint?sslmode=Verify-Full&x=1', 'verify-full'],
+	])('reads the sslmode of %s', (connection_string, sslmode) => {
+		expect(getPostgresSslMode(connection_string)).toBe(sslmode);
+	});
+});
+
+describe('isMintDatabaseCaMissing', () => {
+	it.each([
+		['verify-ca', true],
+		['verify-full', true],
+		['require', false],
+	])('flags a postgres URL with sslmode=%s and no CA: %s', (sslmode, missing) => {
+		const config = {database_type: 'postgres', database: `postgres://db/mint?sslmode=${sslmode}`} as any;
+		expect(isMintDatabaseCaMissing(config)).toBe(missing);
+	});
+
+	it('is false once a CA is set, and for sqlite', () => {
+		const config = {database_type: 'postgres', database: 'postgres://db?sslmode=verify-ca', database_ca: '/ca'} as any;
+		expect(isMintDatabaseCaMissing(config)).toBe(false);
+		expect(isMintDatabaseCaMissing({database_type: 'sqlite', database: '/ssl/verify-ca.sqlite'} as any)).toBe(false);
 	});
 });

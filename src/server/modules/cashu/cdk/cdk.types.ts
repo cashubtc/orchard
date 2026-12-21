@@ -1,12 +1,10 @@
-/* Vendor Dependencies */
-import type {ChannelCredentials} from '@grpc/grpc-js';
+/* Application Dependencies */
+import type {GrpcChannel} from '#server/modules/grpc/types/grpc.types';
 /* Native Dependencies */
 import {MintProofState} from '#server/modules/cashu/cashu.enums';
 
-export type CdkGrpcCredentials = {
-	rpc_url: string;
-	credentials: ChannelCredentials;
-	channel_options: Record<string, string> | undefined;
+/** The mint RPC channel with how it authenticates, for the client log lines */
+export type CdkGrpcChannel = GrpcChannel & {
 	auth: string;
 };
 

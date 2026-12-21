@@ -1,14 +1,19 @@
 /* Core Dependencies */
 import {Injectable, Logger} from '@nestjs/common';
 import {ConfigService} from '@nestjs/config';
-import * as path from 'path';
 /* Vendor Dependencies */
-import * as grpc from '@grpc/grpc-js';
-import * as protoLoader from '@grpc/proto-loader';
+import type * as grpc from '@grpc/grpc-js';
 /* Application Dependencies */
 import {CredentialService} from '#server/modules/credential/credential.service';
+import {tryCreateGrpcChannel} from '#server/modules/grpc/helpers/grpc.helpers';
+import type {GrpcChannel} from '#server/modules/grpc/types/grpc.types';
 /* Native Dependencies */
 import type {LightningChannelBalance, LightningRequest} from '#server/modules/lightning/lightning/lightning.types';
+import {
+	createLndChannel,
+	createLndLightningClient,
+	createLndWalletKitClient,
+} from '#server/modules/lightning/lnd/factories/lndclient.factory';
 /* Local Dependencies */
 import {mapRequestType, mapRequestDescription, mapRequestExpiry} from './lnd.helpers.js';
 
@@ -21,67 +26,17 @@ export class LndService {
 		private credentialService: CredentialService,
 	) {}
 
-	private createGrpcCredentials() {
-		const rpc_host = this.configService.get('lightning.host');
-		const rpc_port = this.configService.get('lightning.port');
-		const rpc_macaroon = this.configService.get('lightning.macaroon');
-		const rpc_tls_cert = this.configService.get('lightning.cert');
-
-		if (!rpc_host || !rpc_port || !rpc_macaroon || !rpc_tls_cert) {
-			this.logger.warn('Missing LND RPC credentials, secure connection cannot be established');
-			return null;
-		}
-
-		const rpc_url = `${rpc_host}:${rpc_port}`;
-		const macaroon_hex = this.credentialService.loadMacaroonHex(rpc_macaroon);
-		const cert_content = this.credentialService.loadPemOrPath(rpc_tls_cert);
-
-		if (!macaroon_hex) {
-			this.logger.error('Failed to load LND macaroon — check that the file path exists and is readable');
-			return null;
-		}
-		if (!cert_content) {
-			this.logger.error('Failed to load LND TLS certificate — check that the file path exists and is readable');
-			return null;
-		}
-
-		const metadata = new grpc.Metadata();
-		metadata.add('macaroon', macaroon_hex);
-		const macaroon_creds = grpc.credentials.createFromMetadataGenerator((args, callback) => {
-			callback(null, metadata);
-		});
-		const ssl_creds = grpc.credentials.createSsl(cert_content);
-		const combined_creds = grpc.credentials.combineChannelCredentials(ssl_creds, macaroon_creds);
-
-		// When running in Docker, we connect to host.docker.internal but need to verify against localhost
-		let channel_options: Record<string, any> | undefined = undefined;
-		if (rpc_host?.includes('host.docker.internal')) {
-			channel_options = {
-				'grpc.ssl_target_name_override': 'localhost',
-				'grpc.default_authority': 'localhost',
-			};
-		}
-
-		return {rpc_url, combined_creds, channel_options};
-	}
-
-	private initializeGrpcClient(proto_files: string[], package_namespace: string, client_class: string): grpc.Client {
-		const credentials = this.createGrpcCredentials();
-		if (!credentials) return;
+	/** Builds one lnd service client on a fresh channel; a proto or constructor failure is logged and rethrown */
+	private initializeGrpcClient(client_class: string, create: (channel: GrpcChannel, assets_dir: string) => grpc.Client): grpc.Client {
+		const channel = tryCreateGrpcChannel(this.logger, () =>
+			createLndChannel(this.configService.get('lightning'), this.credentialService),
+		);
+		if (!channel) return;
 
 		try {
-			const assets_dir = this.configService.get('server.assets_dir');
-			const proto_paths = proto_files.map((proto_file) => path.join(assets_dir, proto_file));
-			const package_definition = protoLoader.loadSync(proto_paths, {
-				keepCase: true,
-				longs: String,
-				enums: String,
-				defaults: true,
-				oneofs: true,
-			});
-			const grpc_package: any = grpc.loadPackageDefinition(package_definition)[package_namespace];
+			const client = create(channel, this.configService.get('server.assets_dir'));
 			this.logger.log(`${client_class} gRPC client initialized with TLS certificate authentication`);
-			return new grpc_package[client_class](credentials.rpc_url, credentials.combined_creds, credentials.channel_options);
+			return client;
 		} catch (error) {
 			this.logger.error(`Failed to initialize ${client_class} gRPC client: ${error.message}`);
 			throw error;
@@ -89,11 +44,11 @@ export class LndService {
 	}
 
 	public initializeLightningClient(): grpc.Client {
-		return this.initializeGrpcClient(['proto/lnd/lightning.proto'], 'lnrpc', 'Lightning');
+		return this.initializeGrpcClient('Lightning', createLndLightningClient);
 	}
 
 	public initializeWalletKitClient(): grpc.Client {
-		return this.initializeGrpcClient(['proto/lnd/lightning.proto', 'proto/lnd/walletkit.proto'], 'walletrpc', 'WalletKit');
+		return this.initializeGrpcClient('WalletKit', createLndWalletKitClient);
 	}
 
 	public mapLndRequest(request: any): LightningRequest {
