@@ -34,7 +34,7 @@ describe('CoreService', () => {
 	describe('restart', () => {
 		/** Point the config at a node host */
 		function useHost(host: string): void {
-			configService.get.mockImplementation((key: string) => (key === 'bitcoin.host' ? host : 'x'));
+			configService.get.mockImplementation((key: string) => (key === 'bitcoin' ? {host, port: 'x', user: 'x', pass: 'x'} : 'x'));
 		}
 
 		beforeEach(() => {
@@ -62,14 +62,8 @@ describe('CoreService', () => {
 	it('initializeRpc builds rpc url and auth headers', async () => {
 		configService.get.mockImplementation((key: string) => {
 			switch (key) {
-				case 'bitcoin.user':
-					return 'rpcuser';
-				case 'bitcoin.pass':
-					return 'rpcpass';
-				case 'bitcoin.host':
-					return 'http://127.0.0.1';
-				case 'bitcoin.port':
-					return 18443;
+				case 'bitcoin':
+					return {user: 'rpcuser', pass: 'rpcpass', host: 'http://127.0.0.1', port: 18443};
 				default:
 					return undefined as any;
 			}
@@ -94,10 +88,7 @@ describe('CoreService', () => {
 
 	it('makeRpcRequest returns inner result', async () => {
 		// minimal setup to avoid dependency on initializeRpc assertions
-		configService.get.mockReturnValueOnce('user');
-		configService.get.mockReturnValueOnce('pass');
-		configService.get.mockReturnValueOnce('http://h');
-		configService.get.mockReturnValueOnce(8332 as any);
+		configService.get.mockReturnValueOnce({user: 'user', pass: 'pass', host: 'http://h', port: 8332});
 		coreService.initializeRpc();
 		fetchService.fetchWithProxy.mockResolvedValue({json: jest.fn().mockResolvedValue({result: 123})} as any);
 		const out = await coreService.makeRpcRequest('getblockcount', []);
@@ -108,7 +99,7 @@ describe('CoreService', () => {
 		const strict = {strict: true, timeout_ms: 20};
 
 		beforeEach(() => {
-			configService.get.mockReturnValue('x');
+			configService.get.mockReturnValue({host: 'x', port: 'x', user: 'x', pass: 'x'});
 			coreService.initializeRpc();
 		});
 

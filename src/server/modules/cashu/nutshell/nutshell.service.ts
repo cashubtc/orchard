@@ -1,12 +1,11 @@
 /* Core Dependencies */
 import {Injectable, Logger} from '@nestjs/common';
 import {ConfigService} from '@nestjs/config';
-import * as path from 'path';
 /* Vendor Dependencies */
-import * as grpc from '@grpc/grpc-js';
-import * as protoLoader from '@grpc/proto-loader';
+import type * as grpc from '@grpc/grpc-js';
 /* Application Dependencies */
 import {CredentialService} from '#server/modules/credential/credential.service';
+import {tryCreateGrpcChannel} from '#server/modules/grpc/helpers/grpc.helpers';
 import {MintProofState} from '#server/modules/cashu/cashu.enums';
 /* Native Dependencies */
 import type {
@@ -38,6 +37,8 @@ import {
 	queryRow,
 } from '#server/modules/cashu/mintdb/cashumintdb.helpers';
 import {MintDatabaseType} from '#server/modules/cashu/mintdb/cashumintdb.enums';
+import {createCashuMintRpcChannel} from '#server/modules/cashu/mintrpc/factories/cashumintrpc.factory';
+import {createNutshellMintClient} from '#server/modules/cashu/nutshell/factories/nutshellclient.factory';
 /* Local Dependencies */
 import type {NutshellMintMintQuote, NutshellMintMeltQuote, NutshellMintEcash} from './nutshell.types.js';
 
@@ -51,62 +52,15 @@ export class NutshellService {
 	) {}
 
 	public initializeGrpcClient(): grpc.Client {
-		const rpc_key = this.configService.get('cashu.rpc_key');
-		const rpc_cert = this.configService.get('cashu.rpc_cert');
-		const rpc_mtls = this.configService.get('cashu.rpc_mtls');
-		const rpc_ca = this.configService.get('cashu.rpc_ca');
-		const rpc_host = this.configService.get('cashu.rpc_host');
-		const rpc_port = this.configService.get('cashu.rpc_port');
-		const rpc_url = `${rpc_host}:${rpc_port}`;
-
-		if (!rpc_host || !rpc_port) {
-			this.logger.warn('Missing RPC host or port, connection cannot be established');
-			return;
-		}
+		const config = this.configService.get('cashu');
+		const channel = tryCreateGrpcChannel(this.logger, () => createCashuMintRpcChannel(config, this.credentialService, 'Nutshell'));
+		if (!channel) return;
 
 		try {
-			const proto_path = path.join(this.configService.get('server.assets_dir'), 'proto/nutshell/management.proto');
-			const package_definition = protoLoader.loadSync(proto_path, {
-				keepCase: true,
-				longs: String,
-				enums: String,
-				defaults: true,
-				oneofs: true,
-			});
-			const mint_proto: any = grpc.loadPackageDefinition(package_definition).cashu;
-
-			let credentials: grpc.ChannelCredentials;
-			let channel_options: Record<string, any> | undefined = undefined;
-
-			if (rpc_mtls) {
-				const key_content = this.credentialService.loadPemOrPath(rpc_key);
-				const cert_content = this.credentialService.loadPemOrPath(rpc_cert);
-				const ca_content = this.credentialService.loadPemOrPath(rpc_ca);
-
-				if (!key_content || !cert_content || !ca_content) {
-					const missing = [!ca_content && 'CA certificate', !cert_content && 'client certificate', !key_content && 'client key']
-						.filter(Boolean)
-						.join(', ');
-					this.logger.error(
-						`Failed to load Nutshell mTLS credential(s): ${missing} — check that the file paths exist and are readable`,
-					);
-					return undefined;
-				}
-
-				credentials = grpc.credentials.createSsl(ca_content, key_content, cert_content);
-				if (rpc_host?.includes('host.docker.internal')) {
-					channel_options = {
-						'grpc.ssl_target_name_override': 'localhost',
-						'grpc.default_authority': 'localhost',
-					};
-				}
-				this.logger.log('Mint gRPC client initialized with TLS certificate authentication');
-			} else {
-				credentials = grpc.credentials.createInsecure();
-				this.logger.log('Mint gRPC client initialized with INSECURE connection');
-			}
-
-			return new mint_proto.Mint(rpc_url, credentials, channel_options);
+			const client = createNutshellMintClient(channel, this.configService.get('server.assets_dir'));
+			const auth = config.rpc_mtls ? 'TLS certificate authentication' : 'INSECURE connection';
+			this.logger.log(`Mint gRPC client initialized with ${auth}`);
+			return client;
 		} catch (error) {
 			this.logger.error(`Failed to initialize gRPC client: ${error.message}`);
 		}

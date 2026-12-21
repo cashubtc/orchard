@@ -1,12 +1,12 @@
 /* Core Dependencies */
 import {Injectable, Logger} from '@nestjs/common';
 import {ConfigService} from '@nestjs/config';
-import * as path from 'path';
 /* Vendor Dependencies */
-import * as grpc from '@grpc/grpc-js';
-import * as protoLoader from '@grpc/proto-loader';
+import type * as grpc from '@grpc/grpc-js';
 /* Application Dependencies */
 import {CredentialService} from '#server/modules/credential/credential.service';
+import {tryCreateGrpcChannel} from '#server/modules/grpc/helpers/grpc.helpers';
+import type {GrpcChannel} from '#server/modules/grpc/types/grpc.types';
 import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
 import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
 import {ServiceLifecycleOrder} from '#server/modules/service-lifecycle/enums/service-lifecycle.enums';
@@ -41,8 +41,10 @@ import {
 	convertDateToUnixTimestamp,
 } from '#server/modules/cashu/mintdb/cashumintdb.helpers';
 import {MintDatabaseType} from '#server/modules/cashu/mintdb/cashumintdb.enums';
+import {createCashuMintRpcChannel} from '#server/modules/cashu/mintrpc/factories/cashumintrpc.factory';
+import {createCdkMintClient, createCdkWalletClient} from '#server/modules/cashu/cdk/factories/cdkclient.factory';
 /* Local Dependencies */
-import type {CdkGrpcCredentials, CdkMintProof} from './cdk.types.js';
+import type {CdkGrpcChannel, CdkMintProof} from './cdk.types.js';
 
 @Injectable()
 export class CdkService {
@@ -56,79 +58,42 @@ export class CdkService {
 		serviceLifecycleService.register(ServiceKind.mint, {
 			name: CdkService.name,
 			order: ServiceLifecycleOrder.backend,
-			stop: () => (this.grpc_credentials = undefined),
+			stop: () => (this.grpc_channel = undefined),
 		});
 	}
 
 	/** Built once so every cdk client shares one connection and credential problems are logged once */
-	private grpc_credentials: CdkGrpcCredentials | null | undefined = undefined;
+	private grpc_channel: CdkGrpcChannel | null | undefined = undefined;
 
 	/** Client for the mint management service */
 	public initializeGrpcClient(): grpc.Client {
-		return this.buildGrpcClient('cdk-mint-rpc.proto', 'cdk_mint_management_v1', 'CdkMint');
+		return this.buildGrpcClient('CdkMint', createCdkMintClient);
 	}
 
 	/** Client for the mint's on-chain wallet service, served on the same RPC port since cdk 0.18 */
 	public initializeWalletClient(): grpc.Client {
-		return this.buildGrpcClient('wallet.proto', 'cdk_mint_wallet_v1', 'WalletService');
+		return this.buildGrpcClient('WalletService', createCdkWalletClient);
 	}
 
-	/** Target, channel credentials and options for the mint RPC, or null when they can't be loaded */
-	private createGrpcCredentials(): CdkGrpcCredentials | null {
-		const rpc_key = this.configService.get('cashu.rpc_key');
-		const rpc_cert = this.configService.get('cashu.rpc_cert');
-		const rpc_mtls = this.configService.get('cashu.rpc_mtls');
-		const rpc_ca = this.configService.get('cashu.rpc_ca');
-		const rpc_host = this.configService.get('cashu.rpc_host');
-		const rpc_port = this.configService.get('cashu.rpc_port');
-
-		if (!rpc_host || !rpc_port) {
-			this.logger.warn('Missing RPC host or port, connection cannot be established');
-			return null;
-		}
-
-		const rpc_url = `${rpc_host}:${rpc_port}`;
-		if (!rpc_mtls)
-			return {rpc_url, credentials: grpc.credentials.createInsecure(), channel_options: undefined, auth: 'INSECURE connection'};
-
-		const key_content = this.credentialService.loadPemOrPath(rpc_key);
-		const cert_content = this.credentialService.loadPemOrPath(rpc_cert);
-		const ca_content = this.credentialService.loadPemOrPath(rpc_ca);
-
-		if (!key_content || !cert_content || !ca_content) {
-			const missing = [!ca_content && 'CA certificate', !cert_content && 'client certificate', !key_content && 'client key']
-				.filter(Boolean)
-				.join(', ');
-			this.logger.error(`Failed to load CDK mTLS credential(s): ${missing} — check that the file paths exist and are readable`);
-			return null;
-		}
-
-		const credentials = grpc.credentials.createSsl(ca_content, key_content, cert_content);
-		// When running in Docker, we connect to host.docker.internal but need to verify against localhost
-		const channel_options = rpc_host.includes('host.docker.internal')
-			? {'grpc.ssl_target_name_override': 'localhost', 'grpc.default_authority': 'localhost'}
-			: undefined;
-		return {rpc_url, credentials, channel_options, auth: 'TLS certificate authentication'};
+	/** Channel for the mint RPC with how it authenticates, or null with the reason logged */
+	private createChannel(): CdkGrpcChannel | null {
+		const config = this.configService.get('cashu');
+		return tryCreateGrpcChannel(this.logger, () => ({
+			...createCashuMintRpcChannel(config, this.credentialService, 'CDK'),
+			auth: config.rpc_mtls ? 'TLS certificate authentication' : 'INSECURE connection',
+		}));
 	}
 
-	/** Builds a client for one service of the mint RPC from its proto file */
-	private buildGrpcClient(proto_file: string, package_namespace: string, client_class: string): grpc.Client {
-		if (this.grpc_credentials === undefined) this.grpc_credentials = this.createGrpcCredentials();
-		const credentials = this.grpc_credentials;
-		if (!credentials) return;
+	/** Builds a client for one service of the mint RPC on the shared channel */
+	private buildGrpcClient(client_class: string, create: (channel: GrpcChannel, assets_dir: string) => grpc.Client): grpc.Client {
+		if (this.grpc_channel === undefined) this.grpc_channel = this.createChannel();
+		const channel = this.grpc_channel;
+		if (!channel) return;
 
 		try {
-			const proto_path = path.join(this.configService.get('server.assets_dir'), 'proto/cdk', proto_file);
-			const package_definition = protoLoader.loadSync(proto_path, {
-				keepCase: true,
-				longs: String,
-				enums: String,
-				defaults: true,
-				oneofs: true,
-			});
-			const grpc_package: any = grpc.loadPackageDefinition(package_definition)[package_namespace];
-			this.logger.log(`${client_class} gRPC client initialized with ${credentials.auth}`);
-			return new grpc_package[client_class](credentials.rpc_url, credentials.credentials, credentials.channel_options);
+			const client = create(channel, this.configService.get('server.assets_dir'));
+			this.logger.log(`${client_class} gRPC client initialized with ${channel.auth}`);
+			return client;
 		} catch (error) {
 			this.logger.error(`Failed to initialize ${client_class} gRPC client: ${error.message}`);
 		}

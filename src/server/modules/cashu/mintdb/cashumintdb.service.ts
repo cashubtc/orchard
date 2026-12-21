@@ -4,12 +4,12 @@ import {ConfigService} from '@nestjs/config';
 import * as path from 'path';
 import {promises as fs} from 'fs';
 /* Vendor Dependencies */
-import {Client} from 'pg';
 import DatabaseConstructor from 'better-sqlite3';
 import {spawn} from 'child_process';
 /* Application Dependencies */
 import {MintType} from '#server/modules/cashu/cashu.enums';
 import {CredentialService} from '#server/modules/credential/credential.service';
+import {CredentialError} from '#server/modules/credential/classes/credential-error.class';
 import {NutshellService} from '#server/modules/cashu/nutshell/nutshell.service';
 import {CdkService} from '#server/modules/cashu/cdk/cdk.service';
 import {OrchardErrorCode} from '#server/modules/error/error.types';
@@ -39,7 +39,8 @@ import type {
 	CashuMintFeesArgs,
 } from './cashumintdb.interfaces.js';
 import {MintDatabaseType} from './cashumintdb.enums.js';
-import {getPgToolError} from './cashumintdb.helpers.js';
+import {getPgToolError, isMintDatabaseCaMissing} from './cashumintdb.helpers.js';
+import {createCashuMintDatabase} from './factories/cashumintdb.factory.js';
 
 @Injectable()
 export class CashuMintDatabaseService implements OnModuleInit {
@@ -81,84 +82,19 @@ export class CashuMintDatabaseService implements OnModuleInit {
 
 	public async getMintDatabase(): Promise<CashuMintDatabase> {
 		try {
-			if (this.configService.get('cashu.database_type') === 'sqlite') {
-				return this.createSqliteDatabase();
-			} else {
-				return this.createPostgresDatabase();
+			// The database is the one read on start; the rest of the group is read live
+			const config = {...this.configService.get('cashu'), database: this.database};
+			if (isMintDatabaseCaMissing(config)) {
+				this.logger.warn(
+					'SSL verification requested but MINT_DATABASE_CA not provided. ' +
+						'Connection will likely fail. Use sslmode=require for self-signed certs.',
+				);
 			}
+			return createCashuMintDatabase(config, this.credentialService);
 		} catch (error) {
+			if (error instanceof CredentialError) this.logger.error(error.message);
 			this.logger.debug(error);
 			throw OrchardErrorCode.MintDatabaseConnectionError;
-		}
-	}
-
-	private createSqliteDatabase(): CashuMintDatabase {
-		const db = new DatabaseConstructor(this.database, {readonly: true, fileMustExist: true});
-		try {
-			db.pragma('busy_timeout = 5000');
-		} catch {}
-		return {type: MintDatabaseType.sqlite, database: db};
-	}
-
-	private createPostgresDatabase(): CashuMintDatabase {
-		const ssl_config = this.getPostgresSslConfig(this.database);
-		const connection_string = this.cleanConnectionString(this.database, ssl_config);
-		const client = new Client({
-			connectionString: connection_string,
-			ssl: ssl_config,
-		});
-		return {type: MintDatabaseType.postgres, database: client};
-	}
-
-	private cleanConnectionString(connection_string: string, ssl_config: any): string {
-		if (ssl_config === undefined) return connection_string;
-		return connection_string
-			.replace(/[?&]sslmode=[^&]*/gi, '')
-			.replace(/[?]&/, '?') // Fix if sslmode was first param: ?sslmode=x&foo=bar -> ?foo=bar
-			.replace(/[?]$/, ''); // Remove trailing ? if sslmode was only param
-	}
-
-	private getVerifiedSslConfig(): Record<string, any> | true {
-		const ca_cert = this.configService.get('cashu.database_ca');
-		const client_cert = this.configService.get('cashu.database_cert');
-		const client_key = this.configService.get('cashu.database_key');
-
-		if (!ca_cert) {
-			this.logger.warn(
-				'SSL verification requested but MINT_DATABASE_CA not provided. ' +
-					'Connection will likely fail. Use sslmode=require for self-signed certs.',
-			);
-			return true; // Will fail, but let pg library handle the error
-		}
-
-		const ca_content = this.credentialService.loadPemOrPath(ca_cert);
-		const ssl_config: any = {
-			rejectUnauthorized: true,
-			ca: ca_content,
-		};
-		if (client_cert && client_key) {
-			ssl_config.cert = this.credentialService.loadPemOrPath(client_cert);
-			ssl_config.key = this.credentialService.loadPemOrPath(client_key);
-		}
-		return ssl_config;
-	}
-
-	private getPostgresSslConfig(connection_string: string): any {
-		if (!connection_string.includes('ssl')) return undefined;
-		const sslmode_match = connection_string.match(/sslmode=([^&]+)/i);
-		const sslmode = sslmode_match ? sslmode_match[1].toLowerCase() : null;
-		switch (sslmode) {
-			case 'disable':
-				return undefined;
-			case 'allow':
-			case 'prefer':
-			case 'require':
-				return {rejectUnauthorized: false};
-			case 'verify-ca':
-			case 'verify-full':
-				return this.getVerifiedSslConfig();
-			default:
-				return {rejectUnauthorized: false};
 		}
 	}
 

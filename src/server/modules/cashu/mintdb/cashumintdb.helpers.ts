@@ -1,5 +1,7 @@
 /* Vendor Dependencies */
 import {DateTime} from 'luxon';
+/* Application Dependencies */
+import type {Config} from '#server/config/configuration.type';
 /* Local Dependencies */
 import type {CashuMintDatabase} from './cashumintdb.types.js';
 import {MintDatabaseType} from './cashumintdb.enums.js';
@@ -184,6 +186,20 @@ export function getPgToolError(stderr: string): string | undefined {
 		.map((line) => line.trim())
 		.filter((line) => line.length > 0);
 	return lines.find((line) => /^\w+: error: /.test(line)) ?? lines.at(-1);
+}
+
+/** Lowercased sslmode of a postgres URL that mentions ssl: null when no mode is given, undefined when ssl is not mentioned */
+export function getPostgresSslMode(connection_string: string): string | null | undefined {
+	if (!connection_string.includes('ssl')) return undefined;
+	const sslmode_match = connection_string.match(/sslmode=([^&]+)/i);
+	return sslmode_match ? sslmode_match[1].toLowerCase() : null;
+}
+
+/** Whether a postgres mint database asks to verify the server certificate without a CA certificate to verify it against */
+export function isMintDatabaseCaMissing(config: Config['cashu']): boolean {
+	if (config.database_type === MintDatabaseType.sqlite) return false;
+	const sslmode = getPostgresSslMode(config.database);
+	return (sslmode === 'verify-ca' || sslmode === 'verify-full') && !config.database_ca;
 }
 
 /** Returns the first nonempty string at one of the supported request paths. */

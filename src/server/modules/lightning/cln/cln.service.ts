@@ -1,13 +1,11 @@
 /* Core Dependencies */
 import {Injectable, Logger} from '@nestjs/common';
 import {ConfigService} from '@nestjs/config';
-import * as path from 'path';
 /* Vendor Dependencies */
-import * as grpc from '@grpc/grpc-js';
-import * as protoLoader from '@grpc/proto-loader';
+import type * as grpc from '@grpc/grpc-js';
 /* Application Dependencies */
 import {CredentialService} from '#server/modules/credential/credential.service';
-import {closeGrpcChannel} from '#server/modules/grpc/helpers/grpc.helpers';
+import {closeGrpcChannel, tryCreateGrpcChannel} from '#server/modules/grpc/helpers/grpc.helpers';
 import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
 import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
 import {ServiceLifecycleOrder} from '#server/modules/service-lifecycle/enums/service-lifecycle.enums';
@@ -15,6 +13,7 @@ import {ServiceLifecycleOrder} from '#server/modules/service-lifecycle/enums/ser
 import type {LightningInfo, LightningChannelBalance, LightningRequest} from '#server/modules/lightning/lightning/lightning.types';
 import type {LightningAddresses} from '#server/modules/lightning/walletkit/lnwalletkit.types';
 import {LightningAddressType} from '#server/modules/lightning/lightning.enums';
+import {createClnChannel, createClnNodeClient} from '#server/modules/lightning/cln/factories/clnclient.factory';
 /* Local Dependencies */
 import {asBigIntMsat, sumMsat, mapRequestType, mapRequestExpiry, mapRequestDescription} from './cln.helpers.js';
 
@@ -41,79 +40,26 @@ export class ClnService {
 		this.lightning_client = null;
 	}
 
-	private createGrpcCredentials() {
-		const rpc_host = this.configService.get('lightning.host');
-		const rpc_port = this.configService.get('lightning.port');
-		const client_cert = this.configService.get('lightning.cert');
-		const client_key = this.configService.get('lightning.key');
-		const ca_cert = this.configService.get('lightning.ca');
-
-		if (!rpc_host || !rpc_port || !client_cert || !client_key || !ca_cert) {
-			this.logger.warn('Missing CLN gRPC mTLS credentials, secure connection cannot be established');
-			return null;
-		}
-
-		const rpc_url = `${rpc_host}:${rpc_port}`;
-		const ca_cert_content = this.credentialService.loadPemOrPath(ca_cert);
-		const client_cert_content = this.credentialService.loadPemOrPath(client_cert);
-		const client_key_content = this.credentialService.loadPemOrPath(client_key);
-
-		if (!ca_cert_content || !client_cert_content || !client_key_content) {
-			const missing = [
-				!ca_cert_content && 'CA certificate',
-				!client_cert_content && 'client certificate',
-				!client_key_content && 'client key',
-			]
-				.filter(Boolean)
-				.join(', ');
-			this.logger.error(`Failed to load CLN mTLS credential(s): ${missing} — check that the file paths exist and are readable`);
-			return null;
-		}
-
-		const ssl_creds = grpc.credentials.createSsl(ca_cert_content, client_key_content, client_cert_content);
-
-		let channel_options: Record<string, any> | undefined = undefined;
-		if (rpc_host?.includes('host.docker.internal')) {
-			channel_options = {
-				'grpc.ssl_target_name_override': 'cln',
-				'grpc.default_authority': 'cln',
-			};
-		} else {
-			channel_options = {
-				'grpc.ssl_target_name_override': 'localhost',
-				'grpc.default_authority': 'localhost',
-			};
-		}
-
-		return {rpc_url, creds: ssl_creds, channel_options};
-	}
-
-	private initializeGrpcClient(proto_files: string[], package_namespace: string, client_class: string): grpc.Client {
-		const credentials = this.createGrpcCredentials();
-		if (!credentials) return;
+	/** Builds the Node client on a fresh channel; a proto or constructor failure is logged and rethrown */
+	private initializeGrpcClient(): grpc.Client {
+		const channel = tryCreateGrpcChannel(this.logger, () =>
+			createClnChannel(this.configService.get('lightning'), this.credentialService),
+		);
+		if (!channel) return;
 
 		try {
-			const assets_dir = this.configService.get('server.assets_dir');
-			const proto_paths = proto_files.map((proto_file) => path.join(assets_dir, proto_file));
-			const package_definition = protoLoader.loadSync(proto_paths, {
-				keepCase: true,
-				longs: String,
-				enums: String,
-				defaults: true,
-				oneofs: true,
-			});
-			const grpc_package: any = grpc.loadPackageDefinition(package_definition)[package_namespace];
-			this.logger.log(`${client_class} gRPC client initialized with mTLS`);
-			return new grpc_package[client_class](credentials.rpc_url, credentials.creds, credentials.channel_options);
+			const client = createClnNodeClient(channel, this.configService.get('server.assets_dir'));
+			this.logger.log('Node gRPC client initialized with mTLS');
+			return client;
 		} catch (error) {
-			this.logger.error(`Failed to initialize ${client_class} gRPC client: ${error.message}`);
+			this.logger.error(`Failed to initialize Node gRPC client: ${error.message}`);
 			throw error;
 		}
 	}
 
 	public initializeLightningClient(): grpc.Client {
 		if (this.lightning_client) return this.lightning_client;
-		return (this.lightning_client = this.initializeGrpcClient(['proto/cln/node.proto', 'proto/cln/primitives.proto'], 'cln', 'Node'));
+		return (this.lightning_client = this.initializeGrpcClient());
 	}
 
 	public initializeWalletKitClient(): grpc.Client {

@@ -2,9 +2,11 @@
 import {Test, TestingModule} from '@nestjs/testing';
 import {expect} from '@jest/globals';
 import {ConfigService} from '@nestjs/config';
+import {Logger} from '@nestjs/common';
 /* Application Dependencies */
 import {mockGrpcModules} from '#server/test/grpc-esm-mocks';
 import {CredentialService} from '#server/modules/credential/credential.service';
+import {CredentialError} from '#server/modules/credential/classes/credential-error.class';
 import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
 import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
 /* Local Dependencies */
@@ -42,9 +44,16 @@ describe('ClnService', () => {
 	describe('restart', () => {
 		let channel_close: jest.Mock;
 
+		/** Point the config at a cln host */
+		function useHost(host: string): void {
+			configService.get.mockImplementation((key: string) =>
+				key === 'lightning' ? {host, port: 'x', cert: 'x', key: 'x', ca: 'x'} : 'x',
+			);
+		}
+
 		beforeEach(() => {
 			channel_close = jest.fn();
-			configService.get.mockImplementation((key: string) => (key === 'lightning.host' ? 'cln-a' : 'x'));
+			useHost('cln-a');
 			credentialService.loadPemOrPath.mockReturnValue(Buffer.from('x'));
 			jest.spyOn(grpc.credentials, 'createSsl').mockReturnValue({} as any);
 			proto_loader.loadSync.mockReturnValue({});
@@ -55,7 +64,7 @@ describe('ClnService', () => {
 		it('closes the shared client and builds the next one from current config', async () => {
 			const first = clnService.initializeLightningClient() as any;
 			expect(clnService.initializeWalletKitClient()).toBe(first);
-			configService.get.mockImplementation((key: string) => (key === 'lightning.host' ? 'cln-b' : 'x'));
+			useHost('cln-b');
 			await serviceLifecycleService.restart(ServiceKind.lightning);
 			expect(channel_close).toHaveBeenCalledTimes(1);
 			const second = clnService.initializeLightningClient() as any;
@@ -89,16 +98,8 @@ describe('ClnService', () => {
 	it('initializes mTLS client when credentials present', () => {
 		configService.get.mockImplementation((key: string) => {
 			switch (key) {
-				case 'lightning.host':
-					return 'cln';
-				case 'lightning.port':
-					return 9999;
-				case 'lightning.cert':
-					return 'CERT';
-				case 'lightning.key':
-					return 'KEY';
-				case 'lightning.ca':
-					return 'CA';
+				case 'lightning':
+					return {host: 'cln', port: 9999, cert: 'CERT', key: 'KEY', ca: 'CA'};
 				case 'server.assets_dir':
 					return '/orchard';
 				default:
@@ -116,6 +117,19 @@ describe('ClnService', () => {
 			expect.any(Object),
 		);
 		expect(grpc.loadPackageDefinition).toHaveBeenCalled();
+	});
+
+	it('logs a credential that cannot be loaded once, as an error, and builds nothing', () => {
+		configService.get.mockImplementation((key: string) =>
+			key === 'lightning' ? {host: 'cln', port: '1', cert: '/cert', key: '/key', ca: '/ca'} : '/orchard',
+		);
+		credentialService.loadPemOrPath.mockImplementation(() => {
+			throw new CredentialError('CLN CA certificate', 'Cannot read CLN CA certificate');
+		});
+		const error_spy = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+		expect(clnService.initializeLightningClient()).toBeUndefined();
+		expect(error_spy.mock.calls).toEqual([['Cannot read CLN CA certificate']]);
+		error_spy.mockRestore();
 	});
 
 	it('mapClnInfo maps fields and uris correctly', async () => {

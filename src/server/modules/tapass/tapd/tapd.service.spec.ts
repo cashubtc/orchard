@@ -2,9 +2,11 @@
 import {Test, TestingModule} from '@nestjs/testing';
 import {expect} from '@jest/globals';
 import {ConfigService} from '@nestjs/config';
+import {Logger} from '@nestjs/common';
 /* Application Dependencies */
 import {mockGrpcModules} from '#server/test/grpc-esm-mocks';
 import {CredentialService} from '#server/modules/credential/credential.service';
+import {CredentialError} from '#server/modules/credential/classes/credential-error.class';
 /* Local Dependencies */
 import type {TapdService as TapdServiceType} from './tapd.service.js';
 
@@ -47,14 +49,8 @@ describe('TapdService', () => {
 		// Provide config
 		configService.get.mockImplementation((key: string) => {
 			switch (key) {
-				case 'taproot_assets.host':
-					return 'localhost';
-				case 'taproot_assets.port':
-					return 10029;
-				case 'taproot_assets.macaroon':
-					return 'hex:00';
-				case 'taproot_assets.cert':
-					return '-----BEGIN CERT-----\nX\n-----END CERT-----';
+				case 'taproot_assets':
+					return {host: 'localhost', port: 10029, macaroon: 'hex:00', cert: '-----BEGIN CERT-----\nX\n-----END CERT-----'};
 				case 'server.assets_dir':
 					return '/orchard';
 				default:
@@ -84,5 +80,32 @@ describe('TapdService', () => {
 		expect(grpc.loadPackageDefinition).toHaveBeenCalled();
 		expect(client_ctor).toHaveBeenCalled();
 		metadata_add.mockRestore();
+	});
+
+	it('logs a credential that cannot be loaded once, as an error, and builds nothing', () => {
+		configService.get.mockImplementation((key: string) =>
+			key === 'taproot_assets' ? {host: 'tapd', port: '1', macaroon: '/m', cert: '/c'} : '/orchard',
+		);
+		credentialService.loadMacaroonHex.mockReturnValue('00');
+		credentialService.loadPemOrPath.mockImplementation(() => {
+			throw new CredentialError('TAPD TLS certificate', 'Cannot read TAPD TLS certificate');
+		});
+		const error_spy = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+		expect(tapdService.initializeTaprootAssetsClient()).toBeUndefined();
+		expect(error_spy.mock.calls).toEqual([['Cannot read TAPD TLS certificate']]);
+		error_spy.mockRestore();
+	});
+
+	it('logs an empty macaroon as an error and builds nothing', () => {
+		configService.get.mockImplementation((key: string) =>
+			key === 'taproot_assets' ? {host: 'tapd', port: '1', macaroon: 'b64:', cert: '/c'} : '/orchard',
+		);
+		const credential_service = new CredentialService();
+		credentialService.loadMacaroonHex.mockImplementation((value, name) => credential_service.loadMacaroonHex(value, name));
+		const error_spy = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+		expect(tapdService.initializeTaprootAssetsClient()).toBeUndefined();
+		expect(error_spy.mock.calls).toEqual([['TAPD macaroon is empty — check the file or value']]);
+		expect(credentialService.loadPemOrPath).not.toHaveBeenCalled();
+		error_spy.mockRestore();
 	});
 });
