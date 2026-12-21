@@ -5,6 +5,7 @@ import {MintDatabaseType} from '#server/modules/cashu/mintdb/cashumintdb.enums';
 /* Native Dependencies */
 import {ServiceKind, ServiceSource} from '#server/modules/service-config/enums/service-config.enums';
 import {MINT_DATABASE_DOCKER_HINT, SERVICE_DEFINITIONS} from '#server/modules/service-config/constants/service-config.constants';
+import {SERVICE_REDACTED} from '#server/modules/service-config/constants/service-test.constants';
 import type {
 	ServiceConfig,
 	ServiceDefinition,
@@ -15,6 +16,9 @@ import type {
 	ServiceValues,
 } from '#server/modules/service-config/types/service-config.types';
 import type {ServiceInputValues} from '#server/modules/service-config/types/service-test.types';
+
+/** A leading scheme, or `://` anywhere; a single letter is a Windows drive */
+const MINT_DATABASE_SCHEME_REGEX = /^[a-z][a-z\d+.-]+:|:\/\//i;
 
 /** Env variable that carries one of a service's fields. */
 export function getServiceVariable(definition: ServiceDefinition, name: ServiceFieldName): string | undefined {
@@ -83,13 +87,22 @@ export function validateServiceType(
 	return SERVICE_DEFINITIONS[service].types.includes(String(group.type)) ? null : `Invalid ${options.name('type')}: ${group.type}`;
 }
 
-/** Why a mint group's database cannot be opened, or null when it is a connection URL or an existing sqlite file. */
+/** Why a mint group's database cannot be opened, never quoting it; null when it is a connection URL or an existing sqlite file. */
 export function validateMintDatabase(group: ServiceConfig, options: ServiceValidationOptions): string | null {
 	const database = group.database;
 	if (!database) return `${options.name('database')} not configured`;
 	if (group.database_type !== MintDatabaseType.sqlite || options.fileExists(String(database))) return null;
+	if (MINT_DATABASE_SCHEME_REGEX.test(String(database)))
+		return `Unknown ${options.name('database')} scheme — use postgres:// or postgresql://`;
 	const hint = options.docker ? MINT_DATABASE_DOCKER_HINT : '';
-	return `${options.name('database')} file not found at "${database}".${hint}`;
+	return `${options.name('database')} file not found.${hint}`;
+}
+
+/** The text with everything between a URL's `://` and the last @ replaced; unchanged without both. */
+export function redactServiceUrlCredentials(text: string): string {
+	const end = text.lastIndexOf('@');
+	if (end === -1) return text;
+	return text.slice(0, end).replace(/:\/\/.*/s, `://${SERVICE_REDACTED}`) + text.slice(end);
 }
 
 /** Postgres when the database is a connection URL, otherwise a sqlite file path. */

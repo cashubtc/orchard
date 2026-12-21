@@ -12,6 +12,7 @@ import {
 	SERVICE_FAILURE_PATTERNS,
 	SERVICE_REDACTED,
 } from '#server/modules/service-config/constants/service-test.constants';
+import {redactServiceUrlCredentials} from '#server/modules/service-config/helpers/service-config.helpers';
 import type {ServiceCheckAnswer, ServiceCheckIdentity} from '#server/modules/service-config/types/service-test.types';
 
 // Upstream text can be of any length, so every pattern here has to stay linear
@@ -36,12 +37,12 @@ export function classifyServiceFailure(description: string): ServiceCheckFailure
 
 /** Text safe to return: no secrets, PEM blocks, URL credentials or query strings, and limited in length */
 export function redactServiceDiagnostic(text: string, secrets: string[] = []): string {
-	const redacted = secrets
+	const without_secrets = secrets
 		.filter(Boolean)
 		.sort((a, b) => b.length - a.length)
 		.reduce((result, secret) => result.replace(getSecretPattern(secret), SERVICE_REDACTED), text)
-		.replace(/-----BEGIN[\s\S]*?(-----END[^-]*-----|$)/g, SERVICE_REDACTED)
-		.replace(/:\/\/(.*@)?/s, (match, credentials) => (credentials ? `://${SERVICE_REDACTED}@` : match))
+		.replace(/-----BEGIN[\s\S]*?(-----END[^-]*-----|$)/g, SERVICE_REDACTED);
+	const redacted = redactServiceUrlCredentials(without_secrets)
 		.replace(/(:\/\/[^\s"?]*)(\?[^\s"]*)?/g, '$1')
 		.replace(/\s+/g, ' ')
 		.trim();

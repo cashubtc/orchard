@@ -379,12 +379,12 @@ describe('ServiceTestService', () => {
 		it.each([
 			['rpc', 'key', {mtls: true, ca: CERTIFICATE, cert: CERTIFICATE}, 'Client key is required'],
 			['database', 'database', {database: undefined}, 'Database is required'],
-			['database', 'database', {database: '/nope.sqlite3'}, 'Database file not found at "/nope.sqlite3".'],
+			['database', 'database', {database: '/nope.sqlite3'}, 'Database file not found.'],
 			[
 				'database',
 				'database',
 				{database: `postgre://u:${PASSWORD}@db/mint`},
-				'Database file not found at "postgre://[redacted]@db/mint".',
+				'Unknown Database scheme — use postgres:// or postgresql://',
 			],
 			[
 				'database',
@@ -448,7 +448,7 @@ describe('ServiceTestService', () => {
 		});
 
 		it('gives the reason a service is held off on each of its connections', async () => {
-			const error = 'MINT_DATABASE file not found at "/nope".';
+			const error = 'MINT_DATABASE file not found.';
 			service_config_service.getStatus.mockReturnValue([{service: ServiceKind.mint, error}]);
 			const results = await createService({cashu: normalizeServiceConfig(ServiceKind.mint, {})}).test(ServiceKind.mint);
 			expect(results.map((result) => result.target)).toEqual(['rpc', 'database', 'api']);

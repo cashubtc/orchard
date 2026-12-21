@@ -148,14 +148,14 @@ describe('ServiceCheckInput', () => {
 			expect.objectContaining({message: '<database> is required', fields: ['database']}),
 		);
 		expect(() => createInput(ServiceKind.mint, {database: temp_dir}).requireMintDatabase(false)).toThrow(
-			expect.objectContaining({message: `<database> file not found at "${temp_dir}".`, fields: ['database']}),
+			expect.objectContaining({message: '<database> file not found.', fields: ['database']}),
 		);
 	});
 
 	it('explains Docker paths only for a configured database', () => {
 		expect(() => createInput(ServiceKind.mint, {database: '/nope'}, false).requireMintDatabase(true)).toThrow('MINT_DATADIR');
 		expect(() => createInput(ServiceKind.mint, {database: '/nope'}).requireMintDatabase(true)).toThrow(
-			expect.objectContaining({message: '<database> file not found at "/nope".'}),
+			expect.objectContaining({message: '<database> file not found.'}),
 		);
 	});
 });
