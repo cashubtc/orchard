@@ -8,6 +8,7 @@ import {
 	findStrayServiceHosts,
 	getServiceVariable,
 	normalizeServiceConfig,
+	readServiceInput,
 	readServiceValues,
 	resolveServiceSource,
 	validateServiceConfig,
@@ -85,6 +86,28 @@ describe('normalizeServiceConfig', () => {
 		expect(normalizeServiceConfig(ServiceKind.mint, values)).toEqual(
 			expect.objectContaining({database_type: 'postgres', rpc_mtls: true}),
 		);
+	});
+});
+
+describe('readServiceInput', () => {
+	it('keys typed values by config key and leaves the rest missing', () => {
+		const values = readServiceInput(SERVICE_DEFINITIONS[ServiceKind.mint], {type: 'cdk', host: 'mint', port: null, mtls: false});
+		expect(values).toEqual(expect.objectContaining({type: 'cdk', rpc_host: 'mint', rpc_mtls: 'false'}));
+		expect(values.rpc_port).toBeUndefined();
+		expect(values.database).toBeUndefined();
+	});
+
+	it('drops fields the service lacks', () => {
+		expect(Object.keys(readServiceInput(SERVICE_DEFINITIONS[ServiceKind.bitcoin], {macaroon: 'x'}))).not.toContain('macaroon');
+	});
+
+	it.each([
+		[true, true],
+		[false, false],
+		[null, true],
+	])('turns typed mTLS %p into %p when every credential is given', (mtls, rpc_mtls) => {
+		const values = readServiceInput(SERVICE_DEFINITIONS[ServiceKind.mint], {ca: 'a', cert: 'c', key: 'k', mtls});
+		expect(normalizeServiceConfig(ServiceKind.mint, values).rpc_mtls).toBe(rpc_mtls);
 	});
 });
 

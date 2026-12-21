@@ -1,6 +1,7 @@
 /* Vendor Dependencies */
 import * as grpc from '@grpc/grpc-js';
 /* Native Dependencies */
+import {GrpcThrowawayCredentials} from '#server/modules/grpc/classes/grpc-throwaway-credentials.class';
 import type {GrpcChannel, GrpcMacaroonCredentials, GrpcMtlsCredentials} from '#server/modules/grpc/types/grpc.types';
 
 /** Channel verified by the server's TLS certificate that sends a macaroon with every call */
@@ -27,6 +28,11 @@ export function createGrpcMtlsChannel(address: string, credentials: GrpcMtlsCred
 /** Channel with no transport security */
 export function createGrpcInsecureChannel(address: string): GrpcChannel {
 	return {address, credentials: grpc.credentials.createInsecure(), options: undefined};
+}
+
+/** The same channel for a client that is closed right after use, leaving no connection behind */
+export function createGrpcThrowawayChannel(channel: GrpcChannel): GrpcChannel {
+	return {...channel, credentials: new GrpcThrowawayCredentials(channel.credentials)};
 }
 
 /** Options that verify and address the server under another name than the host dialed */

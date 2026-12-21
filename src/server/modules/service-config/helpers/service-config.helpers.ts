@@ -14,6 +14,7 @@ import type {
 	ServiceValidationOptions,
 	ServiceValues,
 } from '#server/modules/service-config/types/service-config.types';
+import type {ServiceInputValues} from '#server/modules/service-config/types/service-test.types';
 
 /** Env variable that carries one of a service's fields. */
 export function getServiceVariable(definition: ServiceDefinition, name: ServiceFieldName): string | undefined {
@@ -23,6 +24,11 @@ export function getServiceVariable(definition: ServiceDefinition, name: ServiceF
 /** Raw values of one service, keyed by config key. */
 export function readServiceValues(definition: ServiceDefinition, env: NodeJS.ProcessEnv): ServiceValues {
 	return Object.fromEntries(definition.fields.map((field) => [field.config, env[field.env]]));
+}
+
+/** Typed-in values of one service, keyed by config key; a field left out stays missing. */
+export function readServiceInput(definition: ServiceDefinition, input: ServiceInputValues): ServiceValues {
+	return Object.fromEntries(definition.fields.map((field) => [field.config, input[field.name]?.toString()]));
 }
 
 /** Derive dependent values; every source of raw values goes through here. */
@@ -62,10 +68,23 @@ export function findStrayServiceHosts(env: NodeJS.ProcessEnv): ServiceStrayHost[
 
 /** Why a normalized group cannot run, or null when it can or has no type. */
 export function validateServiceConfig(service: ServiceKind, group: ServiceConfig, options: ServiceValidationOptions): string | null {
-	const type = group.type;
-	if (!type) return null;
-	if (!SERVICE_DEFINITIONS[service].types.includes(String(type))) return `Invalid ${options.name('type')}: ${type}`;
-	if (service !== ServiceKind.mint) return null;
+	if (!group.type) return null;
+	const type_error = validateServiceType(service, group, options);
+	if (type_error || service !== ServiceKind.mint) return type_error;
+	return validateMintDatabase(group, options);
+}
+
+/** Why the type a group has cannot be used, or null when it can. */
+export function validateServiceType(
+	service: ServiceKind,
+	group: ServiceConfig,
+	options: Pick<ServiceValidationOptions, 'name'>,
+): string | null {
+	return SERVICE_DEFINITIONS[service].types.includes(String(group.type)) ? null : `Invalid ${options.name('type')}: ${group.type}`;
+}
+
+/** Why a mint group's database cannot be opened, or null when it is a connection URL or an existing sqlite file. */
+export function validateMintDatabase(group: ServiceConfig, options: ServiceValidationOptions): string | null {
 	const database = group.database;
 	if (!database) return `${options.name('database')} not configured`;
 	if (group.database_type !== MintDatabaseType.sqlite || options.fileExists(String(database))) return null;

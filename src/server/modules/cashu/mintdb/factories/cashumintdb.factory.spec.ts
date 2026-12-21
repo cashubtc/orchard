@@ -49,6 +49,11 @@ describe('createCashuMintDatabase', () => {
 		expect(Client).toHaveBeenCalledWith({connectionString: 'postgres://u:p@db:5432/mint', ssl: undefined});
 	});
 
+	it('limits how long postgres may take to connect when given a time limit', () => {
+		createCashuMintDatabase(postgres('postgres://db/mint'), credential_service, 5000);
+		expect(Client).toHaveBeenCalledWith({connectionString: 'postgres://db/mint', ssl: undefined, connectionTimeoutMillis: 5000});
+	});
+
 	it.each([
 		['require', {rejectUnauthorized: false}],
 		['prefer', {rejectUnauthorized: false}],

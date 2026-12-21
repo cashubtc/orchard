@@ -33,6 +33,7 @@ import {MintMetricType} from '#server/modules/cashu/mintmetrics/mintmetrics.enum
 import {WalletOperationType, WalletOperationState, WalletMintMatch} from '#server/modules/cashu/wallet/cashuwallet.enums';
 import {OrchardErrorCode} from '#server/modules/error/error.types';
 import {ServiceKind, ServiceSource} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceCheckOutcome, ServiceCheckTarget} from '#server/modules/service-config/enums/service-test.enums';
 
 registerEnumType(OrchardErrorCode, {
 	name: 'OrchardErrorCode',
@@ -456,5 +457,24 @@ registerEnumType(ServiceSource, {
 		environment: {description: 'Its *_TYPE env variable is set'},
 		orchard: {description: 'Stored in Orchard'},
 		none: {description: 'Not configured'},
+	},
+});
+registerEnumType(ServiceCheckTarget, {
+	name: 'ServiceCheckTarget',
+	description: 'One connection of a service',
+	valuesMap: {
+		rpc: {description: 'RPC of the node, or management RPC of the mint'},
+		database: {description: 'Mint database'},
+		api: {description: 'Public URL of the mint'},
+		metrics: {description: 'Prometheus endpoint of a cdk mint'},
+	},
+});
+registerEnumType(ServiceCheckOutcome, {
+	name: 'ServiceCheckOutcome',
+	description: 'How a connection test ended',
+	valuesMap: {
+		connected: {description: 'The far side answered'},
+		failed: {description: 'The input is well formed, but the far side refused, timed out or rejected the credentials'},
+		invalid: {description: 'Orchard rejected the input before connecting'},
 	},
 });

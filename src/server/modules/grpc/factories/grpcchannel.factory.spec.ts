@@ -2,8 +2,15 @@
 import {expect} from '@jest/globals';
 /* Vendor Dependencies */
 import * as grpc from '@grpc/grpc-js';
+/* Native Dependencies */
+import {GrpcThrowawayCredentials} from '#server/modules/grpc/classes/grpc-throwaway-credentials.class';
 /* Local Dependencies */
-import {createGrpcInsecureChannel, createGrpcMacaroonChannel, createGrpcMtlsChannel} from './grpcchannel.factory.js';
+import {
+	createGrpcInsecureChannel,
+	createGrpcMacaroonChannel,
+	createGrpcMtlsChannel,
+	createGrpcThrowawayChannel,
+} from './grpcchannel.factory.js';
 
 describe('grpc channel factories', () => {
 	const ca = Buffer.from('ca');
@@ -58,6 +65,14 @@ describe('grpc channel factories', () => {
 			const create_ssl = jest.spyOn(grpc.credentials, 'createSsl');
 			expect(createGrpcInsecureChannel('mint:8086')).toEqual({address: 'mint:8086', credentials: insecure, options: undefined});
 			expect(create_ssl).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('createGrpcThrowawayChannel', () => {
+		it('changes only the credentials', () => {
+			const channel = {address: 'cln:9736', credentials: grpc.credentials.createInsecure(), options: authority_options};
+			const throwaway = createGrpcThrowawayChannel(channel);
+			expect(throwaway).toEqual({...channel, credentials: expect.any(GrpcThrowawayCredentials)});
 		});
 	});
 });

@@ -13,6 +13,31 @@ describe('fetchCashuMintInfo', () => {
 		});
 	});
 
+	it('gives up after its time limit', async () => {
+		const timeout = jest.spyOn(AbortSignal, 'timeout');
+		const fetch_service = {fetchWithProxy: jest.fn().mockResolvedValue({json: jest.fn().mockResolvedValue({})})};
+		await fetchCashuMintInfo(fetch_service as any, 'https://mint.example', {timeout_ms: 5000});
+		expect(timeout).toHaveBeenCalledWith(5000);
+		expect(fetch_service.fetchWithProxy.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+		timeout.mockRestore();
+	});
+
+	it('refuses an error status only when strict', async () => {
+		const response = {ok: false, status: 404, json: jest.fn().mockResolvedValue({detail: 'Not Found'})};
+		const fetch_service = {fetchWithProxy: jest.fn().mockResolvedValue(response)};
+		await expect(fetchCashuMintInfo(fetch_service as any, 'https://mint.example')).resolves.toEqual({detail: 'Not Found'});
+		await expect(fetchCashuMintInfo(fetch_service as any, 'https://mint.example', {strict: true})).rejects.toThrow('HTTP 404');
+	});
+
+	it('keeps the body out of the error when strict', async () => {
+		const response = {ok: true, status: 200, json: jest.fn(async () => JSON.parse('<html>'))};
+		const fetch_service = {fetchWithProxy: jest.fn().mockResolvedValue(response)};
+		await expect(fetchCashuMintInfo(fetch_service as any, 'https://mint.example')).rejects.toThrow(SyntaxError);
+		await expect(fetchCashuMintInfo(fetch_service as any, 'https://mint.example', {strict: true})).rejects.toThrow(
+			new Error('HTTP 200 without a JSON body'),
+		);
+	});
+
 	it('propagates a failed request', async () => {
 		const fetch_service = {fetchWithProxy: jest.fn().mockRejectedValue(new Error('network'))};
 		await expect(fetchCashuMintInfo(fetch_service as any, 'https://mint.example')).rejects.toThrow('network');

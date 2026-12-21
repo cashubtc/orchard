@@ -1,3 +1,9 @@
+/** `strict` throws on an error status or a body that is not JSON; `timeout_ms` limits the wait */
+export type CashuMintInfoOptions = {
+	strict?: boolean;
+	timeout_ms?: number;
+};
+
 export type CashuMintInfo = {
 	name: string;
 	pubkey: string;

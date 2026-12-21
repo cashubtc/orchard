@@ -1,9 +1,11 @@
 /* Core Dependencies */
-import {Field, ObjectType} from '@nestjs/graphql';
+import {Field, Int, ObjectType} from '@nestjs/graphql';
 
 /* Application Dependencies */
 import {ServiceKind, ServiceSource} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceCheckOutcome, ServiceCheckTarget} from '#server/modules/service-config/enums/service-test.enums';
 import type {ServiceState} from '#server/modules/service-config/types/service-config.types';
+import type {ServiceCheckResult} from '#server/modules/service-config/types/service-test.types';
 
 @ObjectType({description: 'Whether a service is on and who owns its connection; carries no connection values'})
 export class OrchardServiceStatus {
@@ -36,5 +38,51 @@ export class OrchardServiceStatus {
 		this.database_type = state.database_type;
 		this.metrics = state.metrics;
 		this.error = state.error;
+	}
+}
+
+@ObjectType({description: 'Result of testing one connection of a service; carries no credentials'})
+export class OrchardServiceCheck {
+	@Field(() => ServiceCheckTarget)
+	target: ServiceCheckTarget;
+
+	@Field(() => ServiceCheckOutcome)
+	outcome: ServiceCheckOutcome;
+
+	@Field(() => String)
+	title: string;
+
+	@Field(() => String, {nullable: true, description: 'Where the test connected; null when the input was rejected first'})
+	address: string | null;
+
+	@Field(() => String, {nullable: true, description: 'What went wrong, redacted; null when connected'})
+	diagnostic: string | null;
+
+	@Field(() => [String], {description: 'Input fields to highlight, named as in ServiceConnectionInput'})
+	fields: string[];
+
+	@Field(() => String, {nullable: true, description: 'Alias of the node or name of the mint that answered'})
+	name: string | null;
+
+	@Field(() => String, {nullable: true})
+	version: string | null;
+
+	@Field(() => String, {nullable: true, description: 'Bitcoin network, in the words of the service that answered'})
+	network: string | null;
+
+	@Field(() => Int, {nullable: true})
+	block_height: number | null;
+
+	constructor(result: ServiceCheckResult) {
+		this.target = result.target;
+		this.outcome = result.outcome;
+		this.title = result.title;
+		this.address = result.address;
+		this.diagnostic = result.diagnostic;
+		this.fields = result.fields;
+		this.name = result.name;
+		this.version = result.version;
+		this.network = result.network;
+		this.block_height = result.block_height;
 	}
 }
