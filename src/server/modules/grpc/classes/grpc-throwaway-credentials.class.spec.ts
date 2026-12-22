@@ -13,7 +13,9 @@ describe('GrpcThrowawayCredentials', () => {
 
 	/** Calls a peer that never answers, then closes the channel once the handshake has begun */
 	async function callSilentPeer(channel_credentials: ChannelCredentials): Promise<Error> {
-		const client = new Client(`127.0.0.1:${(server.address() as AddressInfo).port}`, channel_credentials);
+		// Node 26 refuses a TLS handshake whose server name is an IP address
+		const options = {'grpc.ssl_target_name_override': 'localhost'};
+		const client = new Client(`127.0.0.1:${(server.address() as AddressInfo).port}`, channel_credentials, options);
 		const accepted = once(server, 'connection');
 		const error = new Promise<Error>((resolve) =>
 			client.makeUnaryRequest('/service/method', Buffer.from, Buffer.from, Buffer.alloc(0), {deadline: Infinity}, resolve),
