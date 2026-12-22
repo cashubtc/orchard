@@ -43,6 +43,14 @@ describe('PrometheusService', () => {
 		timeout_spy.mockRestore();
 	});
 
+	it('takes a shorter time limit when given one', async () => {
+		const timeout_spy = jest.spyOn(AbortSignal, 'timeout');
+		fetchService.fetchWithProxy.mockResolvedValue({ok: true, text: jest.fn().mockResolvedValue('')} as any);
+		await prometheusService.scrapeMetrics('http://mint:5553/metrics', 5000);
+		expect(timeout_spy).toHaveBeenCalledWith(5000);
+		timeout_spy.mockRestore();
+	});
+
 	it('throws on non-ok responses', async () => {
 		fetchService.fetchWithProxy.mockResolvedValue({ok: false, status: 503} as any);
 		await expect(prometheusService.scrapeMetrics('http://mint:5553/metrics')).rejects.toThrow('Prometheus endpoint returned 503');

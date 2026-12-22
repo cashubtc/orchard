@@ -1,8 +1,15 @@
 /* Vendor Dependencies */
-import type {Client} from '@grpc/grpc-js';
+import {type Client, Metadata} from '@grpc/grpc-js';
 /* Application Dependencies */
 import {createGrpcClient} from '#server/modules/grpc/factories/grpcclient.factory';
 import type {GrpcChannel} from '#server/modules/grpc/types/grpc.types';
+
+/** Headers cdk requires on every mint RPC call */
+export function createCdkRpcMetadata(): Metadata {
+	const metadata = new Metadata();
+	metadata.set('x-cdk-protocol-version', '1.0.0');
+	return metadata;
+}
 
 /** cdk's mint management service client */
 export function createCdkMintClient(channel: GrpcChannel, assets_dir: string): Client {

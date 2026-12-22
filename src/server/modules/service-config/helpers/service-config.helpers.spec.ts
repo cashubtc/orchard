@@ -8,7 +8,9 @@ import {
 	findStrayServiceHosts,
 	getServiceVariable,
 	normalizeServiceConfig,
+	readServiceInput,
 	readServiceValues,
+	redactServiceUrlCredentials,
 	resolveServiceSource,
 	validateServiceConfig,
 } from './service-config.helpers.js';
@@ -88,6 +90,28 @@ describe('normalizeServiceConfig', () => {
 	});
 });
 
+describe('readServiceInput', () => {
+	it('keys typed values by config key and leaves the rest missing', () => {
+		const values = readServiceInput(SERVICE_DEFINITIONS[ServiceKind.mint], {type: 'cdk', host: 'mint', port: null, mtls: false});
+		expect(values).toEqual(expect.objectContaining({type: 'cdk', rpc_host: 'mint', rpc_mtls: 'false'}));
+		expect(values.rpc_port).toBeUndefined();
+		expect(values.database).toBeUndefined();
+	});
+
+	it('drops fields the service lacks', () => {
+		expect(Object.keys(readServiceInput(SERVICE_DEFINITIONS[ServiceKind.bitcoin], {macaroon: 'x'}))).not.toContain('macaroon');
+	});
+
+	it.each([
+		[true, true],
+		[false, false],
+		[null, true],
+	])('turns typed mTLS %p into %p when every credential is given', (mtls, rpc_mtls) => {
+		const values = readServiceInput(SERVICE_DEFINITIONS[ServiceKind.mint], {ca: 'a', cert: 'c', key: 'k', mtls});
+		expect(normalizeServiceConfig(ServiceKind.mint, values).rpc_mtls).toBe(rpc_mtls);
+	});
+});
+
 describe('validateServiceConfig', () => {
 	const DOCKER_HINT =
 		' Host paths are not visible inside the container — set MINT_DATANAME (filename) and MINT_DATADIR (host directory) so the sqlite file is mounted automatically.';
@@ -117,20 +141,32 @@ describe('validateServiceConfig', () => {
 		expect(validate(ServiceKind.mint, {type: 'cdk'})).toBe('MINT_DATABASE not configured');
 	});
 
-	it('reports a missing sqlite file', () => {
-		expect(validate(ServiceKind.mint, {type: 'nutshell', database: '/data/mint.sqlite3'})).toBe(
-			'MINT_DATABASE file not found at "/data/mint.sqlite3".',
-		);
+	it.each([
+		'/data/mint.sqlite3',
+		'C:\\mint\\db.sqlite',
+		'postgresql//orchard:hunter2@db/mint',
+		'postgresql//db/mint?password=hunter2',
+		'host=db user=orchard password=hunter2 dbname=mint',
+	])('reports the missing file %s without quoting it, with the Docker hint inside a container', (database) => {
+		expect(validate(ServiceKind.mint, {type: 'nutshell', database})).toBe('MINT_DATABASE file not found.');
+		expect(validate(ServiceKind.mint, {type: 'cdk', database}, true)).toBe(`MINT_DATABASE file not found.${DOCKER_HINT}`);
 	});
 
-	it('adds the Docker hint to a missing sqlite file inside a container', () => {
-		expect(validate(ServiceKind.mint, {type: 'cdk', database: '/data/mint.sqlite3'}, true)).toBe(
-			`MINT_DATABASE file not found at "/data/mint.sqlite3".${DOCKER_HINT}`,
-		);
+	it.each([
+		'postgre://orchard:hunter2@db/mint',
+		'postgres:/orchard:hunter2@db/mint',
+		'pg:orchard:hunter2@db/mint',
+		'orchard:hunter2@db/mint',
+		' postgre://db/mint',
+		'Postgres://db/mint',
+	])('names the accepted schemes for the database %p without quoting it', (database) => {
+		const problem = 'Unknown MINT_DATABASE scheme — use postgres:// or postgresql://';
+		expect(validate(ServiceKind.mint, {type: 'cdk', database})).toBe(problem);
+		expect(validate(ServiceKind.mint, {type: 'cdk', database}, true)).toBe(problem);
 	});
 
-	it('accepts an existing sqlite file', () => {
-		expect(validate(ServiceKind.mint, {type: 'cdk', database: '/data/mint.sqlite3'}, false, true)).toBeNull();
+	it.each(['/data/mint.sqlite3', 'mint:db.sqlite3'])('accepts the existing sqlite file %s', (database) => {
+		expect(validate(ServiceKind.mint, {type: 'cdk', database}, false, true)).toBeNull();
 	});
 
 	it('does not look for a postgres database on disk', () => {
@@ -145,5 +181,19 @@ describe('validateServiceConfig', () => {
 			docker: false,
 		});
 		expect(error).toBe('<database> not configured');
+	});
+});
+
+describe('redactServiceUrlCredentials', () => {
+	it.each([
+		['found "postgre://orchard:hunter2@db/mint"', 'found "postgre://[redacted]@db/mint"'],
+		['found "postgre://orchard:hun/t@er 2@db/mint"', 'found "postgre://[redacted]@db/mint"'],
+		['a://orchard:hunter2@db and b://orchard:hunter2@db', 'a://[redacted]@db'],
+	])('replaces the credentials in %p', (text, redacted) => {
+		expect(redactServiceUrlCredentials(text)).toBe(redacted);
+	});
+
+	it.each(['found "/data/a@b.sqlite3"', 'use postgres:// or postgresql://'])('leaves %p as it is', (text) => {
+		expect(redactServiceUrlCredentials(text)).toBe(text);
 	});
 });

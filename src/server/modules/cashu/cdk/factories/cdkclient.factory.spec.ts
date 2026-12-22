@@ -4,9 +4,13 @@ import {expect} from '@jest/globals';
 jest.unstable_mockModule('#server/modules/grpc/factories/grpcclient.factory', () => ({createGrpcClient: jest.fn(() => 'CLIENT')}));
 
 const {createGrpcClient} = (await import('#server/modules/grpc/factories/grpcclient.factory')) as any;
-const {createCdkMintClient, createCdkWalletClient} = await import('./cdkclient.factory.js');
+const {createCdkMintClient, createCdkRpcMetadata, createCdkWalletClient} = await import('./cdkclient.factory.js');
 
 describe('cdk client factory', () => {
+	it('sends the protocol version cdk checks', () => {
+		expect(createCdkRpcMetadata().get('x-cdk-protocol-version')).toEqual(['1.0.0']);
+	});
+
 	it('builds the mint and wallet clients from their protos', () => {
 		expect(createCdkMintClient('CHANNEL' as any, '/orchard')).toBe('CLIENT');
 		expect(createGrpcClient).toHaveBeenLastCalledWith(

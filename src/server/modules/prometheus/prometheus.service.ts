@@ -15,12 +15,13 @@ export class PrometheusService {
 
 	/**
 	 * Scrapes a prometheus exporter endpoint and parses the response.
-	 * Aborts (and rejects) if the endpoint does not respond within SCRAPE_TIMEOUT_MS.
+	 * Aborts (and rejects) if the endpoint does not respond within the time limit.
 	 * @param {string} url - Full URL of the metrics endpoint (e.g. http://host:9090/metrics)
+	 * @param {number} timeout_ms - Time limit, SCRAPE_TIMEOUT_MS unless given
 	 * @returns {Promise<PromFamily[]>} Parsed metric families
 	 */
-	async scrapeMetrics(url: string): Promise<PromFamily[]> {
-		const response = await this.fetchService.fetchWithProxy(url, {method: 'GET', signal: AbortSignal.timeout(SCRAPE_TIMEOUT_MS)});
+	async scrapeMetrics(url: string, timeout_ms: number = SCRAPE_TIMEOUT_MS): Promise<PromFamily[]> {
+		const response = await this.fetchService.fetchWithProxy(url, {method: 'GET', signal: AbortSignal.timeout(timeout_ms)});
 		if (!response.ok) throw new Error(`Prometheus endpoint returned ${response.status} for ${url}`);
 		return parsePrometheusText(await response.text());
 	}

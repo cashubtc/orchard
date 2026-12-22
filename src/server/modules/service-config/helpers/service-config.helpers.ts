@@ -5,6 +5,7 @@ import {MintDatabaseType} from '#server/modules/cashu/mintdb/cashumintdb.enums';
 /* Native Dependencies */
 import {ServiceKind, ServiceSource} from '#server/modules/service-config/enums/service-config.enums';
 import {MINT_DATABASE_DOCKER_HINT, SERVICE_DEFINITIONS} from '#server/modules/service-config/constants/service-config.constants';
+import {SERVICE_REDACTED} from '#server/modules/service-config/constants/service-test.constants';
 import type {
 	ServiceConfig,
 	ServiceDefinition,
@@ -14,6 +15,10 @@ import type {
 	ServiceValidationOptions,
 	ServiceValues,
 } from '#server/modules/service-config/types/service-config.types';
+import type {ServiceInputValues} from '#server/modules/service-config/types/service-test.types';
+
+/** A leading scheme, or `://` anywhere; a single letter is a Windows drive */
+const MINT_DATABASE_SCHEME_REGEX = /^[a-z][a-z\d+.-]+:|:\/\//i;
 
 /** Env variable that carries one of a service's fields. */
 export function getServiceVariable(definition: ServiceDefinition, name: ServiceFieldName): string | undefined {
@@ -23,6 +28,11 @@ export function getServiceVariable(definition: ServiceDefinition, name: ServiceF
 /** Raw values of one service, keyed by config key. */
 export function readServiceValues(definition: ServiceDefinition, env: NodeJS.ProcessEnv): ServiceValues {
 	return Object.fromEntries(definition.fields.map((field) => [field.config, env[field.env]]));
+}
+
+/** Typed-in values of one service, keyed by config key; a field left out stays missing. */
+export function readServiceInput(definition: ServiceDefinition, input: ServiceInputValues): ServiceValues {
+	return Object.fromEntries(definition.fields.map((field) => [field.config, input[field.name]?.toString()]));
 }
 
 /** Derive dependent values; every source of raw values goes through here. */
@@ -62,15 +72,37 @@ export function findStrayServiceHosts(env: NodeJS.ProcessEnv): ServiceStrayHost[
 
 /** Why a normalized group cannot run, or null when it can or has no type. */
 export function validateServiceConfig(service: ServiceKind, group: ServiceConfig, options: ServiceValidationOptions): string | null {
-	const type = group.type;
-	if (!type) return null;
-	if (!SERVICE_DEFINITIONS[service].types.includes(String(type))) return `Invalid ${options.name('type')}: ${type}`;
-	if (service !== ServiceKind.mint) return null;
+	if (!group.type) return null;
+	const type_error = validateServiceType(service, group, options);
+	if (type_error || service !== ServiceKind.mint) return type_error;
+	return validateMintDatabase(group, options);
+}
+
+/** Why the type a group has cannot be used, or null when it can. */
+export function validateServiceType(
+	service: ServiceKind,
+	group: ServiceConfig,
+	options: Pick<ServiceValidationOptions, 'name'>,
+): string | null {
+	return SERVICE_DEFINITIONS[service].types.includes(String(group.type)) ? null : `Invalid ${options.name('type')}: ${group.type}`;
+}
+
+/** Why a mint group's database cannot be opened, never quoting it; null when it is a connection URL or an existing sqlite file. */
+export function validateMintDatabase(group: ServiceConfig, options: ServiceValidationOptions): string | null {
 	const database = group.database;
 	if (!database) return `${options.name('database')} not configured`;
 	if (group.database_type !== MintDatabaseType.sqlite || options.fileExists(String(database))) return null;
+	if (MINT_DATABASE_SCHEME_REGEX.test(String(database)))
+		return `Unknown ${options.name('database')} scheme — use postgres:// or postgresql://`;
 	const hint = options.docker ? MINT_DATABASE_DOCKER_HINT : '';
-	return `${options.name('database')} file not found at "${database}".${hint}`;
+	return `${options.name('database')} file not found.${hint}`;
+}
+
+/** The text with everything between a URL's `://` and the last @ replaced; unchanged without both. */
+export function redactServiceUrlCredentials(text: string): string {
+	const end = text.lastIndexOf('@');
+	if (end === -1) return text;
+	return text.slice(0, end).replace(/:\/\/.*/s, `://${SERVICE_REDACTED}`) + text.slice(end);
 }
 
 /** Postgres when the database is a connection URL, otherwise a sqlite file path. */

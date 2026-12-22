@@ -1,13 +1,21 @@
 /* Core Dependencies */
 import {expect} from '@jest/globals';
+import {type ExecutionContext, Logger} from '@nestjs/common';
+import {Reflector} from '@nestjs/core';
 import 'reflect-metadata';
 /* Application Dependencies */
+import {GqlAuthorizationGuard} from '#server/modules/auth/guards/authorization.guard';
+import {OrchardApiError} from '#server/modules/graphql/classes/orchard-error.class';
 import type {ServiceConfigService} from '#server/modules/service-config/service-config.service';
+import type {ServiceTestService} from '#server/modules/service-config/service-test.service';
 import {ServiceKind, ServiceSource} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceCheckOutcome, ServiceCheckTarget} from '#server/modules/service-config/enums/service-test.enums';
 import type {ServiceState} from '#server/modules/service-config/types/service-config.types';
+import type {ServiceCheckResult} from '#server/modules/service-config/types/service-test.types';
+import {UserRole} from '#server/modules/user/user.enums';
 /* Local Dependencies */
 import {ServiceConfigResolver} from './service-config.resolver.js';
-import {OrchardServiceStatus} from './service-config.model.js';
+import {OrchardServiceCheck, OrchardServiceStatus} from './service-config.model.js';
 
 describe('ServiceConfigResolver', () => {
 	const state: ServiceState = {
@@ -28,12 +36,37 @@ describe('ServiceConfigResolver', () => {
 		metrics: null,
 		error: 'Invalid BITCOIN_TYPE: knots',
 	};
+	const check: ServiceCheckResult = {
+		target: ServiceCheckTarget.rpc,
+		outcome: ServiceCheckOutcome.failed,
+		title: 'Access denied',
+		address: 'bitcoind:8332',
+		diagnostic: 'Bitcoin RPC getblockchaininfo: HTTP 401',
+		fields: ['user', 'password'],
+		name: null,
+		version: null,
+		network: null,
+		block_height: null,
+	};
 	const getStatus = jest.fn();
+	const test = jest.fn();
 	let resolver: ServiceConfigResolver;
+
+	/** Whether the real guard lets a role run the connection test */
+	function authorize(role: UserRole): boolean {
+		const context = {
+			getHandler: () => ServiceConfigResolver.prototype.service_connection_test,
+			getClass: () => ServiceConfigResolver,
+			getType: () => 'graphql',
+			getArgs: () => [{}, {}, {req: {user: {role}}}, {}],
+		} as unknown as ExecutionContext;
+		return new GqlAuthorizationGuard(new Reflector()).canActivate(context);
+	}
 
 	beforeEach(() => {
 		getStatus.mockReset();
-		resolver = new ServiceConfigResolver({getStatus} as unknown as ServiceConfigService);
+		test.mockReset();
+		resolver = new ServiceConfigResolver({getStatus} as unknown as ServiceConfigService, {test} as unknown as ServiceTestService);
 	});
 
 	it('returns each service status as a GraphQL model', () => {
@@ -51,5 +84,29 @@ describe('ServiceConfigResolver', () => {
 
 	it('is open to any authenticated user', () => {
 		expect(Reflect.getMetadata('roles', ServiceConfigResolver.prototype.service_status)).toBeUndefined();
+	});
+
+	it('returns each connection check as a GraphQL model', async () => {
+		test.mockResolvedValue([check]);
+		const values = {type: 'core', host: 'bitcoind'};
+		const result = await resolver.service_connection_test(ServiceKind.bitcoin, values);
+		expect(test).toHaveBeenCalledWith(ServiceKind.bitcoin, values);
+		expect(result[0]).toBeInstanceOf(OrchardServiceCheck);
+		expect({...result[0]}).toEqual(check);
+	});
+
+	it('keeps the tested values out of its log line', async () => {
+		const debug = jest.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
+		test.mockResolvedValue([]);
+		await resolver.service_connection_test(ServiceKind.bitcoin, {password: 'hunter2'});
+		expect(debug.mock.calls).toEqual([['MUTATION { service_connection_test }']]);
+		debug.mockRestore();
+	});
+
+	it('lets only an admin test a connection', () => {
+		expect(authorize(UserRole.ADMIN)).toBe(true);
+		Object.values(UserRole)
+			.filter((role) => role !== UserRole.ADMIN)
+			.forEach((role) => expect(() => authorize(role)).toThrow(OrchardApiError));
 	});
 });

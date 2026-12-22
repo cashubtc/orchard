@@ -6,6 +6,7 @@ import {EventEmitter2} from '@nestjs/event-emitter';
 import {Metadata, type ServiceError, status} from '@grpc/grpc-js';
 /* Application Dependencies */
 import {CdkService} from '#server/modules/cashu/cdk/cdk.service';
+import {createCdkRpcMetadata} from '#server/modules/cashu/cdk/factories/cdkclient.factory';
 import {NutshellService} from '#server/modules/cashu/nutshell/nutshell.service';
 import {OrchardErrorCode} from '#server/modules/error/error.types';
 import {MintType} from '#server/modules/cashu/cashu.enums';
@@ -65,7 +66,7 @@ export class CashuMintRpcService implements OnModuleInit {
 		if (this.type === 'cdk') {
 			this.grpc_client = this.cdkService.initializeGrpcClient();
 			this.grpc_wallet_client = this.cdkService.initializeWalletClient();
-			this.grpc_metadata.set('x-cdk-protocol-version', '1.0.0');
+			this.grpc_metadata = createCdkRpcMetadata();
 		}
 		if (this.type === 'nutshell') this.grpc_client = this.nutshellService.initializeGrpcClient();
 	}

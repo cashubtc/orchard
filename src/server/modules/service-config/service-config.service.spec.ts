@@ -17,6 +17,8 @@ import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service
 /* Local Dependencies */
 import {ServiceConfigService} from './service-config.service.js';
 
+const CREDENTIAL_URL = 'postgre://orchard:hunter2@db/mint';
+
 describe('ServiceConfigService', () => {
 	const original_env = process.env;
 	let warn: jest.SpiedFunction<Logger['warn']>;
@@ -165,9 +167,7 @@ describe('ServiceConfigService', () => {
 			const database = join(temp_dir, 'mint.sqlite3');
 			const service = createService({MINT_TYPE: 'cdk', MINT_DATABASE: database});
 			await service.apply(ServiceKind.mint);
-			expect(service.getStatus().find((state) => state.service === ServiceKind.mint)?.error).toBe(
-				`MINT_DATABASE file not found at "${database}".`,
-			);
+			expect(service.getStatus().find((state) => state.service === ServiceKind.mint)?.error).toBe('MINT_DATABASE file not found.');
 			writeFileSync(database, '');
 			await service.apply(ServiceKind.mint);
 			expect(service.getStatus().find((state) => state.service === ServiceKind.mint)).toEqual(
@@ -186,6 +186,28 @@ describe('ServiceConfigService', () => {
 			expect(service.getStatus().find((state) => state.service === ServiceKind.taproot_assets)).toEqual(
 				expect.objectContaining({enabled: false, source: ServiceSource.none, error: null}),
 			);
+		});
+
+		it.each([
+			[{MINT_DATABASE: 'postgre://orchard:hunter2@dbhost/dbname'}, 'Unknown MINT_DATABASE scheme — use postgres:// or postgresql://'],
+			[{MINT_DATABASE: 'postgres:/orchard:hunter2@dbhost/dbname'}, 'Unknown MINT_DATABASE scheme — use postgres:// or postgresql://'],
+			[{MINT_DATABASE: 'postgresql//orchard:hunter2@dbhost/dbname'}, 'MINT_DATABASE file not found.'],
+			[{MINT_DATABASE: 'postgresql//dbhost/dbname?password=hunter2'}, 'MINT_DATABASE file not found.'],
+			[{MINT_DATABASE: 'host=dbhost user=orchard password=hunter2 dbname=mint'}, 'MINT_DATABASE file not found.'],
+			[{MINT_DATABASE: '/nope/orchard.sqlite3'}, 'MINT_DATABASE file not found.'],
+			[{MINT_TYPE: CREDENTIAL_URL}, 'Invalid MINT_TYPE: postgre://[redacted]@db/mint'],
+		])('keeps the database and URL credentials out of the held-off error for %p', async (env, problem) => {
+			const others = (['log', 'debug', 'verbose'] as const).map((level) =>
+				jest.spyOn(Logger.prototype, level).mockImplementation(() => undefined),
+			);
+			const service = createService({MINT_TYPE: 'cdk', MINT_API: CREDENTIAL_URL, MINT_RPC_HOST: CREDENTIAL_URL, ...env});
+			await service.apply(ServiceKind.mint);
+			const status = service.getStatus();
+			const output = JSON.stringify([status, ...[warn, error, ...others].map((log) => log.mock.calls)]);
+			expect(status.find((state) => state.service === ServiceKind.mint)?.error).toBe(problem);
+			expect(error.mock.calls).toEqual([[problem]]);
+			['orchard', 'hunter2', 'dbhost', 'dbname', 'nope', 'password'].forEach((part) => expect(output).not.toContain(part));
+			others.forEach((log) => log.mockRestore());
 		});
 
 		it('stays quiet under SCHEMA_ONLY', async () => {

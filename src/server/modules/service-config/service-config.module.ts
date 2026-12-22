@@ -3,6 +3,9 @@ import {Module} from '@nestjs/common';
 
 /* Application Dependencies */
 import {MintMetricsModule} from '#server/modules/cashu/mintmetrics/mintmetrics.module';
+import {CredentialModule} from '#server/modules/credential/credential.module';
+import {FetchModule} from '#server/modules/fetch/fetch.module';
+import {PrometheusModule} from '#server/modules/prometheus/prometheus.module';
 
 /* Native Dependencies */
 import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
@@ -10,6 +13,7 @@ import {SERVICE_CONFIG_APPLIED} from '#server/modules/service-config/constants/s
 
 /* Local Dependencies */
 import {ServiceConfigService} from './service-config.service.js';
+import {ServiceTestService} from './service-test.service.js';
 
 /** Apply every service's config while providers resolve, so it lands before any lifecycle hook. */
 async function applyServiceConfigs(serviceConfigService: ServiceConfigService): Promise<boolean> {
@@ -18,8 +22,12 @@ async function applyServiceConfigs(serviceConfigService: ServiceConfigService): 
 }
 
 @Module({
-	imports: [MintMetricsModule],
-	providers: [ServiceConfigService, {provide: SERVICE_CONFIG_APPLIED, useFactory: applyServiceConfigs, inject: [ServiceConfigService]}],
-	exports: [ServiceConfigService],
+	imports: [MintMetricsModule, CredentialModule, FetchModule, PrometheusModule],
+	providers: [
+		ServiceConfigService,
+		ServiceTestService,
+		{provide: SERVICE_CONFIG_APPLIED, useFactory: applyServiceConfigs, inject: [ServiceConfigService]},
+	],
+	exports: [ServiceConfigService, ServiceTestService],
 })
 export class ServiceConfigModule {}

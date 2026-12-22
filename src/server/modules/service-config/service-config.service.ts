@@ -14,6 +14,7 @@ import {
 	getServiceVariable,
 	normalizeServiceConfig,
 	readServiceValues,
+	redactServiceUrlCredentials,
 	resolveServiceSource,
 	validateServiceConfig,
 } from '#server/modules/service-config/helpers/service-config.helpers';
@@ -70,11 +71,12 @@ export class ServiceConfigService {
 		const source = resolveServiceSource(definition, process.env);
 		const values = source === ServiceSource.environment ? readServiceValues(definition, process.env) : {};
 		const group = normalizeServiceConfig(service, values);
-		const error = validateServiceConfig(service, group, {
+		const problem = validateServiceConfig(service, group, {
 			name: (field) => getServiceVariable(definition, field) ?? field,
 			fileExists: existsSync,
 			docker: this.configService.get<boolean>('mode.docker') ?? false,
 		});
+		const error = problem && redactServiceUrlCredentials(problem);
 		this.writeGroup(definition.group, error ? normalizeServiceConfig(service, {}) : group);
 		this.sources[service] = source;
 		this.errors[service] = error;

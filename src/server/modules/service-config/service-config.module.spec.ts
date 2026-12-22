@@ -11,6 +11,7 @@ import {loadServiceGroupsFromEnv, normalizeServiceConfig} from '#server/modules/
 import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
 /* Local Dependencies */
 import {ServiceConfigModule} from './service-config.module.js';
+import {ServiceTestService} from './service-test.service.js';
 
 const ENV: NodeJS.ProcessEnv = {BITCOIN_TYPE: 'knots', BITCOIN_RPC_HOST: 'bitcoind', LIGHTNING_TYPE: 'lnd', LIGHTNING_RPC_HOST: 'lnd'};
 
@@ -77,6 +78,11 @@ describe('ServiceConfigModule', () => {
 		expect(module_ref.get(SERVICE_CONFIG_APPLIED)).toBe(true);
 		expect(seen).toHaveLength(2);
 		seen.forEach((groups) => expect(groups.bitcoin).toEqual(normalizeServiceConfig(ServiceKind.bitcoin, {})));
+	});
+
+	it('provides the connection test, which gives the reason a service is held off', async () => {
+		const [rpc] = await module_ref.get(ServiceTestService).test(ServiceKind.bitcoin);
+		expect(rpc).toEqual(expect.objectContaining({outcome: 'invalid', diagnostic: 'Invalid BITCOIN_TYPE: knots'}));
 	});
 
 	it('leaves a valid neighbour exactly as env loaded it', () => {
