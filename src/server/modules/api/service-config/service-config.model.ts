@@ -5,6 +5,12 @@ import {Field, Int, ObjectType} from '@nestjs/graphql';
 import {ServiceKind, ServiceSource} from '#server/modules/service-config/enums/service-config.enums';
 import {ServiceCheckOutcome, ServiceCheckTarget} from '#server/modules/service-config/enums/service-test.enums';
 import type {ServiceState} from '#server/modules/service-config/types/service-config.types';
+import type {
+	ServiceConnection,
+	ServiceConnectionChange,
+	ServiceConnectionField,
+	ServiceConnectionUpdate,
+} from '#server/modules/service-config/types/service-connection.types';
 import type {ServiceCheckResult} from '#server/modules/service-config/types/service-test.types';
 
 @ObjectType({description: 'Whether a service is on and who owns its connection; carries no connection values'})
@@ -84,5 +90,67 @@ export class OrchardServiceCheck {
 		this.version = result.version;
 		this.network = result.network;
 		this.block_height = result.block_height;
+	}
+}
+
+@ObjectType({description: 'One field of a service connection'})
+export class OrchardServiceConnectionField {
+	@Field(() => String, {description: 'Named as in ServiceConnectionInput'})
+	name: string;
+
+	@Field(() => String, {nullable: true, description: 'Bullets when hidden; null when unset or no longer decryptable'})
+	value: string | null;
+
+	@Field(() => Boolean, {description: 'Whether the value is masked; a credential given as a file path is not'})
+	hidden: boolean;
+
+	@Field(() => String, {nullable: true, description: 'Env variable that sets the field; null unless env owns the service'})
+	variable: string | null;
+
+	constructor(field: ServiceConnectionField) {
+		this.name = field.name;
+		this.value = field.value;
+		this.hidden = field.hidden;
+		this.variable = field.variable;
+	}
+}
+
+@ObjectType({description: 'Connection of a service as its owner has it, hidden values masked'})
+export class OrchardServiceConnection {
+	@Field(() => ServiceKind)
+	service: ServiceKind;
+
+	@Field(() => ServiceSource)
+	source: ServiceSource;
+
+	@Field(() => Boolean, {description: 'On/off switch of a stored connection; always on when env owns the service'})
+	enabled: boolean;
+
+	@Field(() => [OrchardServiceConnectionField])
+	fields: OrchardServiceConnectionField[];
+
+	constructor(connection: ServiceConnection) {
+		this.service = connection.service;
+		this.source = connection.source;
+		this.enabled = connection.enabled;
+		this.fields = connection.fields.map((field) => new OrchardServiceConnectionField(field));
+	}
+}
+
+@ObjectType({description: 'Result of updating a service connection'})
+export class OrchardServiceConnectionUpdate {
+	@Field(() => Boolean, {description: 'Whether the values were stored and applied'})
+	updated: boolean;
+
+	@Field(() => [OrchardServiceCheck], {description: 'Connection tests that decided it'})
+	checks: OrchardServiceCheck[];
+
+	/** For the event log only, so not a GraphQL field */
+	changes: ServiceConnectionChange[];
+
+	constructor(update: ServiceConnectionUpdate) {
+		this.updated = update.updated;
+		this.checks = update.checks.map((check) => new OrchardServiceCheck(check));
+		this.changes = update.changes;
 	}
 }

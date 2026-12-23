@@ -16,6 +16,9 @@ import {UserRole} from '#server/modules/user/user.enums';
 /* Local Dependencies */
 import {ServiceConfigResolver} from './service-config.resolver.js';
 import {OrchardServiceCheck, OrchardServiceStatus} from './service-config.model.js';
+import type {ApiServiceConfigService} from './service-config.service.js';
+
+type AdminOperation = 'service_connection_test' | 'service_connection_update' | 'service_connections';
 
 describe('ServiceConfigResolver', () => {
 	const state: ServiceState = {
@@ -50,12 +53,14 @@ describe('ServiceConfigResolver', () => {
 	};
 	const getStatus = jest.fn();
 	const test = jest.fn();
+	const getConnections = jest.fn();
+	const updateConnection = jest.fn();
 	let resolver: ServiceConfigResolver;
 
-	/** Whether the real guard lets a role run the connection test */
-	function authorize(role: UserRole): boolean {
+	/** Whether the real guard lets a role run an operation */
+	function authorize(role: UserRole, operation: AdminOperation): boolean {
 		const context = {
-			getHandler: () => ServiceConfigResolver.prototype.service_connection_test,
+			getHandler: () => ServiceConfigResolver.prototype[operation],
 			getClass: () => ServiceConfigResolver,
 			getType: () => 'graphql',
 			getArgs: () => [{}, {}, {req: {user: {role}}}, {}],
@@ -66,7 +71,13 @@ describe('ServiceConfigResolver', () => {
 	beforeEach(() => {
 		getStatus.mockReset();
 		test.mockReset();
-		resolver = new ServiceConfigResolver({getStatus} as unknown as ServiceConfigService, {test} as unknown as ServiceTestService);
+		getConnections.mockReset();
+		updateConnection.mockReset();
+		resolver = new ServiceConfigResolver(
+			{getStatus} as unknown as ServiceConfigService,
+			{test} as unknown as ServiceTestService,
+			{getConnections, updateConnection} as unknown as ApiServiceConfigService,
+		);
 	});
 
 	it('returns each service status as a GraphQL model', () => {
@@ -103,10 +114,22 @@ describe('ServiceConfigResolver', () => {
 		debug.mockRestore();
 	});
 
-	it('lets only an admin test a connection', () => {
-		expect(authorize(UserRole.ADMIN)).toBe(true);
-		Object.values(UserRole)
-			.filter((role) => role !== UserRole.ADMIN)
-			.forEach((role) => expect(() => authorize(role)).toThrow(OrchardApiError));
+	it('hands an update over and keeps its values out of the log line', async () => {
+		const debug = jest.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
+		const values = {type: 'core', password: 'hunter2'};
+		await resolver.service_connection_update(ServiceKind.bitcoin, values, true);
+		expect(updateConnection).toHaveBeenCalledWith('MUTATION { service_connection_update }', ServiceKind.bitcoin, values, true);
+		expect(debug.mock.calls).toEqual([['MUTATION { service_connection_update }']]);
+		debug.mockRestore();
 	});
+
+	it.each<AdminOperation>(['service_connection_test', 'service_connection_update', 'service_connections'])(
+		'lets only an admin run %s',
+		(operation) => {
+			expect(authorize(UserRole.ADMIN, operation)).toBe(true);
+			Object.values(UserRole)
+				.filter((role) => role !== UserRole.ADMIN)
+				.forEach((role) => expect(() => authorize(role, operation)).toThrow(OrchardApiError));
+		},
+	);
 });

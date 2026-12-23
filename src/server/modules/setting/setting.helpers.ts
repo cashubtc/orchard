@@ -43,22 +43,23 @@ export const getSettingSensitivity = (key: SettingKey): SettingSensitivity => {
  * @returns {boolean} True if the value should be treated as sensitive
  */
 export const isSettingSensitive = (key: SettingKey, value: string): boolean => {
-	const sensitivity = getSettingSensitivity(key);
+	return isValueSensitive(getSettingSensitivity(key), value);
+};
+
+/** Whether a value counts as sensitive at a sensitivity level. */
+export function isValueSensitive(sensitivity: SettingSensitivity, value: string): boolean {
 	if (sensitivity === SettingSensitivity.NONE) return false;
 	if (sensitivity === SettingSensitivity.ALWAYS) return true;
 	return !isFilePath(value);
-};
+}
 
 /**
- * Mask a sensitive value for display.
- * Shows last 4 characters preceded by bullet dots.
+ * Mask a sensitive value for display, showing none of it.
  * @param {string} value - The plaintext value to mask
- * @returns {string} The masked value
+ * @returns {string} Four bullets, or an empty string when there is no value
  */
 export const maskSensitiveValue = (value: string): string => {
-	if (!value) return '';
-	if (value.length <= 4) return '\u2022\u2022\u2022\u2022';
-	return '\u2022\u2022\u2022\u2022' + value.slice(-4);
+	return value ? '\u2022\u2022\u2022\u2022' : '';
 };
 
 /* *******************************************************

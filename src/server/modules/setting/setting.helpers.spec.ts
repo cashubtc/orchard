@@ -7,6 +7,7 @@ import {
 	isFilePath,
 	getSettingSensitivity,
 	isSettingSensitive,
+	isValueSensitive,
 	maskSensitiveValue,
 	validateSettingValue,
 	parseSettingValue,
@@ -94,6 +95,17 @@ describe('Setting Helpers', () => {
 		});
 	});
 
+	describe('isValueSensitive', () => {
+		it.each([
+			[SettingSensitivity.ALWAYS, '/etc/cert.pem', true],
+			[SettingSensitivity.CONTENT, '/etc/cert.pem', false],
+			[SettingSensitivity.CONTENT, '-----BEGIN CERTIFICATE-----', true],
+			[SettingSensitivity.NONE, '-----BEGIN CERTIFICATE-----', false],
+		])('should judge %s with value %s as %s', (sensitivity, value, expected) => {
+			expect(isValueSensitive(sensitivity, value)).toBe(expected);
+		});
+	});
+
 	/* *******************************************************
 		Masking
 	******************************************************** */
@@ -103,14 +115,8 @@ describe('Setting Helpers', () => {
 			expect(maskSensitiveValue('')).toBe('');
 		});
 
-		it('should mask short values completely', () => {
-			expect(maskSensitiveValue('abc')).toBe('\u2022\u2022\u2022\u2022');
-			expect(maskSensitiveValue('abcd')).toBe('\u2022\u2022\u2022\u2022');
-		});
-
-		it('should show last 4 characters for longer values', () => {
-			expect(maskSensitiveValue('sk-or-v1-abc123')).toBe('\u2022\u2022\u2022\u2022c123');
-			expect(maskSensitiveValue('12345')).toBe('\u2022\u2022\u2022\u20222345');
+		it.each(['abc', 'abcd', '12345', 'sk-or-v1-abc123'])('should show four bullets and nothing of %s', (value) => {
+			expect(maskSensitiveValue(value)).toBe('\u2022\u2022\u2022\u2022');
 		});
 	});
 

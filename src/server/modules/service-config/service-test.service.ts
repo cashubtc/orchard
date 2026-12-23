@@ -20,7 +20,7 @@ import {
 } from '#server/modules/service-config/constants/service-test.constants';
 import {ServiceKind, ServiceSource} from '#server/modules/service-config/enums/service-config.enums';
 import {ServiceCheckOutcome} from '#server/modules/service-config/enums/service-test.enums';
-import {getServiceVariable, normalizeServiceConfig, readServiceInput} from '#server/modules/service-config/helpers/service-config.helpers';
+import {getServiceFieldName, normalizeServiceConfig, readServiceInput} from '#server/modules/service-config/helpers/service-config.helpers';
 import {
 	classifyServiceFailure,
 	describeServiceError,
@@ -49,12 +49,13 @@ export class ServiceTestService {
 		const checks = ServiceCheck.list(service, input.config);
 		const config_error = values ? null : this.getConfigError(service);
 		if (config_error) return checks.map((check) => this.createInvalidResult(check, new ServiceFieldError(config_error, [])));
+		const is_env = this.serviceConfigService.getSource(service) === ServiceSource.environment;
 		const tools: ServiceCheckTools = {
 			fetch_service: this.fetchService,
 			credential_service: this.credentialService,
 			prometheus_service: this.prometheusService,
 			assets_dir: this.configService.get<string>('server.assets_dir'),
-			docker: this.configService.get<boolean>('mode.docker') ?? false,
+			docker: is_env && (this.configService.get<boolean>('mode.docker') ?? false),
 		};
 		return Promise.all(checks.map((check) => this.runCheck(check, input, tools)));
 	}
@@ -74,8 +75,8 @@ export class ServiceTestService {
 	private createConfiguredInput(service: ServiceKind): ServiceCheckInput {
 		const definition = SERVICE_DEFINITIONS[service];
 		const config = this.configService.get<ServiceConfig>(definition.group) ?? {};
-		const is_env = this.serviceConfigService.getSource(service) === ServiceSource.environment;
-		const name = (field: ServiceFieldName): string => (is_env && getServiceVariable(definition, field)) || SERVICE_FIELD_LABELS[field];
+		const source = this.serviceConfigService.getSource(service);
+		const name = (field: ServiceFieldName): string => getServiceFieldName(definition, field, source);
 		return new ServiceCheckInput(definition, config, this.credentialService, name, false);
 	}
 

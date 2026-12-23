@@ -3,16 +3,23 @@ import {expect} from '@jest/globals';
 import {Injectable, Logger, Module, type OnApplicationBootstrap, type OnModuleInit} from '@nestjs/common';
 import {ConfigModule, ConfigService} from '@nestjs/config';
 import {Test, type TestingModule} from '@nestjs/testing';
+import {TypeOrmModule} from '@nestjs/typeorm';
+/* Vendor Dependencies */
+import {DataSource, type DataSourceOptions} from 'typeorm';
 /* Application Dependencies */
 import {MintMetricsModule} from '#server/modules/cashu/mintmetrics/mintmetrics.module';
 import {MintMetricsService} from '#server/modules/cashu/mintmetrics/mintmetrics.service';
 import {SERVICE_CONFIG_APPLIED} from '#server/modules/service-config/constants/service-config.constants';
 import {loadServiceGroupsFromEnv, normalizeServiceConfig} from '#server/modules/service-config/helpers/service-config.helpers';
 import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {Setting} from '#server/modules/setting/setting.entity';
+import {SettingService} from '#server/modules/setting/setting.service';
 /* Local Dependencies */
 import {ServiceConfigModule} from './service-config.module.js';
 import {ServiceTestService} from './service-test.service.js';
 
+const SERVER = {server: {crypto_key: 'ab'.repeat(32)}};
+const MACAROON = '0201036c6e6402f801030a10';
 const ENV: NodeJS.ProcessEnv = {BITCOIN_TYPE: 'knots', BITCOIN_RPC_HOST: 'bitcoind', LIGHTNING_TYPE: 'lnd', LIGHTNING_RPC_HOST: 'lnd'};
 
 @Injectable()
@@ -31,8 +38,24 @@ class HookProbe implements OnModuleInit, OnApplicationBootstrap {
 
 	/** Capture the groups an integration would read in its hook. */
 	private record(): void {
-		this.seen.push({bitcoin: this.configService.get('bitcoin'), lightning: this.configService.get('lightning')});
+		this.seen.push({
+			bitcoin: this.configService.get('bitcoin'),
+			lightning: this.configService.get('lightning'),
+			taproot_assets: this.configService.get('taproot_assets'),
+		});
 	}
+}
+
+/** A database that already holds a tapd connection, its macaroon encrypted */
+async function createSeededDataSource(options: DataSourceOptions): Promise<DataSource> {
+	const data_source = await new DataSource(options).initialize();
+	const setting_service = new SettingService(data_source.getRepository(Setting), new ConfigService(SERVER));
+	await setting_service.writeValues([
+		{key: 'service.taproot_assets.enabled', value: 'true', sensitive: false},
+		{key: 'service.taproot_assets.type', value: 'tapd', sensitive: false},
+		{key: 'service.taproot_assets.macaroon', value: MACAROON, sensitive: true},
+	]);
+	return data_source;
 }
 
 @Module({providers: [HookProbe], exports: [HookProbe]})
@@ -55,7 +78,15 @@ describe('ServiceConfigModule', () => {
 		exit = jest.spyOn(process, 'exit').mockImplementation(() => undefined as never);
 		module_ref = await Test.createTestingModule({
 			imports: [
-				ConfigModule.forRoot({isGlobal: true, ignoreEnvFile: true, load: [() => loadServiceGroupsFromEnv(ENV)]}),
+				ConfigModule.forRoot({
+					isGlobal: true,
+					ignoreEnvFile: true,
+					load: [() => ({...SERVER, ...loadServiceGroupsFromEnv(ENV)})],
+				}),
+				TypeOrmModule.forRootAsync({
+					useFactory: () => ({type: 'better-sqlite3', database: ':memory:', synchronize: true, autoLoadEntities: true}),
+					dataSourceFactory: createSeededDataSource,
+				}),
 				HookProbeModule,
 				ServiceConfigModule,
 			],
@@ -78,6 +109,12 @@ describe('ServiceConfigModule', () => {
 		expect(module_ref.get(SERVICE_CONFIG_APPLIED)).toBe(true);
 		expect(seen).toHaveLength(2);
 		seen.forEach((groups) => expect(groups.bitcoin).toEqual(normalizeServiceConfig(ServiceKind.bitcoin, {})));
+	});
+
+	it('decrypts a stored connection before any lifecycle hook', () => {
+		module_ref
+			.get(HookProbe)
+			.seen.forEach((groups) => expect(groups.taproot_assets).toEqual(expect.objectContaining({type: 'tapd', macaroon: MACAROON})));
 	});
 
 	it('provides the connection test, which gives the reason a service is held off', async () => {

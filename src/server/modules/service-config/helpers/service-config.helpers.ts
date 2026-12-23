@@ -1,16 +1,20 @@
 /* Application Dependencies */
 import type {Config} from '#server/config/configuration.type';
 import {MintDatabaseType} from '#server/modules/cashu/mintdb/cashumintdb.enums';
+import {OrchardErrorCode} from '#server/modules/error/error.types';
+import {isValueSensitive, maskSensitiveValue} from '#server/modules/setting/setting.helpers';
 
 /* Native Dependencies */
 import {ServiceKind, ServiceSource} from '#server/modules/service-config/enums/service-config.enums';
 import {MINT_DATABASE_DOCKER_HINT, SERVICE_DEFINITIONS} from '#server/modules/service-config/constants/service-config.constants';
-import {SERVICE_REDACTED} from '#server/modules/service-config/constants/service-test.constants';
+import {SERVICE_FIELD_LABELS, SERVICE_REDACTED} from '#server/modules/service-config/constants/service-test.constants';
 import type {
 	ServiceConfig,
 	ServiceDefinition,
+	ServiceField,
 	ServiceFieldName,
 	ServiceGroup,
+	ServiceStored,
 	ServiceStrayHost,
 	ServiceValidationOptions,
 	ServiceValues,
@@ -25,14 +29,41 @@ export function getServiceVariable(definition: ServiceDefinition, name: ServiceF
 	return definition.fields.find((field) => field.name === name)?.env;
 }
 
+/** How messages name a field: by its env variable when env owns the service, otherwise by its label. */
+export function getServiceFieldName(definition: ServiceDefinition, name: ServiceFieldName, source: ServiceSource): string {
+	return (source === ServiceSource.environment && getServiceVariable(definition, name)) || SERVICE_FIELD_LABELS[name];
+}
+
+/** Settings row that stores one of a service's fields, or its on/off switch. */
+export function getServiceSettingKey(service: ServiceKind, name: ServiceFieldName | 'enabled'): string {
+	return `service.${service}.${name}`;
+}
+
+/** Whether a field's value is masked and encrypted at rest; an unset value has nothing to hide. */
+export function isServiceValueHidden(field: ServiceField, value: string | null | undefined): boolean {
+	return !!value && !!field.hidden && isValueSensitive(field.hidden, value);
+}
+
+/** A field's value as an admin sees it: masked when hidden, as typed otherwise, null when unset. */
+export function maskServiceValue(field: ServiceField, value: string | null | undefined): string | null {
+	if (!value) return null;
+	return isServiceValueHidden(field, value) ? maskSensitiveValue(value) : value;
+}
+
+/** A failed read or write of a stored connection, naming the database error but no value. */
+export function createServiceStorageError(service: ServiceKind, error: any): {code: OrchardErrorCode; details: string} {
+	const reason = error?.code ?? error?.message ?? error;
+	return {code: OrchardErrorCode.SettingError, details: `Stored ${service} connection unavailable (${reason}) — check orchard.db`};
+}
+
 /** Raw values of one service, keyed by config key. */
 export function readServiceValues(definition: ServiceDefinition, env: NodeJS.ProcessEnv): ServiceValues {
 	return Object.fromEntries(definition.fields.map((field) => [field.config, env[field.env]]));
 }
 
-/** Typed-in values of one service, keyed by config key; a field left out stays missing. */
-export function readServiceInput(definition: ServiceDefinition, input: ServiceInputValues): ServiceValues {
-	return Object.fromEntries(definition.fields.map((field) => [field.config, input[field.name]?.toString()]));
+/** Typed-in or stored values of one service, keyed by config key; a field left out or empty stays missing. */
+export function readServiceInput(definition: ServiceDefinition, input: ServiceInputValues | ServiceStored['values']): ServiceValues {
+	return Object.fromEntries(definition.fields.map((field) => [field.config, input[field.name]?.toString() || undefined]));
 }
 
 /** Derive dependent values; every source of raw values goes through here. */
@@ -54,19 +85,20 @@ export function loadServiceGroupsFromEnv(env: NodeJS.ProcessEnv): Pick<Config, S
 	return Object.fromEntries(groups) as Pick<Config, ServiceGroup>;
 }
 
-/** Who owns a service: env when its type variable is set, otherwise nobody until Orchard stores one. */
-export function resolveServiceSource(definition: ServiceDefinition, env: NodeJS.ProcessEnv): ServiceSource {
+/** Who owns a service: env when its type variable is set, otherwise Orchard when it stores a type. */
+export function resolveServiceSource(definition: ServiceDefinition, env: NodeJS.ProcessEnv, stored_type?: string | null): ServiceSource {
 	const type_variable = getServiceVariable(definition, 'type');
-	return type_variable && env[type_variable] ? ServiceSource.environment : ServiceSource.none;
+	if (type_variable && env[type_variable]) return ServiceSource.environment;
+	return stored_type ? ServiceSource.orchard : ServiceSource.none;
 }
 
-/** Services whose RPC host is set in env without their type, so env does not own them. */
+/** RPC host variables set in env without their type variable, so env does not own the service. */
 export function findStrayServiceHosts(env: NodeJS.ProcessEnv): ServiceStrayHost[] {
 	return Object.values(SERVICE_DEFINITIONS).flatMap((definition) => {
 		const host_variable = getServiceVariable(definition, 'host');
 		const type_variable = getServiceVariable(definition, 'type');
 		if (!host_variable || !type_variable || !env[host_variable] || env[type_variable]) return [];
-		return [{service: definition.service, host_variable, type_variable}];
+		return [{host_variable, type_variable}];
 	});
 }
 
