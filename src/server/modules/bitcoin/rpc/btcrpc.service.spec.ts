@@ -110,7 +110,25 @@ describe('BitcoinRpcService', () => {
 		});
 
 		it('learns the chain within a time limit', () => {
-			expect(coreService.makeRpcRequest).toHaveBeenCalledWith('getblockchaininfo', [], {timeout_ms: 10_000});
+			expect(coreService.makeRpcRequest).toHaveBeenCalledWith('getblockchaininfo', [], {strict: true, timeout_ms: 10_000});
+		});
+
+		it('warns with the reason when the node cannot be reached', async () => {
+			const warn_spy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+			coreService.makeRpcRequest.mockRejectedValueOnce(new Error('Bitcoin RPC getblockchaininfo: ECONNREFUSED'));
+			await serviceLifecycleService.restart(ServiceKind.bitcoin);
+			expect(warn_spy).toHaveBeenCalledWith('Failed to fetch chain info during init: Bitcoin RPC getblockchaininfo: ECONNREFUSED');
+			warn_spy.mockRestore();
+		});
+
+		it('looks up no chain and warns of nothing when no node is configured', async () => {
+			const warn_spy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+			configService.get.mockReturnValue(undefined);
+			coreService.makeRpcRequest.mockClear();
+			await serviceLifecycleService.restart(ServiceKind.bitcoin);
+			expect(coreService.makeRpcRequest).not.toHaveBeenCalled();
+			expect(warn_spy).not.toHaveBeenCalled();
+			warn_spy.mockRestore();
 		});
 
 		it('does not let a chain lookup from before a restart set the chain', async () => {
