@@ -452,7 +452,7 @@ registerEnumType(ServiceKind, {
 });
 registerEnumType(ServiceSource, {
 	name: 'ServiceSource',
-	description: 'Who owns a service connection, decided at boot',
+	description: 'Who owns a service connection',
 	valuesMap: {
 		environment: {description: 'Its *_TYPE env variable is set'},
 		orchard: {description: 'Stored in Orchard'},

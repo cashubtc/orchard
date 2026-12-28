@@ -1,12 +1,20 @@
 /* Core Dependencies */
 import {expect} from '@jest/globals';
+/* Application Dependencies */
+import {OrchardErrorCode} from '#server/modules/error/error.types';
 /* Native Dependencies */
 import {ServiceKind, ServiceSource} from '#server/modules/service-config/enums/service-config.enums';
 import {SERVICE_DEFINITIONS} from '#server/modules/service-config/constants/service-config.constants';
+import type {ServiceField} from '#server/modules/service-config/types/service-config.types';
 /* Local Dependencies */
 import {
+	createServiceStorageError,
 	findStrayServiceHosts,
+	getServiceFieldName,
+	getServiceSettingKey,
 	getServiceVariable,
+	isServiceValueHidden,
+	maskServiceValue,
 	normalizeServiceConfig,
 	readServiceInput,
 	readServiceValues,
@@ -42,6 +50,12 @@ describe('resolveServiceSource', () => {
 		expect(resolveServiceSource(SERVICE_DEFINITIONS[service], {[variable]: ''})).toBe(ServiceSource.none);
 	});
 
+	it.each(TYPE_VARIABLES)('%s is owned by Orchard when a type is stored and %s is unset', (service, variable, value) => {
+		expect(resolveServiceSource(SERVICE_DEFINITIONS[service], {}, value)).toBe(ServiceSource.orchard);
+		expect(resolveServiceSource(SERVICE_DEFINITIONS[service], {[variable]: value}, value)).toBe(ServiceSource.environment);
+		expect(resolveServiceSource(SERVICE_DEFINITIONS[service], {}, '')).toBe(ServiceSource.none);
+	});
+
 	it('ignores other services and non-type variables', () => {
 		const env = {BITCOIN_TYPE: 'core', MINT_DATABASE: '/data/mint.sqlite3', MINT_RPC_CA: '/secrets/ca'};
 		expect(resolveServiceSource(SERVICE_DEFINITIONS[ServiceKind.bitcoin], env)).toBe(ServiceSource.environment);
@@ -49,9 +63,69 @@ describe('resolveServiceSource', () => {
 	});
 });
 
+describe('getServiceSettingKey', () => {
+	it('names the row of a field and of the switch', () => {
+		expect(getServiceSettingKey(ServiceKind.taproot_assets, 'macaroon')).toBe('service.taproot_assets.macaroon');
+		expect(getServiceSettingKey(ServiceKind.mint, 'enabled')).toBe('service.mint.enabled');
+	});
+
+	it('leaves every service field room next to the switch', () => {
+		const names = Object.values(SERVICE_DEFINITIONS).flatMap(({fields}) => fields.map((field): string => field.name));
+		expect(names).not.toContain('enabled');
+	});
+});
+
+describe('getServiceFieldName', () => {
+	it('names the variable only when env owns the service', () => {
+		const definition = SERVICE_DEFINITIONS[ServiceKind.mint];
+		expect(getServiceFieldName(definition, 'database', ServiceSource.environment)).toBe('MINT_DATABASE');
+		expect(getServiceFieldName(definition, 'database', ServiceSource.orchard)).toBe('Database');
+	});
+});
+
+describe('maskServiceValue', () => {
+	const BULLETS = '\u2022\u2022\u2022\u2022';
+	const CONTENT_FIELDS = ['macaroon', 'cert', 'key', 'ca', 'database', 'database_ca', 'database_cert', 'database_key'];
+	const FIELDS = Object.values(SERVICE_DEFINITIONS).flatMap(({service, fields}) =>
+		fields.map((field): [ServiceKind, string, ServiceField] => [service, field.name, field]),
+	);
+
+	it.each(FIELDS)('hides %s %s by its rule', (_service, name, field) => {
+		const is_content = CONTENT_FIELDS.includes(name);
+		const is_hidden = is_content || name === 'password';
+		expect(isServiceValueHidden(field, 'content')).toBe(is_hidden);
+		expect(maskServiceValue(field, 'content')).toBe(is_hidden ? BULLETS : 'content');
+		expect(isServiceValueHidden(field, '/secrets/file')).toBe(name === 'password');
+		expect(maskServiceValue(field, '/secrets/file')).toBe(name === 'password' ? BULLETS : '/secrets/file');
+	});
+
+	it.each([undefined, null, ''])('has nothing to hide in %p', (value) => {
+		const password = SERVICE_DEFINITIONS[ServiceKind.bitcoin].fields.find((field) => field.name === 'password');
+		expect(isServiceValueHidden(password, value)).toBe(false);
+		expect(maskServiceValue(password, value)).toBeNull();
+	});
+
+	it('hides a postgres URL', () => {
+		const database = SERVICE_DEFINITIONS[ServiceKind.mint].fields.find((field) => field.name === 'database');
+		expect(maskServiceValue(database, 'postgres://u:hunter2@db/mint')).toBe(BULLETS);
+	});
+});
+
+describe('createServiceStorageError', () => {
+	it.each([
+		[Object.assign(new Error('disk I/O error'), {code: 'SQLITE_IOERR'}), 'SQLITE_IOERR'],
+		[new Error('no such table: settings'), 'no such table: settings'],
+	])('names the reason in %p', (error, reason) => {
+		expect(createServiceStorageError(ServiceKind.mint, error)).toEqual({
+			code: OrchardErrorCode.SettingError,
+			details: `Stored mint connection unavailable (${reason}) — check orchard.db`,
+		});
+	});
+});
+
 describe('findStrayServiceHosts', () => {
-	it.each(HOST_VARIABLES)('flags %s when %s is set without %s', (service, host_variable, type_variable) => {
-		expect(findStrayServiceHosts({[host_variable]: 'host'})).toEqual([{service, host_variable, type_variable}]);
+	it.each(HOST_VARIABLES)('flags %s when %s is set without %s', (_service, host_variable, type_variable) => {
+		expect(findStrayServiceHosts({[host_variable]: 'host'})).toEqual([{host_variable, type_variable}]);
 	});
 
 	it.each(HOST_VARIABLES)('stays silent for %s when its type is also set', (_service, host_variable, type_variable) => {

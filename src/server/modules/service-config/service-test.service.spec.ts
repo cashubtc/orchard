@@ -457,6 +457,18 @@ describe('ServiceTestService', () => {
 			);
 		});
 
+		it.each([
+			[ServiceSource.environment, true],
+			[ServiceSource.orchard, false],
+		])('explains Docker paths for a mint %s owns: %s', async (source, is_explained) => {
+			const cashu = normalizeServiceConfig(ServiceKind.mint, {type: 'cdk', database: join(temp_dir, 'missing.sqlite3')});
+			service_config_service.getSource.mockReturnValue(source);
+			const results = await createService({cashu, mode: {docker: true}}).test(ServiceKind.mint);
+			const database = results.find((result) => result.target === 'database');
+			expect(database.diagnostic).toContain('file not found.');
+			expect(database.diagnostic.includes('MINT_DATANAME')).toBe(is_explained);
+		});
+
 		it('lets pg find the password as the running service does', async () => {
 			const cashu = normalizeServiceConfig(ServiceKind.mint, {type: 'nutshell', database: 'postgres://u@db/mint'});
 			postgres.password = 'from-env';

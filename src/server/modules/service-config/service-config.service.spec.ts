@@ -13,17 +13,29 @@ import type {MintMetrics} from '#server/modules/cashu/mintmetrics/mintmetrics.en
 import type {PrometheusService} from '#server/modules/prometheus/prometheus.service';
 import {loadServiceGroupsFromEnv, normalizeServiceConfig} from '#server/modules/service-config/helpers/service-config.helpers';
 import {ServiceKind, ServiceSource} from '#server/modules/service-config/enums/service-config.enums';
+import type {ServiceState} from '#server/modules/service-config/types/service-config.types';
 import {ServiceLifecycleService} from '#server/modules/service-lifecycle/service-lifecycle.service';
+import type {SettingService} from '#server/modules/setting/setting.service';
 /* Local Dependencies */
 import {ServiceConfigService} from './service-config.service.js';
 
 const CREDENTIAL_URL = 'postgre://orchard:hunter2@db/mint';
+const BITCOIN_ROWS = {
+	'service.bitcoin.enabled': 'true',
+	'service.bitcoin.type': 'core',
+	'service.bitcoin.host': 'bitcoind',
+	'service.bitcoin.port': '8332',
+	'service.bitcoin.user': 'orchard',
+	'service.bitcoin.password': 'hunter2',
+};
 
 describe('ServiceConfigService', () => {
 	const original_env = process.env;
 	let warn: jest.SpiedFunction<Logger['warn']>;
 	let error: jest.SpiedFunction<Logger['error']>;
 	let config_service: ConfigService;
+	let rows: Record<string, string | null>;
+	const readValues = jest.fn();
 
 	/** Build the service the way boot does: config groups and sources from the same env. */
 	function createService(env: NodeJS.ProcessEnv, mode: Record<string, boolean> = {}): ServiceConfigService {
@@ -35,7 +47,7 @@ describe('ServiceConfigService', () => {
 			config_service,
 			new ServiceLifecycleService(),
 		);
-		return new ServiceConfigService(config_service, mint_metrics_service);
+		return new ServiceConfigService(config_service, mint_metrics_service, {readValues} as unknown as SettingService);
 	}
 
 	/** Build the service and apply every service, as the module's provider does at boot. */
@@ -46,6 +58,11 @@ describe('ServiceConfigService', () => {
 	}
 
 	beforeEach(() => {
+		rows = {};
+		readValues.mockReset();
+		readValues.mockImplementation(async (keys: string[]) =>
+			Object.fromEntries(keys.map((key) => [key, rows[key] === undefined ? '' : rows[key]])),
+		);
 		warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
 		error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
 	});
@@ -214,6 +231,82 @@ describe('ServiceConfigService', () => {
 			const service = createService({LIGHTNING_TYPE: 'eclair'}, {schema_only: true});
 			await service.apply(ServiceKind.lightning);
 			expect(error).not.toHaveBeenCalled();
+		});
+
+		it('reads nothing from storage under SCHEMA_ONLY', async () => {
+			rows = BITCOIN_ROWS;
+			const service = createService({}, {schema_only: true});
+			await service.apply(ServiceKind.bitcoin);
+			expect(readValues).not.toHaveBeenCalled();
+			expect(service.getSource(ServiceKind.bitcoin)).toBe(ServiceSource.none);
+		});
+	});
+
+	describe('stored connection', () => {
+		/** The state of one service after applying it */
+		async function applyStored(kind: ServiceKind, env: NodeJS.ProcessEnv = {}, mode?: Record<string, boolean>): Promise<ServiceState> {
+			const service = createService(env, mode);
+			await service.apply(kind);
+			return service.getStatus().find((state) => state.service === kind);
+		}
+
+		it('runs an Orchard-owned service on its stored values, kept out of process.env and the logs', async () => {
+			const others = (['log', 'debug'] as const).map((level) =>
+				jest.spyOn(Logger.prototype, level).mockImplementation(() => undefined),
+			);
+			rows = BITCOIN_ROWS;
+			const state = await applyStored(ServiceKind.bitcoin);
+			expect(state).toEqual(expect.objectContaining({enabled: true, type: 'core', source: ServiceSource.orchard, error: null}));
+			expect(config_service.get('bitcoin')).toEqual({type: 'core', host: 'bitcoind', port: '8332', user: 'orchard', pass: 'hunter2'});
+			expect(process.env).toEqual({});
+			[warn, error, ...others].forEach((log) => expect(log).not.toHaveBeenCalled());
+			others.forEach((log) => log.mockRestore());
+		});
+
+		it('leaves everything to env once its type is set, without reading or blending the stored copy', async () => {
+			rows = BITCOIN_ROWS;
+			const state = await applyStored(ServiceKind.bitcoin, {BITCOIN_TYPE: 'core', BITCOIN_RPC_HOST: 'from-env'});
+			expect(state.source).toBe(ServiceSource.environment);
+			expect(readValues).not.toHaveBeenCalled();
+			expect(config_service.get('bitcoin')).toEqual({type: 'core', host: 'from-env'});
+		});
+
+		it('never fills a stored connection in from env', async () => {
+			rows = {...BITCOIN_ROWS, 'service.bitcoin.host': ''};
+			await applyStored(ServiceKind.bitcoin, {BITCOIN_RPC_HOST: 'from-env'});
+			expect(config_service.get('bitcoin.host')).toBeUndefined();
+		});
+
+		it.each(['false', ''])('stays off without an error when its switch is %p', async (enabled) => {
+			rows = {...BITCOIN_ROWS, 'service.bitcoin.enabled': enabled, 'service.bitcoin.password': null};
+			const state = await applyStored(ServiceKind.bitcoin);
+			expect(state).toEqual(expect.objectContaining({enabled: false, type: null, source: ServiceSource.orchard, error: null}));
+			expect(config_service.get('bitcoin')).toEqual({});
+		});
+
+		it.each([
+			[{'service.mint.type': 'knots'}, 'Invalid Service type: knots'],
+			[{'service.mint.database': ''}, 'Database not configured'],
+			[{'service.mint.database': '/nope/orchard.sqlite3'}, 'Database file not found.'],
+			[{'service.mint.database_key': null}, 'Stored Database client key cannot be decrypted — enter it again'],
+		])('holds it off naming the field, not a variable, for %p', async (changed, problem) => {
+			rows = {'service.mint.enabled': 'true', 'service.mint.type': 'cdk', 'service.mint.database': 'postgres://db', ...changed};
+			const state = await applyStored(ServiceKind.mint, {}, {docker: true});
+			expect(state).toEqual(expect.objectContaining({enabled: false, source: ServiceSource.orchard, error: problem}));
+			expect(config_service.get('cashu')).toEqual(normalizeServiceConfig(ServiceKind.mint, {}));
+			expect(error.mock.calls).toEqual([[`mint: ${problem}`]]);
+		});
+
+		it('holds the service off when storage cannot be read, and nothing else', async () => {
+			readValues.mockRejectedValue(Object.assign(new Error('malformed'), {code: 'SQLITE_CORRUPT'}));
+			const problem = 'Stored bitcoin connection unavailable (SQLITE_CORRUPT) — check orchard.db';
+			const service = createService({LIGHTNING_TYPE: 'lnd'});
+			await service.apply(ServiceKind.bitcoin);
+			await service.apply(ServiceKind.lightning);
+			const [bitcoin, lightning] = service.getStatus();
+			expect(bitcoin).toEqual(expect.objectContaining({enabled: false, error: problem}));
+			expect(lightning).toEqual(expect.objectContaining({enabled: true, error: null}));
+			expect(error.mock.calls).toEqual([[`bitcoin: ${problem}`]]);
 		});
 	});
 });

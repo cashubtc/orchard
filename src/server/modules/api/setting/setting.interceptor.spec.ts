@@ -271,8 +271,8 @@ describe('SettingInterceptor', () => {
 					details: [
 						expect.objectContaining({
 							field: SettingKey.AI_OPENROUTER_KEY,
-							old_value: '\u2022\u2022\u2022\u2022cret',
-							new_value: '\u2022\u2022\u2022\u2022cret',
+							old_value: '\u2022\u2022\u2022\u2022',
+							new_value: '\u2022\u2022\u2022\u2022',
 							status: EventLogDetailStatus.SUCCESS,
 						}),
 					],

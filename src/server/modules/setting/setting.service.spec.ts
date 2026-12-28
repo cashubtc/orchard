@@ -3,8 +3,9 @@ import {Test, TestingModule} from '@nestjs/testing';
 import {expect} from '@jest/globals';
 import {getRepositoryToken} from '@nestjs/typeorm';
 import {ConfigService} from '@nestjs/config';
+import {Logger} from '@nestjs/common';
 /* Vendor Dependencies */
-import {Repository} from 'typeorm';
+import {DataSource, Repository} from 'typeorm';
 /* Local Dependencies */
 import {SettingService} from './setting.service.js';
 import {Setting} from './setting.entity.js';
@@ -394,6 +395,22 @@ describe('SettingService', () => {
 	******************************************************** */
 
 	describe('encryption', () => {
+		it('should skip encryption setup in schema-only mode', () => {
+			// arrange
+			const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+			mock_config_service.get.mockReturnValue(undefined);
+			process.env.SCHEMA_ONLY = 'true';
+
+			// act
+			const schema_service = new SettingService(mock_repository, mock_config_service as unknown as ConfigService);
+			delete process.env.SCHEMA_ONLY;
+
+			// assert
+			expect(schema_service).toBeDefined();
+			expect(warn).not.toHaveBeenCalled();
+			warn.mockRestore();
+		});
+
 		it('should encrypt sensitive settings on write', async () => {
 			// arrange
 			const sensitive_setting = {
@@ -482,7 +499,7 @@ describe('SettingService', () => {
 				if (key === 'server.setup_key') return undefined;
 				return undefined;
 			});
-			await service.onModuleInit();
+			service = new SettingService(mock_repository, mock_config_service as unknown as ConfigService);
 			const encrypted_with_old_key = {
 				key: SettingKey.AI_OPENROUTER_KEY,
 				value: 'enc:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA==:AAAA',
@@ -501,7 +518,7 @@ describe('SettingService', () => {
 		it('should skip encryption when crypto_key is not configured', async () => {
 			// arrange
 			mock_config_service.get.mockImplementation(() => undefined);
-			await service.onModuleInit();
+			service = new SettingService(mock_repository, mock_config_service as unknown as ConfigService);
 			const sensitive_setting = {
 				key: SettingKey.AI_OPENROUTER_KEY,
 				value: '',
@@ -517,6 +534,84 @@ describe('SettingService', () => {
 			// assert - stored as plaintext
 			const saved = mock_repository.save.mock.calls[mock_repository.save.mock.calls.length - 1][0];
 			expect(saved.value).toBe('sk-or-v1-plaintext');
+		});
+	});
+
+	/* *******************************************************
+		Values By Key
+	******************************************************** */
+
+	describe('values by key', () => {
+		const VISIBLE = {key: 'group.visible', value: '/secrets/file', sensitive: false};
+		const SECRET = {key: 'group.secret', value: 'hunter2', sensitive: true};
+		let data_source: DataSource;
+
+		/** A service over the real table, before any lifecycle hook */
+		function createStoredService(crypto_key?: string): SettingService {
+			const config_service = new ConfigService({server: {crypto_key}});
+			return new SettingService(data_source.getRepository(Setting), config_service);
+		}
+
+		/** A row as the database has it */
+		async function getRawValue(key: string): Promise<string | undefined> {
+			return (await data_source.getRepository(Setting).findOneBy({key: key as SettingKey}))?.value;
+		}
+
+		beforeEach(async () => {
+			data_source = new DataSource({type: 'better-sqlite3', database: ':memory:', entities: [Setting], synchronize: true});
+			await data_source.initialize();
+		});
+
+		afterEach(async () => {
+			await data_source.destroy();
+		});
+
+		it('should create missing rows and encrypt only the sensitive ones', async () => {
+			await createStoredService(test_crypto_key).writeValues([VISIBLE, SECRET]);
+			expect(await getRawValue(VISIBLE.key)).toBe(VISIBLE.value);
+			expect(isEncrypted(await getRawValue(SECRET.key))).toBe(true);
+		});
+
+		it('should read values back decrypted without a lifecycle hook, missing rows as empty', async () => {
+			await createStoredService(test_crypto_key).writeValues([VISIBLE, SECRET]);
+			const values = await createStoredService(test_crypto_key).readValues([VISIBLE.key, SECRET.key, 'group.missing']);
+			expect(values).toEqual({[VISIBLE.key]: VISIBLE.value, [SECRET.key]: SECRET.value, 'group.missing': ''});
+		});
+
+		it('should replace an existing value and leave an empty one unencrypted', async () => {
+			const stored_service = createStoredService(test_crypto_key);
+			await stored_service.writeValues([SECRET]);
+			await stored_service.writeValues([{...SECRET, value: ''}]);
+			expect(await getRawValue(SECRET.key)).toBe('');
+		});
+
+		it.each([
+			['another key', 'cd'.repeat(32)],
+			['no key', undefined],
+		])('should read a value encrypted before the server had %s as null', async (_label, crypto_key) => {
+			await createStoredService(test_crypto_key).writeValues([VISIBLE, SECRET]);
+			const values = await createStoredService(crypto_key).readValues([VISIBLE.key, SECRET.key]);
+			expect(values).toEqual({[VISIBLE.key]: VISIBLE.value, [SECRET.key]: null});
+		});
+
+		it('should write nothing when one row fails', async () => {
+			const broken = {...SECRET, value: null};
+			await expect(createStoredService(test_crypto_key).writeValues([VISIBLE, broken])).rejects.toThrow();
+			expect(await getRawValue(VISIBLE.key)).toBeUndefined();
+		});
+
+		it('should log the keys and never a value', async () => {
+			const debug = jest.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
+			await createStoredService(test_crypto_key).writeValues([VISIBLE, SECRET]);
+			expect(debug).toHaveBeenCalledWith('Stored settings: group.visible, group.secret');
+			expect(JSON.stringify(debug.mock.calls)).not.toContain(SECRET.value);
+			debug.mockRestore();
+		});
+
+		it('should keep keys outside SettingKey out of getSettings', async () => {
+			const stored_service = createStoredService(test_crypto_key);
+			await stored_service.writeValues([VISIBLE, {key: SettingKey.AI_VENDOR, value: 'ollama', sensitive: false}]);
+			expect((await stored_service.getSettings()).map((setting) => setting.key)).toEqual([SettingKey.AI_VENDOR]);
 		});
 	});
 

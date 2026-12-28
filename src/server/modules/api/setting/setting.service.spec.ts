@@ -221,7 +221,7 @@ describe('ApiSettingService', () => {
 			const result = await apiSettingService.getSettings('TEST_TAG');
 
 			// assert
-			expect(result[0].value).toBe('\u2022\u2022\u2022\u2022c123');
+			expect(result[0].value).toBe('\u2022\u2022\u2022\u2022');
 			expect(result[0].is_sensitive).toBe(true);
 		});
 
@@ -251,7 +251,7 @@ describe('ApiSettingService', () => {
 			const result = await apiSettingService.updateSettings('TAG', [SettingKey.MESSAGES_TELEGRAM_BOT_TOKEN], ['123456:ABC-DEF']);
 
 			// assert
-			expect(result[0].value).toBe('\u2022\u2022\u2022\u2022-DEF');
+			expect(result[0].value).toBe('\u2022\u2022\u2022\u2022');
 			expect(result[0].is_sensitive).toBe(true);
 		});
 
