@@ -44,9 +44,9 @@ describe('ServiceConnectionService', () => {
 	let logs: jest.SpiedFunction<any>[];
 
 	/** Boot on the database as it stands, the way the module does */
-	async function boot(env: NodeJS.ProcessEnv = {}): Promise<void> {
+	async function boot(env: NodeJS.ProcessEnv = {}, crypto_key = 'ab'.repeat(32)): Promise<void> {
 		process.env = env;
-		config_service = new ConfigService({server: {crypto_key: 'ab'.repeat(32)}, mode: {}, ...loadServiceGroupsFromEnv(env)});
+		config_service = new ConfigService({server: {crypto_key}, mode: {}, ...loadServiceGroupsFromEnv(env)});
 		setting_service = new SettingService(data_source.getRepository(Setting), config_service);
 		const mint_metrics_service = {isEnabled: () => false} as unknown as MintMetricsService;
 		service_config_service = new ServiceConfigService(config_service, mint_metrics_service, setting_service);
@@ -236,21 +236,114 @@ describe('ServiceConnectionService', () => {
 			expect(restart).not.toHaveBeenCalled();
 		});
 
-		it('fills nothing in from storage and keeps a service that was turned off that way', async () => {
+		it.each([
+			['the type given', {type: 'core', port: '18443', user: ''}],
+			['the type left out', {port: '18443', user: '', password: null}],
+		])('keeps what is left out, clears what is empty and tests what it stores, with %s', async (_name, values) => {
 			answerChecks(ServiceCheckOutcome.connected);
 			await service.update(ServiceKind.bitcoin, BITCOIN, false);
-			await setting_service.writeValues([{key: 'service.bitcoin.enabled', value: 'false', sensitive: false}]);
-			await service.update(ServiceKind.bitcoin, {type: 'core', host: 'other'}, false);
+			const {changes} = await service.update(ServiceKind.bitcoin, values, false);
+			expect(test).toHaveBeenLastCalledWith(ServiceKind.bitcoin, {...BITCOIN, port: '18443', user: ''});
+			expect(config_service.get('bitcoin')).toEqual({...BITCOIN_GROUP, port: '18443', user: undefined});
+			expect(changes).toEqual([
+				{key: 'service.bitcoin.port', old_value: '8332', new_value: '18443'},
+				{key: 'service.bitcoin.user', old_value: 'orchard', new_value: null},
+			]);
+		});
+
+		it('keeps a stored mTLS choice that is left out', async () => {
+			answerChecks(ServiceCheckOutcome.connected);
+			await service.update(ServiceKind.mint, {type: 'cdk', mtls: false, database: DATABASE}, false);
+			const {changes} = await service.update(ServiceKind.mint, {host: 'mint'}, false);
+			expect(changes).toEqual([{key: 'service.mint.host', old_value: null, new_value: 'mint'}]);
+			expect(await getRows()).toEqual(expect.objectContaining({'service.mint.mtls': 'false'}));
+		});
+
+		it('starts a changed type from the typed values alone', async () => {
+			answerChecks(ServiceCheckOutcome.connected);
+			await service.update(ServiceKind.lightning, {type: 'lnd', host: 'lnd', port: '10009', macaroon: MACAROON}, false);
+			const {changes} = await service.update(ServiceKind.lightning, {type: 'cln', host: 'cln'}, false);
+			const typed = {type: 'cln', host: 'cln', port: '', macaroon: '', cert: '', key: '', ca: ''};
+			expect(test).toHaveBeenLastCalledWith(ServiceKind.lightning, typed);
+			expect(await getRows()).toEqual(expect.objectContaining({'service.lightning.port': '', 'service.lightning.macaroon': ''}));
+			expect(changes).toContainEqual({key: 'service.lightning.macaroon', old_value: BULLETS, new_value: null});
+		});
+
+		it('counts a value it can no longer decrypt as empty, so the checks ask for it', async () => {
+			answerChecks(ServiceCheckOutcome.connected);
+			await service.update(ServiceKind.bitcoin, BITCOIN, false);
+			await boot({}, 'cd'.repeat(32));
+			const {updated, checks} = await service.update(ServiceKind.bitcoin, {port: '18443'}, true);
+			expect(test).toHaveBeenLastCalledWith(ServiceKind.bitcoin, {...BITCOIN, port: '18443', password: ''});
+			expect(updated).toBe(false);
+			expect(checks).toEqual([
+				expect.objectContaining({outcome: ServiceCheckOutcome.invalid, diagnostic: 'RPC password is required'}),
+			]);
+		});
+
+		it('stores an update while the service is off and leaves it off', async () => {
+			answerChecks(ServiceCheckOutcome.connected);
+			await service.update(ServiceKind.bitcoin, BITCOIN, false);
+			await service.updateEnabled(ServiceKind.bitcoin, false);
+			await service.update(ServiceKind.bitcoin, {host: 'other'}, false);
 			const {source, enabled, values} = await getConnection(ServiceKind.bitcoin);
 			expect({source, enabled}).toEqual({source: ServiceSource.orchard, enabled: false});
-			expect(values).toEqual({type: 'core', host: 'other', port: null, user: null, password: null});
+			expect(values).toEqual({...BITCOIN, host: 'other', password: BULLETS});
 			expect(config_service.get('bitcoin')).toEqual({});
+		});
+
+		it('refuses to empty the connection of a service that is on', async () => {
+			answerChecks(ServiceCheckOutcome.connected);
+			await service.update(ServiceKind.bitcoin, BITCOIN, false);
+			const rows = await getRows();
+			await expect(service.update(ServiceKind.bitcoin, {type: ''}, true)).rejects.toEqual({
+				code: OrchardErrorCode.SettingError,
+				details: 'Service is on — turn it off before emptying its connection',
+			});
+			expect(test).toHaveBeenCalledTimes(1);
+			expect(await getRows()).toEqual(rows);
+		});
+
+		it('empties the connection of a service that is off, untested, and turns it on with the next one', async () => {
+			answerChecks(ServiceCheckOutcome.connected);
+			await service.update(ServiceKind.bitcoin, BITCOIN, false);
+			await service.updateEnabled(ServiceKind.bitcoin, false);
+			const emptied = await service.update(ServiceKind.bitcoin, {type: '', host: '', port: '', user: '', password: ''}, false);
+			expect(emptied).toEqual({
+				updated: true,
+				checks: [],
+				changes: [
+					{key: 'service.bitcoin.type', old_value: 'core', new_value: null},
+					{key: 'service.bitcoin.host', old_value: 'bitcoind', new_value: null},
+					{key: 'service.bitcoin.port', old_value: '8332', new_value: null},
+					{key: 'service.bitcoin.user', old_value: 'orchard', new_value: null},
+					{key: 'service.bitcoin.password', old_value: BULLETS, new_value: null},
+				],
+			});
+			expect(test).toHaveBeenCalledTimes(1);
+			expect(await getRows()).toEqual({
+				'service.bitcoin.enabled': 'false',
+				'service.bitcoin.type': '',
+				'service.bitcoin.host': '',
+				'service.bitcoin.port': '',
+				'service.bitcoin.user': '',
+				'service.bitcoin.password': '',
+			});
+			expect(service_config_service.getSource(ServiceKind.bitcoin)).toBe(ServiceSource.none);
+			await service.update(ServiceKind.bitcoin, BITCOIN, false);
+			expect(config_service.get('bitcoin')).toEqual(BITCOIN_GROUP);
+		});
+
+		it('leaves a partly empty update to the checks', async () => {
+			const {updated, checks} = await service.update(ServiceKind.bitcoin, {host: 'bitcoind'}, true);
+			expect(updated).toBe(false);
+			expect(checks).toEqual([expect.objectContaining({outcome: ServiceCheckOutcome.invalid})]);
 		});
 
 		it('lists only what changed, hidden values masked', async () => {
 			answerChecks(ServiceCheckOutcome.connected);
 			const first = await service.update(ServiceKind.bitcoin, BITCOIN, false);
-			const second = await service.update(ServiceKind.bitcoin, {...BITCOIN, user: null, password: 'other-password'}, false);
+			const second = await service.update(ServiceKind.bitcoin, {...BITCOIN, user: '', password: 'other-password'}, false);
 			expect(first.changes).toEqual([
 				{key: 'service.bitcoin.type', old_value: null, new_value: 'core'},
 				{key: 'service.bitcoin.host', old_value: null, new_value: 'bitcoind'},
@@ -286,6 +379,115 @@ describe('ServiceConnectionService', () => {
 			const results = await Promise.allSettled(updates);
 			expect(results.map((result) => result.status)).toEqual(['rejected', 'fulfilled', 'fulfilled']);
 			expect(steps).toEqual(['test first', 'test second', 'restart bitcoin', 'test third', 'restart bitcoin']);
+		});
+	});
+
+	describe('test', () => {
+		it('tests the values an update would store, and stores nothing', async () => {
+			answerChecks(ServiceCheckOutcome.connected);
+			await service.update(ServiceKind.bitcoin, BITCOIN, false);
+			const rows = await getRows();
+			const checks = await service.test(ServiceKind.bitcoin, {host: 'other', user: ''});
+			expect(checks).toEqual([{outcome: ServiceCheckOutcome.connected}]);
+			expect(test).toHaveBeenLastCalledWith(ServiceKind.bitcoin, {...BITCOIN, host: 'other', user: ''});
+			expect(await getRows()).toEqual(rows);
+		});
+
+		it('tests the service as configured when no values are given', async () => {
+			answerChecks(ServiceCheckOutcome.connected);
+			await service.update(ServiceKind.bitcoin, BITCOIN, false);
+			await service.test(ServiceKind.bitcoin);
+			expect(test).toHaveBeenLastCalledWith(ServiceKind.bitcoin, undefined);
+		});
+
+		it('tests the typed values alone when env owns the service, whatever is stored', async () => {
+			answerChecks(ServiceCheckOutcome.connected);
+			await service.update(ServiceKind.bitcoin, BITCOIN, false);
+			await boot({BITCOIN_TYPE: 'core', BITCOIN_RPC_HOST: 'from-env', BITCOIN_RPC_PASSWORD: PASSWORD});
+			answerChecks(ServiceCheckOutcome.connected);
+			await service.test(ServiceKind.bitcoin, {type: 'core', port: '18443'});
+			expect(test).toHaveBeenLastCalledWith(ServiceKind.bitcoin, {type: 'core', port: '18443'});
+		});
+
+		it('never shows a stored value it filled in', async () => {
+			answerChecks(ServiceCheckOutcome.connected);
+			await service.update(ServiceKind.bitcoin, BITCOIN, false);
+			await boot();
+			const checks = await service.test(ServiceKind.bitcoin, {port: 'none'});
+			expect(checks).toEqual([expect.objectContaining({outcome: ServiceCheckOutcome.invalid, fields: ['port']})]);
+			expect(JSON.stringify([checks, logs.map((log) => log.mock.calls)])).not.toContain(PASSWORD);
+		});
+	});
+
+	describe('updateEnabled', () => {
+		beforeEach(async () => {
+			answerChecks(ServiceCheckOutcome.connected);
+			await service.update(ServiceKind.bitcoin, BITCOIN, false);
+			test.mockClear();
+		});
+
+		it('stops the service and keeps its rows, then starts it on them without a test', async () => {
+			const steps: string[] = [];
+			const record = (step: string) => (): void => void steps.push(`${step} ${config_service.get('bitcoin.host')}`);
+			lifecycle_service.register(ServiceKind.bitcoin, {name: 'probe', order: 0, stop: record('stop'), start: record('start')});
+			const rows = await getRows();
+			const off = await service.updateEnabled(ServiceKind.bitcoin, false);
+			expect(off.connection).toEqual(expect.objectContaining({source: ServiceSource.orchard, enabled: false}));
+			expect(off.changes).toEqual([{key: 'service.bitcoin.enabled', old_value: 'true', new_value: 'false'}]);
+			expect(await getRows()).toEqual({...rows, 'service.bitcoin.enabled': 'false'});
+			expect(config_service.get('bitcoin')).toEqual({});
+			const on = await service.updateEnabled(ServiceKind.bitcoin, true);
+			expect(on.connection).toEqual(expect.objectContaining({source: ServiceSource.orchard, enabled: true}));
+			expect(on.changes).toEqual([{key: 'service.bitcoin.enabled', old_value: 'false', new_value: 'true'}]);
+			expect(config_service.get('bitcoin')).toEqual(BITCOIN_GROUP);
+			expect(steps).toEqual(['stop bitcoind', 'start undefined', 'stop undefined', 'start bitcoind']);
+			expect(test).not.toHaveBeenCalled();
+			expect(JSON.stringify([off, on, logs.map((log) => log.mock.calls)])).not.toContain(PASSWORD);
+		});
+
+		it('stays off at the next boot', async () => {
+			await service.updateEnabled(ServiceKind.bitcoin, false);
+			await boot();
+			expect(config_service.get('bitcoin')).toEqual({});
+			expect(await getConnection(ServiceKind.bitcoin)).toEqual(
+				expect.objectContaining({source: ServiceSource.orchard, enabled: false}),
+			);
+		});
+
+		it('does nothing when the service is already in that state', async () => {
+			const write = jest.spyOn(setting_service, 'writeValues');
+			const restart = jest.spyOn(lifecycle_service, 'restart');
+			const {connection, changes} = await service.updateEnabled(ServiceKind.bitcoin, true);
+			expect(connection).toEqual(expect.objectContaining({service: ServiceKind.bitcoin, enabled: true}));
+			expect(changes).toEqual([]);
+			expect(write).not.toHaveBeenCalled();
+			expect(restart).not.toHaveBeenCalled();
+		});
+
+		it('refuses a service env owns, naming the variable', async () => {
+			await boot({BITCOIN_TYPE: 'core'});
+			const rows = await getRows();
+			await expect(service.updateEnabled(ServiceKind.bitcoin, false)).rejects.toEqual({
+				code: OrchardErrorCode.SettingError,
+				details: 'BITCOIN_TYPE sets this connection — remove it and restart Orchard',
+			});
+			expect(await getRows()).toEqual(rows);
+		});
+
+		it.each([true, false])('refuses a service without a stored connection: %p', async (enabled) => {
+			await expect(service.updateEnabled(ServiceKind.lightning, enabled)).rejects.toEqual({
+				code: OrchardErrorCode.SettingError,
+				details: 'No lightning connection is stored — add one first',
+			});
+		});
+
+		it('waits for the update before it', async () => {
+			const update = service.update(ServiceKind.bitcoin, {host: 'other'}, false);
+			const toggle = service.updateEnabled(ServiceKind.bitcoin, false);
+			await update;
+			expect(config_service.get('bitcoin.host')).toBe('other');
+			await toggle;
+			expect(config_service.get('bitcoin')).toEqual({});
 		});
 	});
 });

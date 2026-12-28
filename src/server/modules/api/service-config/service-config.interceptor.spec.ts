@@ -14,10 +14,10 @@ import {
 	EventLogType,
 } from '#server/modules/event/event.enums';
 import type {EventLogService} from '#server/modules/event/event.service';
-import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
+import {ServiceKind, ServiceSource} from '#server/modules/service-config/enums/service-config.enums';
 /* Local Dependencies */
 import {ServiceConfigInterceptor} from './service-config.interceptor.js';
-import {OrchardServiceConnectionUpdate} from './service-config.model.js';
+import {OrchardServiceConnection, OrchardServiceConnectionUpdate} from './service-config.model.js';
 import {ServiceConfigResolver} from './service-config.resolver.js';
 
 const BULLETS = '\u2022\u2022\u2022\u2022';
@@ -28,7 +28,9 @@ describe('ServiceConfigInterceptor', () => {
 	let interceptor: ServiceConfigInterceptor;
 
 	/** The context of an operation on the real resolver */
-	function createContext(operation: 'service_connection_update' | 'service_connection_test'): ExecutionContext {
+	function createContext(
+		operation: 'service_connection_update' | 'service_connection_update_enabled' | 'service_connection_test',
+	): ExecutionContext {
 		return {
 			getHandler: () => ServiceConfigResolver.prototype[operation],
 			getClass: () => ServiceConfigResolver,
@@ -66,6 +68,21 @@ describe('ServiceConfigInterceptor', () => {
 			],
 		});
 		expect(JSON.stringify(logEvent.mock.calls)).not.toContain('hunter2');
+	});
+
+	it('logs one entry per toggle with the switch it changed', async () => {
+		const changes = [{key: 'service.bitcoin.enabled', old_value: 'true', new_value: 'false'}];
+		const connection = {service: ServiceKind.bitcoin, source: ServiceSource.orchard, enabled: false, fields: []};
+		const next: CallHandler = {handle: () => of(new OrchardServiceConnection(connection, changes))};
+		await lastValueFrom(interceptor.intercept(createContext('service_connection_update_enabled'), next));
+		expect(logEvent).toHaveBeenCalledTimes(1);
+		expect(logEvent).toHaveBeenCalledWith(
+			expect.objectContaining({
+				entity_id: ServiceKind.bitcoin,
+				type: EventLogType.UPDATE,
+				details: [{field: 'service.bitcoin.enabled', old_value: 'true', new_value: 'false', status: EventLogDetailStatus.SUCCESS}],
+			}),
+		);
 	});
 
 	it('logs nothing when the update fails', async () => {

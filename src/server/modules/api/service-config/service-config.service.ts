@@ -10,7 +10,7 @@ import {ServiceConnectionService} from '#server/modules/service-config/service-c
 
 /* Local Dependencies */
 import type {ServiceConnectionInput} from './service-config.input.js';
-import {OrchardServiceConnection, OrchardServiceConnectionUpdate} from './service-config.model.js';
+import {OrchardServiceCheck, OrchardServiceConnection, OrchardServiceConnectionUpdate} from './service-config.model.js';
 
 @Injectable()
 export class ApiServiceConfigService {
@@ -31,6 +31,16 @@ export class ApiServiceConfigService {
 		}
 	}
 
+	/** Test each connection of a service */
+	async testConnection(tag: string, service: ServiceKind, values?: ServiceConnectionInput): Promise<OrchardServiceCheck[]> {
+		try {
+			const results = await this.serviceConnectionService.test(service, values);
+			return results.map((result) => new OrchardServiceCheck(result));
+		} catch (error) {
+			throw this.toApiError(error, tag);
+		}
+	}
+
 	/** Store and apply a connection the checks accept */
 	async updateConnection(
 		tag: string,
@@ -40,6 +50,16 @@ export class ApiServiceConfigService {
 	): Promise<OrchardServiceConnectionUpdate> {
 		try {
 			return new OrchardServiceConnectionUpdate(await this.serviceConnectionService.update(service, values, allow_unreachable));
+		} catch (error) {
+			throw this.toApiError(error, tag);
+		}
+	}
+
+	/** Turn a stored service on or off */
+	async updateConnectionEnabled(tag: string, service: ServiceKind, enabled: boolean): Promise<OrchardServiceConnection> {
+		try {
+			const {connection, changes} = await this.serviceConnectionService.updateEnabled(service, enabled);
+			return new OrchardServiceConnection(connection, changes);
 		} catch (error) {
 			throw this.toApiError(error, tag);
 		}

@@ -129,11 +129,15 @@ export class OrchardServiceConnection {
 	@Field(() => [OrchardServiceConnectionField])
 	fields: OrchardServiceConnectionField[];
 
-	constructor(connection: ServiceConnection) {
+	/** For the event log only, so not a GraphQL field; set when the switch was updated */
+	changes?: ServiceConnectionChange[];
+
+	constructor(connection: ServiceConnection, changes?: ServiceConnectionChange[]) {
 		this.service = connection.service;
 		this.source = connection.source;
 		this.enabled = connection.enabled;
 		this.fields = connection.fields.map((field) => new OrchardServiceConnectionField(field));
+		this.changes = changes;
 	}
 }
 

@@ -7,18 +7,15 @@ import 'reflect-metadata';
 import {GqlAuthorizationGuard} from '#server/modules/auth/guards/authorization.guard';
 import {OrchardApiError} from '#server/modules/graphql/classes/orchard-error.class';
 import type {ServiceConfigService} from '#server/modules/service-config/service-config.service';
-import type {ServiceTestService} from '#server/modules/service-config/service-test.service';
 import {ServiceKind, ServiceSource} from '#server/modules/service-config/enums/service-config.enums';
-import {ServiceCheckOutcome, ServiceCheckTarget} from '#server/modules/service-config/enums/service-test.enums';
 import type {ServiceState} from '#server/modules/service-config/types/service-config.types';
-import type {ServiceCheckResult} from '#server/modules/service-config/types/service-test.types';
 import {UserRole} from '#server/modules/user/user.enums';
 /* Local Dependencies */
 import {ServiceConfigResolver} from './service-config.resolver.js';
-import {OrchardServiceCheck, OrchardServiceStatus} from './service-config.model.js';
+import {OrchardServiceStatus} from './service-config.model.js';
 import type {ApiServiceConfigService} from './service-config.service.js';
 
-type AdminOperation = 'service_connection_test' | 'service_connection_update' | 'service_connections';
+type AdminOperation = 'service_connection_test' | 'service_connection_update' | 'service_connection_update_enabled' | 'service_connections';
 
 describe('ServiceConfigResolver', () => {
 	const state: ServiceState = {
@@ -39,22 +36,11 @@ describe('ServiceConfigResolver', () => {
 		metrics: null,
 		error: 'Invalid BITCOIN_TYPE: knots',
 	};
-	const check: ServiceCheckResult = {
-		target: ServiceCheckTarget.rpc,
-		outcome: ServiceCheckOutcome.failed,
-		title: 'Access denied',
-		address: 'bitcoind:8332',
-		diagnostic: 'Bitcoin RPC getblockchaininfo: HTTP 401',
-		fields: ['user', 'password'],
-		name: null,
-		version: null,
-		network: null,
-		block_height: null,
-	};
 	const getStatus = jest.fn();
-	const test = jest.fn();
+	const testConnection = jest.fn();
 	const getConnections = jest.fn();
 	const updateConnection = jest.fn();
+	const updateConnectionEnabled = jest.fn();
 	let resolver: ServiceConfigResolver;
 
 	/** Whether the real guard lets a role run an operation */
@@ -69,14 +55,10 @@ describe('ServiceConfigResolver', () => {
 	}
 
 	beforeEach(() => {
-		getStatus.mockReset();
-		test.mockReset();
-		getConnections.mockReset();
-		updateConnection.mockReset();
+		[getStatus, testConnection, getConnections, updateConnection, updateConnectionEnabled].forEach((mock) => mock.mockReset());
 		resolver = new ServiceConfigResolver(
 			{getStatus} as unknown as ServiceConfigService,
-			{test} as unknown as ServiceTestService,
-			{getConnections, updateConnection} as unknown as ApiServiceConfigService,
+			{testConnection, getConnections, updateConnection, updateConnectionEnabled} as unknown as ApiServiceConfigService,
 		);
 	});
 
@@ -97,21 +79,19 @@ describe('ServiceConfigResolver', () => {
 		expect(Reflect.getMetadata('roles', ServiceConfigResolver.prototype.service_status)).toBeUndefined();
 	});
 
-	it('returns each connection check as a GraphQL model', async () => {
-		test.mockResolvedValue([check]);
-		const values = {type: 'core', host: 'bitcoind'};
-		const result = await resolver.service_connection_test(ServiceKind.bitcoin, values);
-		expect(test).toHaveBeenCalledWith(ServiceKind.bitcoin, values);
-		expect(result[0]).toBeInstanceOf(OrchardServiceCheck);
-		expect({...result[0]}).toEqual(check);
-	});
-
-	it('keeps the tested values out of its log line', async () => {
+	it('hands a test over and keeps its values out of the log line', async () => {
 		const debug = jest.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
-		test.mockResolvedValue([]);
-		await resolver.service_connection_test(ServiceKind.bitcoin, {password: 'hunter2'});
+		const values = {type: 'core', password: 'hunter2'};
+		await resolver.service_connection_test(ServiceKind.bitcoin, values);
+		expect(testConnection).toHaveBeenCalledWith('MUTATION { service_connection_test }', ServiceKind.bitcoin, values);
 		expect(debug.mock.calls).toEqual([['MUTATION { service_connection_test }']]);
 		debug.mockRestore();
+	});
+
+	it('hands a toggle over', async () => {
+		await resolver.service_connection_update_enabled(ServiceKind.bitcoin, false);
+		const tag = 'MUTATION { service_connection_update_enabled }';
+		expect(updateConnectionEnabled).toHaveBeenCalledWith(tag, ServiceKind.bitcoin, false);
 	});
 
 	it('hands an update over and keeps its values out of the log line', async () => {
@@ -123,13 +103,15 @@ describe('ServiceConfigResolver', () => {
 		debug.mockRestore();
 	});
 
-	it.each<AdminOperation>(['service_connection_test', 'service_connection_update', 'service_connections'])(
-		'lets only an admin run %s',
-		(operation) => {
-			expect(authorize(UserRole.ADMIN, operation)).toBe(true);
-			Object.values(UserRole)
-				.filter((role) => role !== UserRole.ADMIN)
-				.forEach((role) => expect(() => authorize(role, operation)).toThrow(OrchardApiError));
-		},
-	);
+	it.each<AdminOperation>([
+		'service_connection_test',
+		'service_connection_update',
+		'service_connection_update_enabled',
+		'service_connections',
+	])('lets only an admin run %s', (operation) => {
+		expect(authorize(UserRole.ADMIN, operation)).toBe(true);
+		Object.values(UserRole)
+			.filter((role) => role !== UserRole.ADMIN)
+			.forEach((role) => expect(() => authorize(role, operation)).toThrow(OrchardApiError));
+	});
 });
