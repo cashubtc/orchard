@@ -48,9 +48,10 @@ export class BitcoinRpcService implements OnModuleInit {
 		await this.start();
 	}
 
-	/** Read the configured node type, build its RPC and learn its chain */
+	/** Read the configured node type, build its RPC and learn its chain; nothing to do without a node */
 	private async start(): Promise<void> {
 		this.type = this.configService.get('bitcoin.type');
+		if (!this.isConfigured()) return;
 		this.initializeRpc();
 		await this.initializeChain();
 	}
@@ -72,7 +73,7 @@ export class BitcoinRpcService implements OnModuleInit {
 	 */
 	private async initializeChain(): Promise<void> {
 		try {
-			const blockchain_info = await this.getBitcoinBlockchainInfo({timeout_ms: CHAIN_INIT_TIMEOUT_MS});
+			const blockchain_info = await this.getBitcoinBlockchainInfo({strict: true, timeout_ms: CHAIN_INIT_TIMEOUT_MS});
 			this.chain = blockchain_info.chain;
 			this.logger.log(`Initialized on chain: ${this.chain}`);
 		} catch (error) {
