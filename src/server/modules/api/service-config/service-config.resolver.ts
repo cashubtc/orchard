@@ -8,7 +8,6 @@ import {LogEvent} from '#server/modules/event/event.decorator';
 import {EventLogType} from '#server/modules/event/event.enums';
 import {ServiceKind} from '#server/modules/service-config/enums/service-config.enums';
 import {ServiceConfigService} from '#server/modules/service-config/service-config.service';
-import {ServiceTestService} from '#server/modules/service-config/service-test.service';
 import {UserRole} from '#server/modules/user/user.enums';
 
 /* Local Dependencies */
@@ -28,7 +27,6 @@ export class ServiceConfigResolver {
 
 	constructor(
 		private serviceConfigService: ServiceConfigService,
-		private serviceTestService: ServiceTestService,
 		private apiServiceConfigService: ApiServiceConfigService,
 	) {}
 
@@ -49,13 +47,13 @@ export class ServiceConfigResolver {
 		@Args('values', {
 			type: () => ServiceConnectionInput,
 			nullable: true,
-			description: 'Values to test on their own; the service is tested as configured when left out',
+			description: 'Values to test, on their own when env owns the service; the service is tested as configured when none are given',
 		})
 		values?: ServiceConnectionInput,
 	): Promise<OrchardServiceCheck[]> {
-		this.logger.debug('MUTATION { service_connection_test }');
-		const results = await this.serviceTestService.test(service, values);
-		return results.map((result) => new OrchardServiceCheck(result));
+		const tag = 'MUTATION { service_connection_test }';
+		this.logger.debug(tag);
+		return this.apiServiceConfigService.testConnection(tag, service, values);
 	}
 
 	/** Every service's connection, whoever owns it; admins only. */
@@ -72,11 +70,15 @@ export class ServiceConfigResolver {
 	@UseInterceptors(ServiceConfigInterceptor)
 	@LogEvent({type: EventLogType.UPDATE, field: 'service_connection'})
 	@Mutation(() => OrchardServiceConnectionUpdate, {
-		description: 'Test the connection of a service, then store it and restart the service on it; refused when env owns the service',
+		description:
+			'Test the connection of a service, then store it and restart the service on it; an empty one is stored untested, only while the service is off. Refused when env owns the service',
 	})
 	async service_connection_update(
 		@Args('service', {type: () => ServiceKind, description: 'Service to connect'}) service: ServiceKind,
-		@Args('values', {type: () => ServiceConnectionInput, description: 'Every value the service needs; one left out is cleared'})
+		@Args('values', {
+			type: () => ServiceConnectionInput,
+			description: 'Values to change; all of them for a first connection or a new type',
+		})
 		values: ServiceConnectionInput,
 		@Args('allow_unreachable', {
 			type: () => Boolean,
@@ -88,5 +90,22 @@ export class ServiceConfigResolver {
 		const tag = 'MUTATION { service_connection_update }';
 		this.logger.debug(tag);
 		return this.apiServiceConfigService.updateConnection(tag, service, values, allow_unreachable);
+	}
+
+	/** On/off switch of a service Orchard stores. */
+	@Roles(UserRole.ADMIN)
+	@UseInterceptors(ServiceConfigInterceptor)
+	@LogEvent({type: EventLogType.UPDATE, field: 'service_connection_enabled'})
+	@Mutation(() => OrchardServiceConnection, {
+		description:
+			'Turn a stored service on or off and keep its connection; turning it on runs no connection test. Refused when env owns the service',
+	})
+	async service_connection_update_enabled(
+		@Args('service', {type: () => ServiceKind, description: 'Service to turn on or off'}) service: ServiceKind,
+		@Args('enabled', {type: () => Boolean, description: 'True for on, false for off'}) enabled: boolean,
+	): Promise<OrchardServiceConnection> {
+		const tag = 'MUTATION { service_connection_update_enabled }';
+		this.logger.debug(tag);
+		return this.apiServiceConfigService.updateConnectionEnabled(tag, service, enabled);
 	}
 }

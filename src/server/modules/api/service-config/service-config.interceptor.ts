@@ -13,7 +13,7 @@ import {EventLogService} from '#server/modules/event/event.service';
 import type {ServiceConnectionChange} from '#server/modules/service-config/types/service-connection.types';
 
 /* Local Dependencies */
-import type {OrchardServiceConnectionUpdate} from './service-config.model.js';
+import type {OrchardServiceConnection, OrchardServiceConnectionUpdate} from './service-config.model.js';
 
 @Injectable()
 export class ServiceConfigInterceptor implements NestInterceptor {
@@ -22,11 +22,13 @@ export class ServiceConfigInterceptor implements NestInterceptor {
 		private eventLogService: EventLogService,
 	) {}
 
-	/** Log an update that stored something; one the checks turned down changed nothing */
+	/** Log an update that stored something; one turned down or already in place changed nothing */
 	intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
 		const event_context = extractEventContext(context, this.reflector);
 		if (!event_context) return next.handle();
-		return next.handle().pipe(tap((update: OrchardServiceConnectionUpdate) => this.logUpdate(event_context, update.changes)));
+		return next
+			.handle()
+			.pipe(tap(({changes}: OrchardServiceConnectionUpdate | OrchardServiceConnection) => this.logUpdate(event_context, changes)));
 	}
 
 	/** One entry per update, its already masked changes as details */

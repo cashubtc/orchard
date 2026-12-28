@@ -27,7 +27,7 @@ import {
 	redactServiceDiagnostic,
 	sanitizeServiceIdentity,
 } from '#server/modules/service-config/helpers/service-test.helpers';
-import type {ServiceConfig, ServiceFieldName} from '#server/modules/service-config/types/service-config.types';
+import type {ServiceConfig, ServiceFieldName, ServiceStored} from '#server/modules/service-config/types/service-config.types';
 import type {ServiceCheckResult, ServiceCheckTools, ServiceInputValues} from '#server/modules/service-config/types/service-test.types';
 
 /* Local Dependencies */
@@ -44,7 +44,7 @@ export class ServiceTestService {
 	) {}
 
 	/** Test each connection of a service with exactly the given values, or as configured when none are given */
-	public async test(service: ServiceKind, values?: ServiceInputValues | null): Promise<ServiceCheckResult[]> {
+	public async test(service: ServiceKind, values?: ServiceInputValues | ServiceStored['values'] | null): Promise<ServiceCheckResult[]> {
 		const input = values ? this.createTypedInput(service, values) : this.createConfiguredInput(service);
 		const checks = ServiceCheck.list(service, input.config);
 		const config_error = values ? null : this.getConfigError(service);
@@ -64,8 +64,8 @@ export class ServiceTestService {
 		Input
 	******************************************************** */
 
-	/** Typed values alone; nothing missing is filled in, so a stored credential never reaches a typed address */
-	private createTypedInput(service: ServiceKind, values: ServiceInputValues): ServiceCheckInput {
+	/** The given values alone; the caller has already filled in stored ones */
+	private createTypedInput(service: ServiceKind, values: ServiceInputValues | ServiceStored['values']): ServiceCheckInput {
 		const definition = SERVICE_DEFINITIONS[service];
 		const config = normalizeServiceConfig(service, readServiceInput(definition, values));
 		return new ServiceCheckInput(definition, config, this.credentialService, (field) => SERVICE_FIELD_LABELS[field], true);

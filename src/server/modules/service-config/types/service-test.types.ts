@@ -7,7 +7,7 @@ import type {PrometheusService} from '#server/modules/prometheus/prometheus.serv
 import type {ServiceCheckOutcome, ServiceCheckTarget} from '#server/modules/service-config/enums/service-test.enums';
 import type {ServiceFieldName} from '#server/modules/service-config/types/service-config.types';
 
-/** Connection values as an operator types them; a field left out stays missing */
+/** Connection values as an operator types them; a field left out is untouched, an empty one cleared */
 export type ServiceInputValues = Partial<Record<Exclude<ServiceFieldName, 'mtls'>, string | null>> & {mtls?: boolean | null};
 
 /** What the checks connect with */

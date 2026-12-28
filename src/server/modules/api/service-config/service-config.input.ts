@@ -5,7 +5,8 @@ import {Field, InputType} from '@nestjs/graphql';
 import type {ServiceInputValues} from '#server/modules/service-config/types/service-test.types';
 
 @InputType({
-	description: 'Connection values of one service; a credential is a file path or its content, and fields the service lacks are ignored',
+	description:
+		'Connection values of one service. While the type stays the same, a field left out keeps its stored value and an empty string clears it; a new type starts from the given values alone. A credential is a file path or its content, and fields the service lacks are ignored',
 })
 export class ServiceConnectionInput implements ServiceInputValues {
 	@Field(() => String, {nullable: true, description: 'Implementation: core, lnd, cln, tapd, cdk or nutshell'})
@@ -37,7 +38,7 @@ export class ServiceConnectionInput implements ServiceInputValues {
 
 	@Field(() => Boolean, {
 		nullable: true,
-		description: 'Mint only: mutual TLS on the RPC; on when left out and CA, certificate and key are all set',
+		description: 'Mint only: mutual TLS on the RPC; when never set, on if CA, certificate and key are all set',
 	})
 	mtls?: boolean;
 

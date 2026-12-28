@@ -30,3 +30,8 @@ export type ServiceConnectionUpdate = {
 	checks: ServiceCheckResult[];
 	changes: ServiceConnectionChange[];
 };
+
+export type ServiceConnectionEnabledUpdate = {
+	connection: ServiceConnection;
+	changes: ServiceConnectionChange[];
+};
