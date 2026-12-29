@@ -1,5 +1,5 @@
 /* Core Dependencies */
-import {ChangeDetectionStrategy, Component, input, signal, OnInit} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, input, signal} from '@angular/core';
 /* Application Dependencies */
 import {LightningAccount} from '@client/modules/lightning/classes/lightning-account.class';
 import {TaprootAssets} from '@client/modules/tapass/classes/taproot-assets.class';
@@ -39,7 +39,7 @@ type TableRowTaprootAssets = {
 	styleUrl: './bitcoin-general-wallet-summary.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class BitcoinGeneralWalletSummaryComponent implements OnInit {
+export class BitcoinGeneralWalletSummaryComponent {
 	public enabled_lightning = input.required<boolean>();
 	public enabled_taproot_assets = input.required<boolean>();
 	public enabled_oracle = input.required<boolean>();
@@ -49,23 +49,13 @@ export class BitcoinGeneralWalletSummaryComponent implements OnInit {
 	public lightning_accounts = input.required<LightningAccount[]>();
 	public taproot_assets = input.required<TaprootAssets>();
 
-	public rows = signal<TableRow[]>([]);
 	public expanded = signal<Record<string, boolean>>({});
 
-	constructor() {}
-
-	ngOnInit(): void {
-		this.init();
-	}
-
-	private init(): void {
-		const data: TableRow[] = [];
+	public rows = computed<TableRow[]>(() => {
 		const hot_coins = this.getHotBalanceBitcoin();
 		const hot_coins_taproot_assets = this.getHotBalancesTaprootAssets();
-		if (hot_coins) data.push(hot_coins);
-		if (hot_coins_taproot_assets.length > 0) data.push(...hot_coins_taproot_assets);
-		this.rows.set(data);
-	}
+		return hot_coins ? [hot_coins, ...hot_coins_taproot_assets] : hot_coins_taproot_assets;
+	});
 
 	private getHotBalanceBitcoin(): TableRow | null {
 		if (!this.enabled_lightning()) return null;
@@ -85,6 +75,21 @@ export class BitcoinGeneralWalletSummaryComponent implements OnInit {
 
 	private getHotBalancesTaprootAssets(): TableRow[] {
 		if (!this.enabled_taproot_assets()) return [];
+		if (this.errors_taproot_assets().length > 0) {
+			return [
+				{
+					type: 'taproot_assets',
+					unit: 'taproot_assets',
+					amount: 0,
+					decimal_display: 0,
+					utxos: 0,
+					utxo_sizes: [],
+					error: true,
+					asset_version: '',
+					asset_type: '',
+				},
+			];
+		}
 		return this.getTaprootAssetsWalletBalance();
 	}
 
@@ -126,7 +131,7 @@ export class BitcoinGeneralWalletSummaryComponent implements OnInit {
 						utxos: 0,
 						utxo_sizes: [],
 						group_key: asset.asset_group?.tweaked_group_key,
-						error: this.errors_taproot_assets().length > 0,
+						error: false,
 						asset_version: asset.version,
 						asset_type: asset.asset_genesis.asset_type,
 					};

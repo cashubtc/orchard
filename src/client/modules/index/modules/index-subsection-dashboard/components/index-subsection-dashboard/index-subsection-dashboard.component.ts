@@ -14,9 +14,10 @@ import {Router} from '@angular/router';
 import {FormGroup, FormControl} from '@angular/forms';
 import {BreakpointObserver, Breakpoints} from '@angular/cdk/layout';
 /* Vendor Dependencies */
-import {tap, catchError, finalize, EMPTY, forkJoin, Observable, Subscription, firstValueFrom, timer, switchMap, takeWhile} from 'rxjs';
+import {tap, catchError, finalize, EMPTY, forkJoin, Observable, Subscription, firstValueFrom, timer, switchMap} from 'rxjs';
 /* Application Dependencies */
 import {ConfigService} from '@client/modules/config/services/config.service';
+import {followService} from '@client/modules/config/helpers/service.helpers';
 import {SettingAppService} from '@client/modules/settings/services/setting-app/setting-app.service';
 import {SettingDeviceService} from '@client/modules/settings/services/setting-device/setting-device.service';
 import {BitcoinService} from '@client/modules/bitcoin/services/bitcoin/bitcoin.service';
@@ -75,10 +76,6 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 	public device_type = signal<DeviceType>('desktop');
 	public bitcoin_oracle_price = signal<BitcoinOraclePrice | null>(null);
 
-	public loading_bitcoin: boolean = true;
-	public loading_lightning: boolean = true;
-	public loading_taproot_assets: boolean = true;
-	public loading_mint: boolean = true;
 	public loading_mint_icon: boolean = true;
 	public loading_mint_reserves: boolean = true;
 	public loading_mint_activity = signal<boolean>(true);
@@ -125,28 +122,38 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 	public readonly enabled_lightning = computed(() => this.configService.config.lightning.enabled);
 	public readonly enabled_taproot_assets = computed(() => this.configService.config.taproot_assets.enabled);
 	public readonly enabled_mint = computed(() => this.configService.config.mint.enabled);
+	// Loading from the moment a flag turns on, so no section renders before its data
+	public readonly loading_bitcoin = computed(() => this.enabled_bitcoin() && !this.loaded_bitcoin());
+	public readonly loading_lightning = computed(() => this.enabled_lightning() && !this.loaded_lightning());
+	public readonly loading_taproot_assets = computed(() => this.enabled_taproot_assets() && !this.loaded_taproot_assets());
+	public readonly loading_mint = computed(() => this.enabled_mint() && !this.loaded_mint());
 
 	public bitcoin_txfee_form: FormGroup = new FormGroup({
 		target: new FormControl(1),
 	});
 
 	public get preparing_bitcoin(): boolean {
-		return this.loading_bitcoin || this.loading_lightning || this.loading_taproot_assets || this.errors_bitcoin.length > 0;
+		return this.loading_bitcoin() || this.loading_lightning() || this.loading_taproot_assets() || this.errors_bitcoin.length > 0;
 	}
 	public get preparing_lightning(): boolean {
 		return (
-			this.loading_lightning ||
-			this.loading_taproot_assets ||
+			this.loading_lightning() ||
+			this.loading_taproot_assets() ||
 			this.errors_lightning.length > 0 ||
 			this.errors_taproot_assets.length > 0
 		);
 	}
 	public get preparing_mint(): boolean {
-		return this.loading_mint || this.errors_mint.length > 0;
+		return this.loading_mint() || this.errors_mint.length > 0;
 	}
 
+	private readonly loaded_bitcoin = signal<boolean>(false);
+	private readonly loaded_lightning = signal<boolean>(false);
+	private readonly loaded_taproot_assets = signal<boolean>(false);
+	private readonly loaded_mint = signal<boolean>(false);
+
 	private subscriptions: Subscription = new Subscription();
-	private bitcoin_polling_active: boolean = false;
+	private bitcoin_subscriptions: Subscription = new Subscription();
 
 	constructor(
 		private configService: ConfigService,
@@ -163,6 +170,10 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 	) {
 		this.enabled_bitcoin_oracle = this.settingAppService.getSetting('bitcoin_oracle').value;
 		this.version = this.configService.config.mode.version;
+		followService(this.enabled_bitcoin, () => this.startBitcoin());
+		followService(this.enabled_lightning, () => this.startLightning());
+		followService(this.enabled_taproot_assets, () => this.startTaprootAssets());
+		followService(this.enabled_mint, () => this.startMint());
 	}
 
 	/* *******************************************************
@@ -170,49 +181,62 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 	******************************************************** */
 
 	ngOnInit(): void {
-		this.orchardOptionalInit();
+		if (this.enabled_bitcoin_oracle) this.subscriptions.add(this.getBitcoinOraclePriceSubscription());
+		this.initEcash();
 		this.subscriptions.add(this.getBreakpointSubscription());
 	}
 
-	private orchardOptionalInit(): void {
-		this.initBitcoin();
-		this.initLightning();
-		this.initTaprootAssets();
-		this.initMint();
-		this.initEcash();
+	/** Loads the bitcoin section and follows new blocks; stopping clears what the next start would read */
+	private startBitcoin(): Subscription {
+		this.bitcoin_subscriptions = new Subscription(() => {
+			this.loaded_bitcoin.set(false);
+			this.errors_bitcoin = [];
+			this.bitcoin_blockchain_info = null;
+			this.bitcoin_block = null;
+		});
+		this.bitcoin_subscriptions.add(this.getBitcoin());
+		this.bitcoin_subscriptions.add(this.getBitcoinBlockSubscription());
+		return this.bitcoin_subscriptions;
 	}
-	private initBitcoin(): void {
-		this.loading_bitcoin = this.enabled_bitcoin();
-		if (this.enabled_bitcoin()) {
-			this.getBitcoin();
-			this.subscriptions.add(this.getBitcoinBlockSubscription());
-		}
-		if (this.enabled_bitcoin_oracle) {
-			this.subscriptions.add(this.getBitcoinOraclePriceSubscription());
-		}
-		this.cdr.detectChanges();
+
+	/** Loads the lightning section; stopping clears its errors */
+	private startLightning(): Subscription {
+		const subscription = new Subscription(() => {
+			this.loaded_lightning.set(false);
+			this.errors_lightning = [];
+		});
+		subscription.add(this.getLightning());
+		return subscription;
 	}
-	private initLightning(): void {
-		this.loading_lightning = this.enabled_lightning();
-		if (this.enabled_lightning()) this.getLightning();
-		this.cdr.detectChanges();
+
+	/** Loads the taproot assets shown in the bitcoin and lightning sections; stopping clears its errors */
+	private startTaprootAssets(): Subscription {
+		const subscription = new Subscription(() => {
+			this.loaded_taproot_assets.set(false);
+			this.errors_taproot_assets = [];
+		});
+		subscription.add(this.getTaprootAssets());
+		return subscription;
 	}
-	private initTaprootAssets(): void {
-		this.loading_taproot_assets = this.enabled_taproot_assets();
-		if (this.enabled_taproot_assets()) this.getTaprootAssets();
-		this.cdr.detectChanges();
+
+	/** Loads the mint section; stopping clears what the next start would show if it failed */
+	private startMint(): Subscription {
+		const subscription = new Subscription(() => {
+			this.loaded_mint.set(false);
+			this.loading_mint_icon = true;
+			this.errors_mint = [];
+			this.mint_info = null;
+			this.mint_balances = null;
+			this.mint_keysets = null;
+			this.mint_reserves = null;
+			this.mint_icon_data = null;
+		});
+		subscription.add(this.getMint());
+		subscription.add(this.getMintReserves());
+		subscription.add(this.loadMintActivitySummary(MintActivityPeriod.Day));
+		return subscription;
 	}
-	private initMint(): void {
-		this.loading_mint = this.enabled_mint();
-		this.loading_mint_icon = this.enabled_mint();
-		this.loading_mint_reserves = this.enabled_mint();
-		if (this.enabled_mint()) {
-			this.getMint();
-			this.getMintReserves();
-			this.loadMintActivitySummary(MintActivityPeriod.Day);
-		}
-		this.cdr.detectChanges();
-	}
+
 	/** Every user has a wallet: its balances, mints and seed each load on their own, so one failing leaves the others, and whether the user is the admin who issues */
 	private initEcash(): void {
 		this.subscriptions.add(this.getUserSubscription());
@@ -254,26 +278,20 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 	}
 
 	private getBitcoinBlockchainSubscription(): Subscription {
-		this.bitcoin_polling_active = true;
-		this.loading_bitcoin = false;
+		this.loaded_bitcoin.set(true);
 		this.cdr.detectChanges();
 		return timer(0, 5000)
 			.pipe(
-				takeWhile(() => this.bitcoin_polling_active),
-				switchMap(() =>
-					this.bitcoinService.getBitcoinBlockchainInfo().pipe(
-						catchError((error) => {
-							console.error('Failed to fetch blockchain info, polling stopped:', error);
-							this.bitcoin_polling_active = false;
-							return EMPTY;
-						}),
-					),
-				),
+				switchMap(() => this.bitcoinService.getBitcoinBlockchainInfo()),
+				catchError((error) => {
+					console.error('Failed to fetch blockchain info, polling stopped:', error);
+					return EMPTY;
+				}),
 			)
 			.subscribe({
 				next: async (blockchain_info: BitcoinBlockchainInfo) => {
 					this.bitcoin_blockchain_info = blockchain_info;
-					this.getBitcoinBlock();
+					this.bitcoin_subscriptions.add(this.getBitcoinBlock());
 					this.cdr.detectChanges();
 				},
 			});
@@ -301,8 +319,8 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 		Data                      
 	******************************************************** */
 
-	private getBitcoin(): void {
-		forkJoin({
+	private getBitcoin(): Subscription {
+		return forkJoin({
 			blockchain: this.bitcoinService.loadBitcoinBlockchainInfo(),
 			network: this.bitcoinService.loadBitcoinNetworkInfo(),
 		})
@@ -317,18 +335,20 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 					this.cdr.detectChanges();
 					return EMPTY;
 				}),
-				finalize(() => {
-					!this.bitcoin_blockchain_info?.is_synced
-						? this.subscriptions.add(this.getBitcoinBlockchainSubscription())
-						: this.getBitcoinMempool();
-					this.cdr.detectChanges();
-				}),
 			)
-			.subscribe();
+			.subscribe({
+				// Not finalize, which would also run when bitcoin turns off mid-load
+				complete: () => {
+					this.bitcoin_subscriptions.add(
+						this.bitcoin_blockchain_info?.is_synced ? this.getBitcoinMempool() : this.getBitcoinBlockchainSubscription(),
+					);
+					this.cdr.detectChanges();
+				},
+			});
 	}
 
-	private getBitcoinMempool(): void {
-		forkJoin({
+	private getBitcoinMempool(): Subscription {
+		return forkJoin({
 			block: this.bitcoinService.getBlock(this.bitcoin_blockchain_info?.bestblockhash ?? ''),
 			block_template: this.bitcoinService.getBitcoinBlockTemplate(),
 			mempool_info: this.bitcoinService.getBitcoinMempoolInfo(),
@@ -346,23 +366,26 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 					this.cdr.detectChanges();
 					return EMPTY;
 				}),
-				finalize(() => {
-					this.loading_bitcoin = false;
-					this.cdr.detectChanges();
-				}),
 			)
-			.subscribe();
+			.subscribe({
+				complete: () => {
+					this.loaded_bitcoin.set(true);
+					this.cdr.detectChanges();
+				},
+			});
 	}
 
 	private refreshBitcoinMempool(): void {
-		this.bitcoinService.getBitcoinBlockchainInfo().subscribe((blockchain_info: BitcoinBlockchainInfo) => {
-			this.bitcoin_blockchain_info = blockchain_info;
-			this.getBitcoinMempool();
-		});
+		this.bitcoin_subscriptions.add(
+			this.bitcoinService.getBitcoinBlockchainInfo().subscribe((blockchain_info: BitcoinBlockchainInfo) => {
+				this.bitcoin_blockchain_info = blockchain_info;
+				this.bitcoin_subscriptions.add(this.getBitcoinMempool());
+			}),
+		);
 	}
 
-	private getBitcoinBlock(): void {
-		this.bitcoinService.getBlock(this.bitcoin_blockchain_info?.bestblockhash ?? '').subscribe((block) => {
+	private getBitcoinBlock(): Subscription {
+		return this.bitcoinService.getBlock(this.bitcoin_blockchain_info?.bestblockhash ?? '').subscribe((block) => {
 			this.bitcoin_block = block;
 			this.cdr.detectChanges();
 		});
@@ -375,8 +398,8 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 		});
 	}
 
-	private getLightning(): void {
-		forkJoin({
+	private getLightning(): Subscription {
+		return forkJoin({
 			info: this.lightningService.loadLightningInfo(),
 			accounts: this.lightningService.loadLightningAccounts(),
 			channels: this.lightningService.loadLightningChannels(),
@@ -395,16 +418,17 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 					this.cdr.detectChanges();
 					return EMPTY;
 				}),
-				finalize(() => {
-					this.loading_lightning = false;
-					this.cdr.detectChanges();
-				}),
 			)
-			.subscribe();
+			.subscribe({
+				complete: () => {
+					this.loaded_lightning.set(true);
+					this.cdr.detectChanges();
+				},
+			});
 	}
 
-	private getTaprootAssets(): void {
-		forkJoin({
+	private getTaprootAssets(): Subscription {
+		return forkJoin({
 			info: this.taprootAssetsService.loadTaprootAssetsInfo(),
 			assets: this.taprootAssetsService.loadTaprootAssets(),
 		})
@@ -418,16 +442,17 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 					this.cdr.detectChanges();
 					return EMPTY;
 				}),
-				finalize(() => {
-					this.loading_taproot_assets = false;
-					this.cdr.detectChanges();
-				}),
 			)
-			.subscribe();
+			.subscribe({
+				complete: () => {
+					this.loaded_taproot_assets.set(true);
+					this.cdr.detectChanges();
+				},
+			});
 	}
 
-	private getMint(): void {
-		forkJoin({
+	private getMint(): Subscription {
+		return forkJoin({
 			info: this.mintService.loadMintInfo(),
 			balances: this.mintService.loadMintBalances(),
 			keysets: this.mintService.loadMintKeysets(),
@@ -442,21 +467,22 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 					this.errors_mint = error.errors;
 					return EMPTY;
 				}),
-				finalize(async () => {
-					this.loading_mint = false;
+			)
+			.subscribe({
+				complete: () => {
+					this.loaded_mint.set(true);
 					this.setMintIcon();
 					this.setMintConnections();
 					this.cdr.detectChanges();
-				}),
-			)
-			.subscribe();
+				},
+			});
 	}
 
 	/** Loads the reserves backing the mint, apart from the mint itself so a failure here never hides it */
-	private getMintReserves(): void {
+	private getMintReserves(): Subscription {
 		this.loading_mint_reserves = true;
 		this.errors_mint_reserves = [];
-		this.mintService
+		return this.mintService
 			.loadMintReserves()
 			.pipe(
 				tap((reserves) => {
@@ -475,11 +501,11 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 	}
 
 	/** Loads the mint activity summary for the given period */
-	private loadMintActivitySummary(period: MintActivityPeriod): void {
+	private loadMintActivitySummary(period: MintActivityPeriod): Subscription {
 		this.loading_mint_activity.set(true);
 		this.error_mint_activity.set(false);
 		const timezone = this.settingDeviceService.getTimezone();
-		this.mintService
+		return this.mintService
 			.loadMintActivitySummary(period, timezone)
 			.pipe(
 				tap((summary) => {

@@ -108,7 +108,7 @@
 	<div class="relative index-block">
 		@if (enabled_mint()) {
 			<orc-index-subsection-dashboard-mint-enabled
-				[loading]="loading_mint"
+				[loading]="loading_mint()"
 				[loading_icon]="loading_mint_icon"
 				[info]="mint_info!"
 				[balances]="mint_balances!"
