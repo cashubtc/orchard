@@ -1,0 +1,80 @@
+@use 'molecule/molecule';
+@use 'nucleus/nucleus';
+
+.connection-card {
+	@extend %flex;
+	@extend %flex-items-center;
+	@extend %orc-surface-container-low-bg;
+	@extend %orc-corner-medium;
+	@extend %orc-outline-variant-border;
+	@extend %border;
+	@extend %border-solid;
+	gap: 1.25rem;
+	padding: 1rem 1.25rem;
+
+	&.connection-card-tablet {
+		@extend %flex-gap-1;
+		@extend %p-1;
+
+		&.connection-card-configured {
+			@extend %flex-items-start;
+		}
+
+		.connection-details {
+			@extend %flex-column;
+			@extend %flex-items-start;
+			@extend %flex-gap-0-25;
+		}
+
+		.connection-status {
+			@extend %text-left;
+		}
+	}
+
+	&.connection-card-mobile {
+		padding: 0.875rem 1rem;
+	}
+}
+
+.connection-icon {
+	@extend %flex;
+	@extend %flex-items-center;
+	@extend %flex-justify-center;
+	@extend %flex-shrink-0;
+	@extend %orc-surface-container-high-bg;
+	@extend %orc-corner-full;
+	@extend %w-3;
+	@extend %h-3;
+}
+
+.connection-details {
+	@extend %flex;
+	@extend %flex-items-center;
+	@extend %flex-grow;
+	@extend %w-min-0;
+	gap: 1.25rem;
+}
+
+.connection-title {
+	@extend %flex-1;
+	@extend %w-min-0;
+}
+
+.connection-name {
+	@extend %font-size-m;
+	@extend %font-weight-semi-bold;
+	line-height: 1.25rem;
+}
+
+.connection-address {
+	@extend %font-size-s;
+	overflow-wrap: anywhere;
+	margin-top: 0.1875rem;
+}
+
+.connection-status {
+	@extend %font-size-xs;
+	@extend %text-right;
+	@extend %orc-on-surface-variant-color;
+	line-height: 1.25rem;
+}
