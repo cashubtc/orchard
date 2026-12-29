@@ -1,7 +1,7 @@
 <div class="flex flex-column" [class.tablet-view]="device_type() !== 'desktop'">
 	<div class="sticky-section z-index-1">
 		<orc-index-subsection-dashboard-bitcoin-header
-			[enabled]="enabled_bitcoin"
+			[enabled]="enabled_bitcoin()"
 			[loading]="preparing_bitcoin"
 			[network_info]="bitcoin_network_info"
 			[device_desktop]="device_type() === 'desktop'"
@@ -10,13 +10,13 @@
 	</div>
 
 	<div class="index-block relative">
-		@if (enabled_bitcoin) {
+		@if (enabled_bitcoin()) {
 			<orc-index-subsection-dashboard-bitcoin-enabled
 				[loading]="preparing_bitcoin"
 				[enabled_oracle]="enabled_bitcoin_oracle"
 				[bitcoin_oracle_price]="bitcoin_oracle_price()"
-				[enabled_lightning]="enabled_lightning"
-				[enabled_taproot_assets]="enabled_taproot_assets"
+				[enabled_lightning]="enabled_lightning()"
+				[enabled_taproot_assets]="enabled_taproot_assets()"
 				[blockcount]="bitcoin_blockcount ? bitcoin_blockcount.height : 0"
 				[blockchain_info]="bitcoin_blockchain_info!"
 				[block]="bitcoin_block!"
@@ -51,7 +51,7 @@
 
 	<div class="sticky-section z-index-1">
 		<orc-index-subsection-dashboard-lightning-header
-			[enabled]="enabled_lightning"
+			[enabled]="enabled_lightning()"
 			[loading]="preparing_lightning"
 			[lightning_info]="lightning_info!"
 			[device_desktop]="device_type() === 'desktop'"
@@ -60,7 +60,7 @@
 	</div>
 
 	<div class="relative index-block">
-		@if (enabled_lightning) {
+		@if (enabled_lightning()) {
 			<orc-index-subsection-dashboard-lightning-enabled
 				[loading]="preparing_lightning"
 				[bitcoin_oracle_enabled]="enabled_bitcoin_oracle"
@@ -69,7 +69,7 @@
 				[lightning_channels]="lightning_channels!"
 				[lightning_closed_channels]="lightning_closed_channels!"
 				[taproot_assets]="taproot_assets!"
-				[enabled_taproot_assets]="enabled_taproot_assets"
+				[enabled_taproot_assets]="enabled_taproot_assets()"
 				[errors_lightning]="errors_lightning"
 				[connections]="lightning_connections()"
 				[device_type]="device_type()"
@@ -97,7 +97,7 @@
 
 	<div class="sticky-section z-index-1">
 		<orc-index-subsection-dashboard-mint-header
-			[enabled]="enabled_mint"
+			[enabled]="enabled_mint()"
 			[loading]="preparing_mint"
 			[info]="mint_info!"
 			[device_desktop]="device_type() === 'desktop'"
@@ -106,9 +106,9 @@
 	</div>
 
 	<div class="relative index-block">
-		@if (enabled_mint) {
+		@if (enabled_mint()) {
 			<orc-index-subsection-dashboard-mint-enabled
-				[loading]="loading_mint"
+				[loading]="loading_mint()"
 				[loading_icon]="loading_mint_icon"
 				[info]="mint_info!"
 				[balances]="mint_balances!"

@@ -9,6 +9,22 @@ import {OrchardErrors} from '@client/modules/error/classes/error.class';
 import {toOrchardError} from '@client/modules/error/helpers/error.helpers';
 /* Local Dependencies */
 import {ConfigService} from './config.service';
+/* Shared Dependencies */
+import {type OrchardServiceStatus, ServiceKind, ServiceSource} from '@shared/generated.types';
+
+/** One service's status as the API returns it; lightning on, from the environment, unless overridden. */
+function createServiceStatus(overrides: Partial<OrchardServiceStatus> = {}): OrchardServiceStatus {
+	return {
+		service: ServiceKind.Lightning,
+		enabled: true,
+		error: null,
+		type: null,
+		source: ServiceSource.Environment,
+		database_type: null,
+		metrics: null,
+		...overrides,
+	};
+}
 
 describe('ConfigService', () => {
 	let service: ConfigService;
@@ -179,5 +195,57 @@ describe('ConfigService', () => {
 		spyOn(TestBed.inject(HttpClient), 'post').and.returnValue(throwError(() => ({type: 'auth_error'})));
 		service.loadStatus().subscribe({error: () => undefined});
 		expect(service.status_error()).toBeNull();
+	});
+
+	it('keeps every service as the server reported it, source and error included', () => {
+		const services = [
+			createServiceStatus({source: ServiceSource.Orchard, type: 'lnd'}),
+			createServiceStatus({service: ServiceKind.Mint, enabled: false, error: 'MINT_DATABASE not configured'}),
+		];
+		expect(service.service_status()).toEqual([]);
+		service.loadStatus().subscribe();
+		http.expectOne('/api').flush({data: {service_status: services}});
+		expect(service.service_status()).toEqual(services);
+	});
+
+	describe('reloadStatus', () => {
+		const lightning_on = [createServiceStatus()];
+		const lightning_off = [createServiceStatus({enabled: false})];
+
+		/** Finish the first load with lightning on. */
+		beforeEach(() => {
+			service.loadStatus().subscribe();
+			http.expectOne('/api').flush({data: {service_status: lightning_on}});
+		});
+
+		it('asks again once loaded and applies the new flags', () => {
+			let done = false;
+			service.reloadStatus().subscribe(() => (done = true));
+			expect(service.status_loaded()).toBeTrue();
+			http.expectOne('/api').flush({data: {service_status: lightning_off}});
+			expect(done).toBeTrue();
+			expect(service.config.lightning.enabled).toBeFalse();
+			expect(service.service_status()).toEqual(lightning_off);
+		});
+
+		it('keeps the last known state and gives the caller the error when it fails', () => {
+			let error: unknown = null;
+			service.reloadStatus().subscribe({error: (failure: unknown) => (error = failure)});
+			http.expectOne('/api').flush({data: null, errors: [{message: 'SettingError', extensions: {code: 10001}}]});
+			expect(error).toBeInstanceOf(OrchardErrors);
+			expect(service.status_error()).toBeNull();
+			expect(service.status_loaded()).toBeTrue();
+			expect(service.config.lightning.enabled).toBeTrue();
+			expect(service.service_status()).toEqual(lightning_on);
+		});
+
+		it('ignores an older reload that answers after a newer one', () => {
+			service.reloadStatus().subscribe();
+			service.reloadStatus().subscribe();
+			const [older, newer] = http.match('/api');
+			newer.flush({data: {service_status: lightning_off}});
+			older.flush({data: {service_status: lightning_on}});
+			expect(service.config.lightning.enabled).toBeFalse();
+		});
 	});
 });

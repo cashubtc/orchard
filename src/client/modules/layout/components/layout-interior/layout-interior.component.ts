@@ -1,17 +1,5 @@
 /* Core Dependencies */
-import {
-	ChangeDetectionStrategy,
-	Component,
-	Injector,
-	OnDestroy,
-	OnInit,
-	ViewChild,
-	signal,
-	computed,
-	effect,
-	inject,
-	untracked,
-} from '@angular/core';
+import {ChangeDetectionStrategy, Component, OnDestroy, OnInit, ViewChild, signal, computed, inject} from '@angular/core';
 import {
 	Event,
 	Router,
@@ -25,10 +13,11 @@ import {
 import {BreakpointObserver, Breakpoints} from '@angular/cdk/layout';
 /* Vendor Dependencies */
 import {Subscription, timer, EMPTY} from 'rxjs';
-import {switchMap, catchError, filter, takeWhile} from 'rxjs/operators';
+import {switchMap, catchError, filter} from 'rxjs/operators';
 import {MatSidenav} from '@angular/material/sidenav';
 /* Application Dependencies */
 import {ConfigService} from '@client/modules/config/services/config.service';
+import {followService} from '@client/modules/config/helpers/service.helpers';
 import {CrewService} from '@client/modules/crew/services/crew/crew.service';
 import {SettingAppService} from '@client/modules/settings/services/setting-app/setting-app.service';
 import {SettingDeviceService} from '@client/modules/settings/services/setting-device/setting-device.service';
@@ -76,7 +65,6 @@ export class LayoutInteriorComponent implements OnInit, OnDestroy {
 	private readonly breakpointObserver = inject(BreakpointObserver);
 	private readonly router = inject(Router);
 	private readonly route = inject(ActivatedRoute);
-	private readonly injector = inject(Injector);
 
 	@ViewChild('primarySidenav') primarySidenav!: MatSidenav;
 	@ViewChild('aiSidenav') sidenav!: MatSidenav;
@@ -145,12 +133,14 @@ export class LayoutInteriorComponent implements OnInit, OnDestroy {
 	// ── Private properties ──
 	private subscriptions: Subscription = new Subscription();
 	private ai_initialized: boolean = false;
-	private bitcoin_polling_active: boolean = false;
 
 	constructor() {
 		this.ai_enabled.set(this.settingAppService.getSetting('ai_enabled').value);
 		this.ai_vendor.set(this.settingAppService.getSetting('ai_vendor').value);
 		this.ai_favorites.set(this.settingDeviceService.getAiFavorites());
+		followService(this.enabled_bitcoin, () => this.startBitcoin());
+		followService(this.enabled_lightning, () => this.startLightning());
+		followService(this.enabled_mint, () => this.startMint());
 	}
 
 	/* *******************************************************
@@ -164,44 +154,39 @@ export class LayoutInteriorComponent implements OnInit, OnDestroy {
 		this.subscriptions.add(this.getEventSubscription());
 		this.subscriptions.add(this.getUserSubscription());
 		this.subscriptions.add(this.getBreakpointSubscription());
-		this.orchardOptionalInit();
-	}
-
-	private orchardOptionalInit(): void {
-		if (this.configService.status_loaded()) this.orchardServiceInit();
-		else this.awaitServiceStatus();
 		if (this.ai_enabled()) this.initAi();
 	}
 
-	/** Start the configured services' connections once a late service status load succeeds. */
-	private awaitServiceStatus(): void {
-		const watcher = effect(
-			() => {
-				if (!this.configService.status_loaded()) return;
-				watcher.destroy();
-				untracked(() => this.orchardServiceInit());
-			},
-			{injector: this.injector},
-		);
+	/** Load blockchain info and poll the block count; stopping resets both. */
+	private startBitcoin(): Subscription {
+		const subscription = new Subscription(() => {
+			this.online_bitcoin.set(false);
+			this.syncing_bitcoin.set(false);
+			this.block_count.set(0);
+		});
+		subscription.add(this.bitcoinService.loadBitcoinBlockchainInfo().subscribe());
+		subscription.add(this.getBitcoinBlockchainInfoSubscription());
+		subscription.add(this.getBitcoinBlockCountSubscription());
+		return subscription;
 	}
 
-	/** Start polling and info loads for each enabled service; runs once per layout. */
-	private orchardServiceInit(): void {
-		if (this.enabled_bitcoin()) {
-			this.bitcoin_polling_active = true;
-			this.bitcoinService.loadBitcoinBlockchainInfo().subscribe();
-			this.subscriptions.add(this.getBitcoinBlockchainInfoSubscription());
-			this.subscriptions.add(this.getBitcoinBlockCountSubscription());
-		}
-		if (this.enabled_lightning()) {
-			this.lightningService.loadLightningInfo().subscribe();
-			this.subscriptions.add(this.getLightningInfoSubscription());
-		}
-		if (this.enabled_mint()) {
-			this.mintService.loadMintInfo().subscribe();
-			this.subscriptions.add(this.getMintInfoSubscription());
-		}
-		// if taproot go get the ids
+	/** Load and follow lightning info; stopping resets the status. */
+	private startLightning(): Subscription {
+		const subscription = new Subscription(() => {
+			this.online_lightning.set(false);
+			this.syncing_lightning.set(false);
+		});
+		subscription.add(this.lightningService.loadLightningInfo().subscribe());
+		subscription.add(this.getLightningInfoSubscription());
+		return subscription;
+	}
+
+	/** Load and follow mint info; stopping resets the status. */
+	private startMint(): Subscription {
+		const subscription = new Subscription(() => this.online_mint.set(false));
+		subscription.add(this.mintService.loadMintInfo().subscribe());
+		subscription.add(this.getMintInfoSubscription());
+		return subscription;
 	}
 
 	private initAi(): void {
@@ -298,16 +283,11 @@ export class LayoutInteriorComponent implements OnInit, OnDestroy {
 	private getBitcoinBlockCountSubscription(): Subscription {
 		return timer(0, 60000)
 			.pipe(
-				takeWhile(() => this.bitcoin_polling_active),
-				switchMap(() =>
-					this.bitcoinService.getBlockCount().pipe(
-						catchError((error) => {
-							console.error('Failed to fetch block count, polling stopped:', error);
-							this.bitcoin_polling_active = false;
-							return EMPTY;
-						}),
-					),
-				),
+				switchMap(() => this.bitcoinService.getBlockCount()),
+				catchError((error) => {
+					console.error('Failed to fetch block count, polling stopped:', error);
+					return EMPTY;
+				}),
 			)
 			.subscribe({
 				next: async (block_count: BitcoinBlockCount) => {

@@ -1,8 +1,8 @@
 /* Core Dependencies */
-import {Injectable, inject, signal} from '@angular/core';
+import {Injectable, computed, inject, signal} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 /* Vendor Dependencies */
-import {finalize, map, of, shareReplay, tap, timeout, type Observable} from 'rxjs';
+import {defer, finalize, map, of, shareReplay, tap, timeout, type Observable} from 'rxjs';
 /* Application Dependencies */
 import {getApiQuery} from '@client/modules/api/helpers/api.helpers';
 import type {OrchardRes} from '@client/modules/api/types/api.types';
@@ -28,9 +28,14 @@ export class ConfigService {
 	public readonly status_loaded = signal<boolean>(false);
 	public readonly status_error = signal<OrchardError | null>(null);
 
+	/** Every service as the server last reported it; empty until the first load. */
+	public readonly service_status = computed<OrchardServiceStatus[]>(() => this.services());
+
 	private readonly configuration = signal<Config>((window as unknown as {__config__: Config}).__config__);
+	private readonly services = signal<OrchardServiceStatus[]>([]);
 
 	private pending: Observable<void> | null = null;
+	private latest_reload = 0;
 
 	/** Runtime config; service flags read as disabled until the server's status loads. */
 	public get config(): Config {
@@ -45,27 +50,44 @@ export class ConfigService {
 	public loadStatus(): Observable<void> {
 		if (this.status_loaded()) return of(undefined);
 		if (this.pending) return this.pending;
-		const {api} = this.config;
-		this.pending = this.http
-			.post<OrchardRes<ServiceStatusResponse>>(`${api.proxy}/${api.path}`, getApiQuery(SERVICE_STATUS_QUERY))
-			.pipe(
-				// An unanswered request fails like any other and is cancelled, so the next call asks again
-				timeout(SERVICE_STATUS_TIMEOUT_MS),
-				map((response) => {
-					if (response.errors) throw new OrchardErrors(response.errors);
-					return response.data.service_status;
-				}),
-				tap({
-					next: (services) => this.applyStatus(services),
-					error: (error: unknown) => {
-						if (!isAuthRedirectError(error)) this.status_error.set(toOrchardError(error));
-					},
-				}),
-				map(() => undefined),
-				finalize(() => (this.pending = null)),
-				shareReplay({bufferSize: 1, refCount: false}),
-			);
+		this.pending = this.fetchStatus().pipe(
+			tap({
+				next: (services) => this.applyStatus(services),
+				error: (error: unknown) => {
+					if (!isAuthRedirectError(error)) this.status_error.set(toOrchardError(error));
+				},
+			}),
+			map(() => undefined),
+			finalize(() => (this.pending = null)),
+			shareReplay({bufferSize: 1, refCount: false}),
+		);
 		return this.pending;
+	}
+
+	/** Ask the server again after a service changed; a failure goes to the caller and keeps the last known state. */
+	public reloadStatus(): Observable<void> {
+		return defer(() => {
+			const reload = ++this.latest_reload;
+			return this.fetchStatus().pipe(
+				map((services) => {
+					// An older reload answered late must not undo a newer one
+					if (reload === this.latest_reload) this.applyStatus(services);
+				}),
+			);
+		});
+	}
+
+	/** Request every service's status from the server. */
+	private fetchStatus(): Observable<OrchardServiceStatus[]> {
+		const {api} = this.config;
+		return this.http.post<OrchardRes<ServiceStatusResponse>>(`${api.proxy}/${api.path}`, getApiQuery(SERVICE_STATUS_QUERY)).pipe(
+			// An unanswered request fails like any other and is cancelled, so the next call asks again
+			timeout(SERVICE_STATUS_TIMEOUT_MS),
+			map((response) => {
+				if (response.errors) throw new OrchardErrors(response.errors);
+				return response.data.service_status;
+			}),
+		);
 	}
 
 	/** Write server flags into the config shape the rest of the client already reads. */
@@ -90,6 +112,7 @@ export class ConfigService {
 				metrics: mint?.metrics ?? false,
 			},
 		});
+		this.services.set(services);
 		this.status_error.set(null);
 		this.status_loaded.set(true);
 	}

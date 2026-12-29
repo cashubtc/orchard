@@ -1,6 +1,9 @@
 /* Core Dependencies */
 import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {HttpTestingController} from '@angular/common/http/testing';
 import {ActivatedRoute} from '@angular/router';
+/* Application Dependencies */
+import {ConfigService} from '@client/modules/config/services/config.service';
 /* Native Dependencies */
 import {OrcMintSubsectionDashboardModule} from '@client/modules/mint/modules/mint-subsection-dashboard/mint-subsection-dashboard.module';
 /* Local Dependencies */
@@ -29,5 +32,14 @@ describe('MintSubsectionDashboardComponent', () => {
 
 	it('should create', () => {
 		expect(component).toBeTruthy();
+	});
+
+	it('follows the lightning flag while open', () => {
+		expect(component.lightning_enabled()).toBeTrue();
+		TestBed.inject(ConfigService).loadStatus().subscribe();
+		TestBed.inject(HttpTestingController)
+			.expectOne((req) => String(req.body?.query).includes('service_status'))
+			.flush({data: {service_status: []}});
+		expect(component.lightning_enabled()).toBeFalse();
 	});
 });

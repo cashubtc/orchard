@@ -30,4 +30,16 @@ describe('BitcoinGeneralWalletSummaryComponent', () => {
 	it('should create', () => {
 		expect(component).toBeTruthy();
 	});
+
+	it('drops the lightning row, failed or not, when lightning turns off', () => {
+		fixture.componentRef.setInput('enabled_lightning', true);
+		fixture.componentRef.setInput('errors_lightning', [{message: 'LightningRPCError', code: 40001}]);
+		fixture.detectChanges();
+		expect(component.rows().map((row) => row.error)).toEqual([true]);
+
+		fixture.componentRef.setInput('enabled_lightning', false);
+		fixture.componentRef.setInput('errors_lightning', []);
+		fixture.detectChanges();
+		expect(component.rows()).toEqual([]);
+	});
 });
