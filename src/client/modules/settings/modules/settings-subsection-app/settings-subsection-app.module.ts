@@ -26,6 +26,7 @@ import {OrcAiModule} from '@client/modules/ai/ai.module';
 import {OrcProgressModule} from '@client/modules/progress/progress.module';
 import {OrcLocalModule} from '@client/modules/local/local.module';
 import {OrcButtonModule} from '@client/modules/button/button.module';
+import {OrcServiceConfigModule} from '@client/modules/service-config/service-config.module';
 import {pendingEventGuard} from '@client/modules/event/guards/pending-event.guard';
 /* Native Module Dependencies */
 import {SettingsSubsectionAppComponent} from './components/settings-subsection-app/settings-subsection-app.component';
@@ -89,6 +90,7 @@ import {SettingsSubsectionAppAiJobExecuteComponent} from './components/settings-
 		OrcProgressModule,
 		OrcLocalModule,
 		OrcButtonModule,
+		OrcServiceConfigModule,
 	],
 })
 export class OrcSettingsSubsectionAppModule {}

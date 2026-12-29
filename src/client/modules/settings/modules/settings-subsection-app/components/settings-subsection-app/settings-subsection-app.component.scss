@@ -55,8 +55,23 @@
 	}
 }
 
+.mobile {
+	.settings-box {
+		@extend %flex-gap-1;
+	}
+}
+
 .settings-bitcoin {
 	grid-area: nav1;
+}
+.settings-lightning {
+	grid-area: nav3;
+}
+.settings-taproot-assets {
+	grid-area: nav4;
+}
+.settings-mint {
+	grid-area: nav5;
 }
 .settings-ai {
 	grid-area: nav2;
