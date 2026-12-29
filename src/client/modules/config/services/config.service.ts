@@ -10,6 +10,7 @@ import {OrchardErrors} from '@client/modules/error/classes/error.class';
 import {isAuthRedirectError, toOrchardError} from '@client/modules/error/helpers/error.helpers';
 import type {OrchardError} from '@client/modules/error/types/error.types';
 /* Native Dependencies */
+import {ConfigServiceStatus} from '@client/modules/config/classes/config-service-status.class';
 import type {Config, ServiceStatusResponse} from '@client/modules/config/types/config';
 /* Local Dependencies */
 import {SERVICE_STATUS_QUERY} from './config.queries';
@@ -29,10 +30,10 @@ export class ConfigService {
 	public readonly status_error = signal<OrchardError | null>(null);
 
 	/** Every service as the server last reported it; empty until the first load. */
-	public readonly service_status = computed<OrchardServiceStatus[]>(() => this.services());
+	public readonly service_status = computed<ConfigServiceStatus[]>(() => this.services());
 
 	private readonly configuration = signal<Config>((window as unknown as {__config__: Config}).__config__);
-	private readonly services = signal<OrchardServiceStatus[]>([]);
+	private readonly services = signal<ConfigServiceStatus[]>([]);
 
 	private pending: Observable<void> | null = null;
 	private latest_reload = 0;
@@ -112,7 +113,7 @@ export class ConfigService {
 				metrics: mint?.metrics ?? false,
 			},
 		});
-		this.services.set(services);
+		this.services.set(services.map((status) => new ConfigServiceStatus(status)));
 		this.status_error.set(null);
 		this.status_loaded.set(true);
 	}

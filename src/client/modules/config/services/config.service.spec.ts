@@ -7,6 +7,8 @@ import {throwError, TimeoutError} from 'rxjs';
 /* Application Dependencies */
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
 import {toOrchardError} from '@client/modules/error/helpers/error.helpers';
+/* Native Dependencies */
+import {ConfigServiceStatus} from '@client/modules/config/classes/config-service-status.class';
 /* Local Dependencies */
 import {ConfigService} from './config.service';
 /* Shared Dependencies */
@@ -205,7 +207,7 @@ describe('ConfigService', () => {
 		expect(service.service_status()).toEqual([]);
 		service.loadStatus().subscribe();
 		http.expectOne('/api').flush({data: {service_status: services}});
-		expect(service.service_status()).toEqual(services);
+		expect(service.service_status()).toEqual(services.map((status) => jasmine.objectContaining(status)));
 	});
 
 	describe('reloadStatus', () => {
@@ -225,7 +227,7 @@ describe('ConfigService', () => {
 			http.expectOne('/api').flush({data: {service_status: lightning_off}});
 			expect(done).toBeTrue();
 			expect(service.config.lightning.enabled).toBeFalse();
-			expect(service.service_status()).toEqual(lightning_off);
+			expect(service.service_status()).toEqual([new ConfigServiceStatus(lightning_off[0])]);
 		});
 
 		it('keeps the last known state and gives the caller the error when it fails', () => {
@@ -236,7 +238,7 @@ describe('ConfigService', () => {
 			expect(service.status_error()).toBeNull();
 			expect(service.status_loaded()).toBeTrue();
 			expect(service.config.lightning.enabled).toBeTrue();
-			expect(service.service_status()).toEqual(lightning_on);
+			expect(service.service_status()).toEqual([new ConfigServiceStatus(lightning_on[0])]);
 		});
 
 		it('ignores an older reload that answers after a newer one', () => {
