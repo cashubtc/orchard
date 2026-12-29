@@ -41,10 +41,10 @@ import {AgentKey, ServiceKind, SettingKey} from '@shared/generated.types';
 
 enum NavTertiary {
 	Bitcoin = 'nav1',
-	Lightning = 'nav3',
-	TaprootAssets = 'nav4',
-	Mint = 'nav5',
-	AI = 'nav2',
+	Lightning = 'nav2',
+	TaprootAssets = 'nav3',
+	Mint = 'nav4',
+	AI = 'nav5',
 }
 
 @Component({
