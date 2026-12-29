@@ -1,5 +1,15 @@
 /* Core Dependencies */
-import {ChangeDetectionStrategy, Component, OnInit, ChangeDetectorRef, OnDestroy, WritableSignal, signal, inject} from '@angular/core';
+import {
+	ChangeDetectionStrategy,
+	Component,
+	OnInit,
+	ChangeDetectorRef,
+	OnDestroy,
+	WritableSignal,
+	signal,
+	computed,
+	inject,
+} from '@angular/core';
 import {Router} from '@angular/router';
 import {FormGroup, FormControl} from '@angular/forms';
 import {BreakpointObserver, Breakpoints} from '@angular/cdk/layout';
@@ -60,12 +70,8 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 	private readonly ecashService = inject(EcashService);
 	private readonly crewService = inject(CrewService);
 
-	public enabled_bitcoin: boolean;
 	public enabled_bitcoin_oracle: boolean;
-	public enabled_lightning: boolean;
-	public enabled_taproot_assets: boolean;
 	public version: string;
-	public enabled_mint: boolean;
 	public device_type = signal<DeviceType>('desktop');
 	public bitcoin_oracle_price = signal<BitcoinOraclePrice | null>(null);
 
@@ -115,6 +121,11 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 	public readonly loading_ecash_seed = signal<boolean>(true);
 	public readonly is_admin = signal<boolean>(false);
 
+	public readonly enabled_bitcoin = computed(() => this.configService.config.bitcoin.enabled);
+	public readonly enabled_lightning = computed(() => this.configService.config.lightning.enabled);
+	public readonly enabled_taproot_assets = computed(() => this.configService.config.taproot_assets.enabled);
+	public readonly enabled_mint = computed(() => this.configService.config.mint.enabled);
+
 	public bitcoin_txfee_form: FormGroup = new FormGroup({
 		target: new FormControl(1),
 	});
@@ -150,12 +161,8 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 		private router: Router,
 		private cdr: ChangeDetectorRef,
 	) {
-		this.enabled_bitcoin = this.configService.config.bitcoin.enabled;
 		this.enabled_bitcoin_oracle = this.settingAppService.getSetting('bitcoin_oracle').value;
-		this.enabled_lightning = this.configService.config.lightning.enabled;
-		this.enabled_taproot_assets = this.configService.config.taproot_assets.enabled;
 		this.version = this.configService.config.mode.version;
-		this.enabled_mint = this.configService.config.mint.enabled;
 	}
 
 	/* *******************************************************
@@ -175,8 +182,8 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 		this.initEcash();
 	}
 	private initBitcoin(): void {
-		this.loading_bitcoin = this.enabled_bitcoin ? true : false;
-		if (this.enabled_bitcoin) {
+		this.loading_bitcoin = this.enabled_bitcoin();
+		if (this.enabled_bitcoin()) {
 			this.getBitcoin();
 			this.subscriptions.add(this.getBitcoinBlockSubscription());
 		}
@@ -186,20 +193,20 @@ export class IndexSubsectionDashboardComponent implements OnInit, OnDestroy {
 		this.cdr.detectChanges();
 	}
 	private initLightning(): void {
-		this.loading_lightning = this.enabled_lightning ? true : false;
-		if (this.enabled_lightning) this.getLightning();
+		this.loading_lightning = this.enabled_lightning();
+		if (this.enabled_lightning()) this.getLightning();
 		this.cdr.detectChanges();
 	}
 	private initTaprootAssets(): void {
-		this.loading_taproot_assets = this.enabled_taproot_assets ? true : false;
-		if (this.enabled_taproot_assets) this.getTaprootAssets();
+		this.loading_taproot_assets = this.enabled_taproot_assets();
+		if (this.enabled_taproot_assets()) this.getTaprootAssets();
 		this.cdr.detectChanges();
 	}
 	private initMint(): void {
-		this.loading_mint = this.enabled_mint ? true : false;
-		this.loading_mint_icon = this.enabled_mint ? true : false;
-		this.loading_mint_reserves = this.enabled_mint ? true : false;
-		if (this.enabled_mint) {
+		this.loading_mint = this.enabled_mint();
+		this.loading_mint_icon = this.enabled_mint();
+		this.loading_mint_reserves = this.enabled_mint();
+		if (this.enabled_mint()) {
 			this.getMint();
 			this.getMintReserves();
 			this.loadMintActivitySummary(MintActivityPeriod.Day);

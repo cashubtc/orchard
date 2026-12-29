@@ -114,7 +114,6 @@ export class MintSubsectionDashboardComponent implements OnInit, OnDestroy {
 	public mint_analytics_promises: MintAnalytic[] = [];
 	public mint_analytics_promises_pre: MintAnalytic[] = [];
 	public mint_connections: PublicUrl[] = [];
-	public lightning_enabled: boolean;
 	public lightning_balance: LightningBalance | null = null;
 	public lightning_analytics: LightningAnalytic[] = [];
 	public lightning_analytics_pre: LightningAnalytic[] = [];
@@ -167,6 +166,7 @@ export class MintSubsectionDashboardComponent implements OnInit, OnDestroy {
 	public error_activity = signal<boolean>(false);
 	public selected_activity_period = signal<MintActivityPeriod>(MintActivityPeriod.Week);
 
+	public lightning_enabled = computed(() => this.configService.config.lightning.enabled);
 	public summary_nav = computed(() => this.page_settings().summary_nav || []);
 	public chart_nav = computed(() => this.page_settings().chart_nav || []);
 	public type_balance_sheet = computed(() => this.page_settings().type.balance_sheet || ChartType.Totals);
@@ -198,7 +198,6 @@ export class MintSubsectionDashboardComponent implements OnInit, OnDestroy {
 		private cdr: ChangeDetectorRef,
 	) {
 		this.bitcoin_oracle_enabled = this.settingAppService.getSetting('bitcoin_oracle').value;
-		this.lightning_enabled = this.configService.config.lightning.enabled;
 		this.mint_type = this.configService.config.mint.type;
 		this.mint_info = this.route.snapshot.data['mint_info'];
 		this.mint_balances = this.route.snapshot.data['mint_balances'];
@@ -235,7 +234,7 @@ export class MintSubsectionDashboardComponent implements OnInit, OnDestroy {
 			this.subscriptions.add(this.getBitcoinOraclePriceSubscription());
 			this.subscriptions.add(this.getBitcoinOraclePriceMapSubscription());
 		}
-		if (this.lightning_enabled) {
+		if (this.lightning_enabled()) {
 			this.subscriptions.add(this.getLightningBalanceSubscription());
 		}
 	}
@@ -402,7 +401,7 @@ export class MintSubsectionDashboardComponent implements OnInit, OnDestroy {
 			this.updateGridNav('charts');
 			this.loading_static_data = false;
 			this.cdr.detectChanges();
-			await Promise.all([this.loadMintAnalytics(), this.lightning_enabled ? this.loadLightningAnalytics() : Promise.resolve()]);
+			await Promise.all([this.loadMintAnalytics(), this.lightning_enabled() ? this.loadLightningAnalytics() : Promise.resolve()]);
 
 			this.loading_mint.set(false);
 			this.cdr.detectChanges();
@@ -519,7 +518,7 @@ export class MintSubsectionDashboardComponent implements OnInit, OnDestroy {
 			this.lightningService.clearAnalyticsCache();
 			this.loading_mint.set(true);
 			this.cdr.detectChanges();
-			await Promise.all([this.loadMintAnalytics(), this.lightning_enabled ? this.loadLightningAnalytics() : Promise.resolve()]);
+			await Promise.all([this.loadMintAnalytics(), this.lightning_enabled() ? this.loadLightningAnalytics() : Promise.resolve()]);
 
 			this.loading_mint.set(false);
 			this.cdr.detectChanges();

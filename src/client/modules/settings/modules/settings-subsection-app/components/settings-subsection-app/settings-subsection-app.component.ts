@@ -4,6 +4,7 @@ import {
 	Component,
 	HostListener,
 	signal,
+	computed,
 	effect,
 	inject,
 	OnInit,
@@ -77,13 +78,14 @@ export class SettingsSubsectionAppComponent implements OnInit, AfterViewInit, On
 			telegram_bot_token: new FormControl('', [OrchardValidators.telegramBotToken]),
 		}),
 	});
-	public config = this.configService.config;
-	public bitcoin_enabled = this.config.bitcoin.enabled;
 	public device_type = signal<DeviceType>('desktop');
 	public page_settings = signal<NonNullableSettingsAppSettings | null>(null);
 	public initial_settings = signal<ParsedAppSettings | null>(null);
 	public initial_agents = signal<Map<string, AiAgent>>(new Map());
 	public agent_form_groups = signal<Map<string, FormGroup>>(new Map());
+
+	public config = computed(() => this.configService.config);
+	public bitcoin_enabled = computed(() => this.config().bitcoin.enabled);
 
 	readonly tertiary_nav_items: Record<NavTertiary, NavTertiaryItem> = {
 		[NavTertiary.Bitcoin]: {title: 'Bitcoin'},

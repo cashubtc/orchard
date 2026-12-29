@@ -104,7 +104,6 @@ export class MintSubsectionDatabaseComponent implements ComponentCanDeactivate, 
 	private subscriptions: Subscription = new Subscription();
 	private backup_encoded: string = '';
 	private bitcoin_oracle_enabled: boolean;
-	private lightning_enabled: boolean;
 	private bitcoin_oracle_price_map: Map<number, number> | null = null;
 
 	public get state_enabled(): boolean {
@@ -125,7 +124,6 @@ export class MintSubsectionDatabaseComponent implements ComponentCanDeactivate, 
 		private dialog: MatDialog,
 		private cdr: ChangeDetectorRef,
 	) {
-		this.lightning_enabled = this.configService.config.lightning.enabled;
 		this.bitcoin_oracle_enabled = this.settingAppService.getSetting('bitcoin_oracle').value;
 	}
 
@@ -459,7 +457,7 @@ export class MintSubsectionDatabaseComponent implements ComponentCanDeactivate, 
 			this.calculateBitcoinOraclePrice(entity);
 		}
 		if (!('request' in entity)) return;
-		if (!this.lightning_enabled) return;
+		if (!this.configService.config.lightning.enabled) return;
 		if (entity.payment_method !== 'bolt11' && entity.payment_method !== 'bolt12') return;
 		this.loading_more = true;
 		this.cdr.detectChanges();

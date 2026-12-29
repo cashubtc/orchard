@@ -20,7 +20,7 @@
 			</div>
 			<div class="settings-box">
 				<orc-settings-subsection-app-bitcoin
-					[bitcoin_enabled]="bitcoin_enabled"
+					[bitcoin_enabled]="bitcoin_enabled()"
 					[bitcoin_oracle_enabled]="initial_settings()?.bitcoin_oracle?.value ?? false"
 					[form_group]="form_bitcoin"
 					[device_type]="device_type()"
@@ -43,7 +43,7 @@
 				<orc-settings-subsection-app-ai
 					[ai_enabled]="initial_settings()?.ai_enabled?.value ?? false"
 					[app_settings]="initial_settings()"
-					[config]="config"
+					[config]="config()"
 					[form_group_ai]="form_ai"
 					[form_group_messaging]="form_ai_messaging"
 					[agents]="initial_agents()"

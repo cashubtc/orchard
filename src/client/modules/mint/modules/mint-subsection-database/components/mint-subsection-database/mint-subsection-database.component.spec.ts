@@ -1,5 +1,6 @@
 /* Core Dependencies */
 import {ComponentFixture, fakeAsync, flushMicrotasks, TestBed, tick} from '@angular/core/testing';
+import {HttpTestingController} from '@angular/common/http/testing';
 import {ActivatedRoute} from '@angular/router';
 
 /* Vendor Dependencies */
@@ -7,6 +8,7 @@ import {of, throwError} from 'rxjs';
 
 /* Application Dependencies */
 import {provideChartConfig} from '@client/modules/chart/chart.providers';
+import {ConfigService} from '@client/modules/config/services/config.service';
 import {LightningService} from '@client/modules/lightning/services/lightning/lightning.service';
 import {SettingDeviceService} from '@client/modules/settings/services/setting-device/setting-device.service';
 
@@ -139,7 +141,6 @@ describe('MintSubsectionDatabaseComponent', () => {
 	describe('onMoreRequest', () => {
 		it('should skip lightning decode for onchain requests', () => {
 			const decode_spy = spyOn(lightningService, 'getLightningRequest').and.returnValue(of({} as any));
-			(component as any).lightning_enabled = true;
 			component.lightning_request = {} as any;
 
 			component.onMoreRequest({
@@ -158,7 +159,6 @@ describe('MintSubsectionDatabaseComponent', () => {
 
 		it('should decode bolt11 and bolt12 payment requests', fakeAsync(() => {
 			const decode_spy = spyOn(lightningService, 'getLightningRequest').and.returnValue(of({destination: 'pubkey'} as any));
-			(component as any).lightning_enabled = true;
 
 			component.onMoreRequest({request: 'lnbc1example', payment_method: 'bolt11'} as any);
 			tick();
@@ -172,10 +172,22 @@ describe('MintSubsectionDatabaseComponent', () => {
 			expect(component.loading_more).toBeFalse();
 		}));
 
+		it('should stop decoding once lightning turns off', () => {
+			const decode_spy = spyOn(lightningService, 'getLightningRequest').and.returnValue(of({destination: 'pubkey'} as any));
+			TestBed.inject(ConfigService).loadStatus().subscribe();
+			TestBed.inject(HttpTestingController)
+				.expectOne((req) => String(req.body?.query).includes('service_status'))
+				.flush({data: {service_status: []}});
+
+			component.onMoreRequest({request: 'lnbc1example', payment_method: 'bolt11'} as any);
+
+			expect(decode_spy).not.toHaveBeenCalled();
+			expect(component.loading_more).toBeFalse();
+		});
+
 		it('should clear loading state when lightning decode fails', fakeAsync(() => {
 			const error_spy = spyOn(console, 'error');
 			spyOn(lightningService, 'getLightningRequest').and.returnValue(throwError(() => new Error('decode failed')));
-			(component as any).lightning_enabled = true;
 
 			component.onMoreRequest({request: 'lnbc1bad', payment_method: 'bolt11'} as any);
 			tick();
