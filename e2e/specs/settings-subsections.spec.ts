@@ -12,7 +12,9 @@
  *   - applied theme == config.deviceSettings.theme (document.body class) —
  *     the cleanest cross-stack settings signal, proves the storageState
  *     round-trip survived
- *   - app page renders Bitcoin + AI sections
+ *   - app page renders its five sections, listed in the section menu
+ *   - each service the stack configures has an env-owned connection card with
+ *     the type and address of the server's own environment
  *   - the bitcoin-oracle toggle's selected side matches
  *     config.appSettings.bitcoin_oracle
  *   - user page renders User + messaging sections
@@ -22,6 +24,8 @@
  *   - any control write (`disruptive` — covered by settings.setup.ts)
  *   - password dialog (`disruptive`)
  *   - AI live surfaces (`stack-only` — cln-cdk-postgres via e2e:test:ai)
+ *   - cards of a service that is off, not running or not configured
+ *     (`unit-better` — every stack's services are env-owned)
  */
 
 import {test, expect} from '@playwright/test';
@@ -62,6 +66,28 @@ test.describe('settings app — /settings/app', {tag: '@all'}, () => {
 	test('renders the app settings sections', async ({page}) => {
 		await expect(page.locator('orc-settings-subsection-app-bitcoin')).toBeVisible();
 		await expect(page.locator('orc-settings-subsection-app-ai')).toBeVisible();
+		await expect(page.locator('orc-service-config-connection-card')).toHaveCount(4);
+		await expect(page.locator('orc-nav-tertiary-item')).toHaveText(['Bitcoin', 'Lightning', 'Taproot Assets', 'Mint', 'AI']);
+	});
+
+	test('connection cards show the services the environment owns', async ({page}, testInfo) => {
+		const config = getConfig(testInfo.project.name);
+		// In the order the page lists the cards
+		const services = [
+			{name: config.bitcoin && 'Bitcoin Core', prefix: 'BITCOIN'},
+			{name: config.ln && {lnd: 'LND', cln: 'Core Lightning'}[config.ln], prefix: 'LIGHTNING'},
+			{name: config.tapd && 'tapd', prefix: 'TAPROOT_ASSETS'},
+			{name: {cdk: 'CDK', nutshell: 'Nutshell'}[config.mint], prefix: 'MINT'},
+		];
+		const cards = page.locator('orc-service-config-connection-card');
+		for (const [i, {name, prefix}] of services.entries()) {
+			if (!name) continue;
+			const card = cards.nth(i);
+			await expect(card.getByTestId('service-config-connection-card-name')).toHaveText(name);
+			await expect(card.getByTestId('service-config-connection-card-source')).toHaveText('From env');
+			const address = `${orchard.env(config, `${prefix}_RPC_HOST`)}:${orchard.env(config, `${prefix}_RPC_PORT`)}`;
+			await expect(card.getByTestId('service-config-connection-card-address')).toHaveText(address);
+		}
 	});
 
 	test('bitcoin-oracle toggle reflects the settings table', async ({page}, testInfo) => {
