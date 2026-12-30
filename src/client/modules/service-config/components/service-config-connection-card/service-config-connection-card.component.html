@@ -1,0 +1,41 @@
+<div
+	class="connection-card"
+	[class.connection-card-configured]="configured()"
+	[class.connection-card-tablet]="device_type() !== 'desktop'"
+	[class.connection-card-mobile]="device_type() === 'mobile'"
+>
+	<div class="connection-icon">
+		@if (display().svg_icon) {
+			<mat-icon [svgIcon]="display().icon"></mat-icon>
+		} @else {
+			<mat-icon class="mat-symbol-outline">{{ display().icon }}</mat-icon>
+		}
+	</div>
+	<div class="connection-details">
+		@if (configured()) {
+			<div class="connection-title">
+				<div class="connection-name" data-testid="service-config-connection-card-name">{{ name() }}</div>
+				@if (status().error; as error) {
+					<div class="connection-address orc-status-warning-color">{{ error }}</div>
+				} @else if (address()) {
+					<div class="connection-address orc-on-surface-variant-color" data-testid="service-config-connection-card-address">
+						{{ address() }}
+					</div>
+				}
+			</div>
+			<div class="connection-status">
+				@if (state(); as state) {
+					<span class="font-size-s font-weight-semi-bold" [class]="state.color_class">{{ state.label }}</span>
+				}
+				@if (source_label(); as source_label) {
+					@if (state()) {
+						·
+					}
+					<span class="text-nowrap" data-testid="service-config-connection-card-source">{{ source_label }}</span>
+				}
+			</div>
+		} @else {
+			<div class="font-size-s orc-on-surface-variant-color">{{ type_options() }}</div>
+		}
+	</div>
+</div>

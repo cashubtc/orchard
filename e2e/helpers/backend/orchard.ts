@@ -5,6 +5,8 @@
  */
 
 /* Native Dependencies */
+import {cached} from './_cache';
+import {dockerExec} from './docker-cli';
 import {orchardDbQuery, parseSqlBoolean} from './_sql';
 import type {ConfigInfo} from '@e2e/types/config';
 
@@ -36,6 +38,11 @@ function intOrNull(value: string | undefined): number | null {
 }
 
 export const orchard = {
+	/** A variable of the server's own environment, compose overlays included. Throws when it is not set. */
+	env(config: ConfigInfo, variable: string): string {
+		return cached(`orchard.env:${config.name}:${variable}`, () => dockerExec(['exec', `${config.name}-orchard`, 'printenv', variable]));
+	},
+
 	/** Latest oracle price stored by the Backfill Prices flow, in integer USD
 	 *  per BTC (the `utxoracle.price` column). E.g. `50000` means $50,000/BTC.
 	 *  Returns null if the table is empty — callers should already be gated

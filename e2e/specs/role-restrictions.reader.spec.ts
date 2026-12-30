@@ -5,9 +5,10 @@
  *
  * Orchard's authorization model (verified against the resolvers): the CLIENT
  * hides almost nothing — nav, routes, forms and FABs all render for a reader;
- * Issue ecash is the exception. Every restriction is enforced server-side via
- * `@Roles(UserRole.ADMIN)`:
- *   guarded:   crew_invites (query!), crew_invite_create/update/delete,
+ * Issue ecash and connection addresses are the exceptions. Every restriction
+ * is enforced server-side via `@Roles(UserRole.ADMIN)`:
+ *   guarded:   crew_invites and service_connections (queries!),
+ *              crew_invite_create/update/delete,
  *              crew_user_update/delete (admin-on-other-user), settings_update,
  *              ecash_issue
  *   unguarded: crew_users query, self-mutations (name/password/telegram —
@@ -23,6 +24,8 @@
  *      way and the `settings` row is byte-identical after.
  *   4. Issue isn't offered on / or /ecash, and an ecash_issue sent anyway is
  *      rejected (10009) with no ISSUE operation for the reader.
+ *   5. /settings/app shows each connection's type and owner but no address,
+ *      and never sends the guarded service_connections query.
  *
  * Suite-green: rejected mutations mutate nothing by definition — the DB
  * asserts prove exactly that — and localStorage/context state dies with the
@@ -122,6 +125,17 @@ test.describe('reader role restrictions — server-side guards through the UI', 
 		// Backend truth: nothing was written.
 		expect(orchard.crewInviteByLabel(config, PROBE), 'no invites row may exist for the probe label').toBeNull();
 		expect(orchard.crewInvites(config).length, 'invites count must be unchanged').toBe(invites_before);
+	});
+
+	test('reader sees who owns each connection but no address, and the page never asks for one', async ({page}) => {
+		const requests: string[] = [];
+		page.on('request', (request) => requests.push(request.postData() ?? ''));
+		await page.goto('/settings/app', {waitUntil: 'networkidle'});
+		const card = page.locator('orc-service-config-connection-card').first();
+		await expect(card.getByTestId('service-config-connection-card-name')).toHaveText('Bitcoin Core');
+		await expect(card.getByTestId('service-config-connection-card-source')).toHaveText('From env');
+		await expect(page.getByTestId('service-config-connection-card-address')).toHaveCount(0);
+		expect(requests.filter((body) => body.includes('service_connections'))).toEqual([]);
 	});
 
 	test('settings_update as reader is rejected and the setting row is unchanged', async ({page}, testInfo) => {

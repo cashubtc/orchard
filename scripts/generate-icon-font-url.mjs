@@ -76,6 +76,7 @@ const ICONS = [
   'switch_access_shortcut_add',
   'table',
   'thunderstorm',
+  'token',
   'visibility',
   'visibility_off',
   'warning',

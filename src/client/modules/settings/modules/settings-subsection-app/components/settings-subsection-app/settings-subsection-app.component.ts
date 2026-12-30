@@ -20,12 +20,17 @@ import {BreakpointObserver, Breakpoints} from '@angular/cdk/layout';
 import {Subscription, forkJoin, of} from 'rxjs';
 /* Application Dependencies */
 import {ConfigService} from '@client/modules/config/services/config.service';
+import {CrewService} from '@client/modules/crew/services/crew/crew.service';
+import {ServiceConfigConnection} from '@client/modules/service-config/classes/service-config-connection.class';
+import {ServiceConfigService} from '@client/modules/service-config/services/service-config/service-config.service';
 import {SettingAppService} from '@client/modules/settings/services/setting-app/setting-app.service';
 import {SettingDeviceService} from '@client/modules/settings/services/setting-device/setting-device.service';
 import {EventService} from '@client/modules/event/services/event/event.service';
 import {EventData} from '@client/modules/event/classes/event-data.class';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
+import {getRequestErrorMessage} from '@client/modules/error/helpers/error.helpers';
 import {DeviceType} from '@client/modules/layout/types/device.types';
+import {completeNavTertiaryOrder} from '@client/modules/nav/helpers/nav-tertiary.helpers';
 import {NavTertiaryItem} from '@client/modules/nav/types/nav-tertiary-item.type';
 import {NonNullableSettingsAppSettings} from '@client/modules/settings/types/setting.types';
 import {ParsedAppSettings} from '@client/modules/settings/types/setting-app.types';
@@ -33,10 +38,13 @@ import {OrchardValidators} from '@client/modules/form/validators';
 import {AiAgent} from '@client/modules/ai/classes/ai-agent.class';
 import {AiService} from '@client/modules/ai/services/ai/ai.service';
 /* Shared Dependencies */
-import {AgentKey, SettingKey} from '@shared/generated.types';
+import {AgentKey, ServiceKind, SettingKey} from '@shared/generated.types';
 
 enum NavTertiary {
 	Bitcoin = 'nav1',
+	Lightning = 'nav3',
+	TaprootAssets = 'nav4',
+	Mint = 'nav5',
 	AI = 'nav2',
 }
 
@@ -54,8 +62,10 @@ export class SettingsSubsectionAppComponent implements OnInit, AfterViewInit, On
 	private readonly eventService = inject(EventService);
 	private readonly breakpointObserver = inject(BreakpointObserver);
 	private readonly aiService = inject(AiService);
+	private readonly crewService = inject(CrewService);
+	private readonly serviceConfigService = inject(ServiceConfigService);
 
-	readonly nav_elements = viewChildren<ElementRef>('nav1,nav2');
+	readonly nav_elements = viewChildren<ElementRef>('nav1,nav2,nav3,nav4,nav5');
 	readonly settings_container = viewChild<ElementRef>('settings_container');
 
 	@HostListener('window:beforeunload')
@@ -83,12 +93,29 @@ export class SettingsSubsectionAppComponent implements OnInit, AfterViewInit, On
 	public initial_settings = signal<ParsedAppSettings | null>(null);
 	public initial_agents = signal<Map<string, AiAgent>>(new Map());
 	public agent_form_groups = signal<Map<string, FormGroup>>(new Map());
+	public is_admin = signal<boolean>(false);
+	public service_connections = signal<ServiceConfigConnection[]>([]);
 
 	public config = computed(() => this.configService.config);
 	public bitcoin_enabled = computed(() => this.config().bitcoin.enabled);
+	public service_cards = computed(() => {
+		const connections = this.service_connections();
+		return new Map(
+			this.configService
+				.service_status()
+				.map((status) => [
+					status.service,
+					{status, connection: connections.find(({service}) => service === status.service) ?? null},
+				]),
+		);
+	});
 
+	readonly ServiceKind = ServiceKind;
 	readonly tertiary_nav_items: Record<NavTertiary, NavTertiaryItem> = {
 		[NavTertiary.Bitcoin]: {title: 'Bitcoin'},
+		[NavTertiary.Lightning]: {title: 'Lightning'},
+		[NavTertiary.TaprootAssets]: {title: 'Taproot Assets'},
+		[NavTertiary.Mint]: {title: 'Mint'},
 		[NavTertiary.AI]: {title: 'AI'},
 	};
 
@@ -115,10 +142,14 @@ export class SettingsSubsectionAppComponent implements OnInit, AfterViewInit, On
 	private active_event: EventData | null = null;
 	private subscriptions: Subscription = new Subscription();
 	private dirty_count = signal<number>(0);
+	private initialized_connections: boolean = false;
 
 	constructor() {
 		effect(() => {
 			this.createPendingEvent(this.dirty_count());
+		});
+		effect(() => {
+			if (this.is_admin() && !this.initialized_connections) this.getServiceConnections();
 		});
 	}
 
@@ -126,6 +157,7 @@ export class SettingsSubsectionAppComponent implements OnInit, AfterViewInit, On
 		this.subscriptions.add(this.getEventSubscription());
 		this.subscriptions.add(this.getBreakpointSubscription());
 		this.subscriptions.add(this.getFormChangesSubscription());
+		this.subscriptions.add(this.getUserSubscription());
 		this.page_settings.set(this.getPageSettings());
 		this.getSettings();
 	}
@@ -141,7 +173,7 @@ export class SettingsSubsectionAppComponent implements OnInit, AfterViewInit, On
 	private getPageSettings(): NonNullableSettingsAppSettings {
 		const settings = this.settingDeviceService.getSettingsAppSettings();
 		return {
-			tertiary_nav: settings.tertiary_nav ?? Object.values(NavTertiary),
+			tertiary_nav: completeNavTertiaryOrder(settings.tertiary_nav ?? [], Object.values(NavTertiary)),
 		};
 	}
 
@@ -184,6 +216,29 @@ export class SettingsSubsectionAppComponent implements OnInit, AfterViewInit, On
 			this.toggleAiControls(this.form_ai.get('enabled')?.value ?? false);
 			this.toggleMessagingControls(this.form_ai_messaging.get('enabled')?.value ?? false);
 		});
+	}
+
+	/** Tracks whether the current user is an admin */
+	private getUserSubscription(): Subscription {
+		return this.crewService.user$.subscribe((user) => this.is_admin.set(user?.is_admin ?? false));
+	}
+
+	/* *******************************************************
+		Service Connections
+	******************************************************** */
+
+	/** Gets the service connections, which the server gives only to an admin */
+	private getServiceConnections(): void {
+		this.initialized_connections = true;
+		this.subscriptions.add(
+			this.serviceConfigService.getServiceConnections().subscribe({
+				next: (connections) => this.service_connections.set(connections),
+				error: (error: unknown) => {
+					const message = getRequestErrorMessage(error);
+					if (message) this.eventService.registerEvent(new EventData({type: 'ERROR', message}));
+				},
+			}),
+		);
 	}
 
 	/* *******************************************************

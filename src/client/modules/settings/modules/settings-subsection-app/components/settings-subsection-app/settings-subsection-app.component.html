@@ -7,7 +7,12 @@
 			</button>
 		</div>
 	}
-	<div class="grid flex-grow" #settings_container [class.tablet-view]="device_type() !== 'desktop'">
+	<div
+		class="grid flex-grow"
+		#settings_container
+		[class.tablet-view]="device_type() !== 'desktop'"
+		[class.mobile]="device_type() === 'mobile'"
+	>
 		<div class="settings-bitcoin nav1" #nav1>
 			<div class="sticky-setting z-index-1">
 				<div class="flex flex-justify-between flex-items-end p-b-0-5">
@@ -18,7 +23,14 @@
 				</div>
 				<div class="category-rule"></div>
 			</div>
-			<div class="settings-box">
+			<div class="settings-box flex flex-column flex-gap-2">
+				@if (service_cards().get(ServiceKind.Bitcoin); as card) {
+					<orc-service-config-connection-card
+						[status]="card.status"
+						[connection]="card.connection"
+						[device_type]="device_type()"
+					></orc-service-config-connection-card>
+				}
 				<orc-settings-subsection-app-bitcoin
 					[bitcoin_enabled]="bitcoin_enabled()"
 					[bitcoin_oracle_enabled]="initial_settings()?.bitcoin_oracle?.value ?? false"
@@ -26,6 +38,69 @@
 					[device_type]="device_type()"
 					(update_oracle)="onUpdate()"
 				></orc-settings-subsection-app-bitcoin>
+			</div>
+		</div>
+
+		<div class="settings-lightning nav3" #nav3>
+			<div class="sticky-setting z-index-1">
+				<div class="flex flex-justify-between flex-items-end p-b-0-5">
+					<div>
+						<div class="title-l">Lightning</div>
+						<div class="font-size-xs orc-outline-color">Lightning settings</div>
+					</div>
+				</div>
+				<div class="category-rule"></div>
+			</div>
+			<div class="settings-box">
+				@if (service_cards().get(ServiceKind.Lightning); as card) {
+					<orc-service-config-connection-card
+						[status]="card.status"
+						[connection]="card.connection"
+						[device_type]="device_type()"
+					></orc-service-config-connection-card>
+				}
+			</div>
+		</div>
+
+		<div class="settings-taproot-assets nav4" #nav4>
+			<div class="sticky-setting z-index-1">
+				<div class="flex flex-justify-between flex-items-end p-b-0-5">
+					<div>
+						<div class="title-l">Taproot Assets</div>
+						<div class="font-size-xs orc-outline-color">Taproot Assets settings</div>
+					</div>
+				</div>
+				<div class="category-rule"></div>
+			</div>
+			<div class="settings-box">
+				@if (service_cards().get(ServiceKind.TaprootAssets); as card) {
+					<orc-service-config-connection-card
+						[status]="card.status"
+						[connection]="card.connection"
+						[device_type]="device_type()"
+					></orc-service-config-connection-card>
+				}
+			</div>
+		</div>
+
+		<div class="settings-mint nav5" #nav5>
+			<div class="sticky-setting z-index-1">
+				<div class="flex flex-justify-between flex-items-end p-b-0-5">
+					<div>
+						<div class="title-l">Mint</div>
+						<div class="font-size-xs orc-outline-color">Mint settings</div>
+					</div>
+				</div>
+				<div class="category-rule"></div>
+			</div>
+			<div class="settings-box">
+				@if (service_cards().get(ServiceKind.Mint); as card) {
+					<orc-service-config-connection-card
+						[status]="card.status"
+						[connection]="card.connection"
+						[device_type]="device_type()"
+					></orc-service-config-connection-card>
+				}
 			</div>
 		</div>
 
