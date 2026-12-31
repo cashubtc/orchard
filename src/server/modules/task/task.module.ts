@@ -1,6 +1,7 @@
 /* Core Dependencies */
 import {Module} from '@nestjs/common';
 /* Application Dependencies */
+import {UserModule} from '#server/modules/user/user.module';
 import {AuthModule} from '#server/modules/auth/auth.module';
 import {SettingModule} from '#server/modules/setting/setting.module';
 import {BitcoinUTXOracleModule} from '#server/modules/bitcoin/utxoracle/utxoracle.module';
@@ -19,6 +20,7 @@ import {TaskService} from './task.service.js';
 @Module({
 	imports: [
 		AuthModule,
+		UserModule,
 		SettingModule,
 		BitcoinUTXOracleModule,
 		BitcoinRpcModule,

@@ -5,6 +5,7 @@ import {ConfigService} from '@nestjs/config';
 import {Cron} from '@nestjs/schedule';
 import {DateTime} from 'luxon';
 /* Application Dependencies */
+import {UserSessionService} from '#server/modules/user/user-session.service';
 import {AuthService} from '#server/modules/auth/auth.service';
 import {SettingService} from '#server/modules/setting/setting.service';
 import {BitcoinRpcService} from '#server/modules/bitcoin/rpc/btcrpc.service';
@@ -26,6 +27,7 @@ export class TaskService {
 
 	constructor(
 		private authService: AuthService,
+		private readonly userSessionService: UserSessionService,
 		private settingService: SettingService,
 		private bitcoinRpcService: BitcoinRpcService,
 		private bitcoinUTXOracleService: BitcoinUTXOracleService,
@@ -54,6 +56,21 @@ export class TaskService {
 			this.logger.log(`Cleaned up ${count} expired tokens`);
 		} catch (error) {
 			this.logger.error(`Error cleaning up tokens: ${error.message}`);
+		}
+	}
+
+	/** Clean up lapsed sessions daily at 3 AM UTC. */
+	@Cron('0 3 * * *', {
+		name: 'cleanup-expired-sessions',
+		timeZone: 'UTC',
+	})
+	async cleanupExpiredSessions(): Promise<void> {
+		this.logger.log('Starting expired session cleanup...');
+		try {
+			const count = await this.userSessionService.cleanupExpiredSessions();
+			this.logger.log(`Cleaned up ${count} expired sessions`);
+		} catch (error) {
+			this.logger.error(`Error cleaning up sessions: ${error.message}`);
 		}
 	}
 
