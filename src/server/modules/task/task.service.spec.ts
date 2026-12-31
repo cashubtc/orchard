@@ -4,6 +4,7 @@ import {expect} from '@jest/globals';
 import {Logger} from '@nestjs/common';
 import {ConfigService} from '@nestjs/config';
 /* Application Dependencies */
+import {UserSessionService} from '#server/modules/user/user-session.service';
 import {AuthService} from '#server/modules/auth/auth.service';
 import {SettingService} from '#server/modules/setting/setting.service';
 import {BitcoinRpcService} from '#server/modules/bitcoin/rpc/btcrpc.service';
@@ -30,6 +31,7 @@ describe('TaskService', () => {
 		const module: TestingModule = await Test.createTestingModule({
 			providers: [
 				TaskService,
+				{provide: UserSessionService, useValue: {cleanupExpiredSessions: jest.fn().mockResolvedValue(2)}},
 				{
 					provide: AuthService,
 					useValue: {
@@ -136,6 +138,11 @@ describe('TaskService', () => {
 
 	it('should be defined', () => {
 		expect(taskService).toBeDefined();
+	});
+
+	it('logs the number of lapsed sessions removed', async () => {
+		await taskService.cleanupExpiredSessions();
+		expect(logger_spy).toHaveBeenCalledWith('Cleaned up 2 expired sessions');
 	});
 
 	describe('cleanupExpiredTokens', () => {
