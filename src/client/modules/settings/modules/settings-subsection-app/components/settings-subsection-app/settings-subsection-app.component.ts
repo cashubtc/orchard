@@ -30,7 +30,6 @@ import {EventData} from '@client/modules/event/classes/event-data.class';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
 import {getRequestErrorMessage} from '@client/modules/error/helpers/error.helpers';
 import {DeviceType} from '@client/modules/layout/types/device.types';
-import {completeNavTertiaryOrder} from '@client/modules/nav/helpers/nav-tertiary.helpers';
 import {NavTertiaryItem} from '@client/modules/nav/types/nav-tertiary-item.type';
 import {NonNullableSettingsAppSettings} from '@client/modules/settings/types/setting.types';
 import {ParsedAppSettings} from '@client/modules/settings/types/setting-app.types';
@@ -42,10 +41,10 @@ import {AgentKey, ServiceKind, SettingKey} from '@shared/generated.types';
 
 enum NavTertiary {
 	Bitcoin = 'nav1',
-	Lightning = 'nav3',
-	TaprootAssets = 'nav4',
-	Mint = 'nav5',
-	AI = 'nav2',
+	Lightning = 'nav2',
+	TaprootAssets = 'nav3',
+	Mint = 'nav4',
+	AI = 'nav5',
 }
 
 @Component({
@@ -173,7 +172,7 @@ export class SettingsSubsectionAppComponent implements OnInit, AfterViewInit, On
 	private getPageSettings(): NonNullableSettingsAppSettings {
 		const settings = this.settingDeviceService.getSettingsAppSettings();
 		return {
-			tertiary_nav: completeNavTertiaryOrder(settings.tertiary_nav ?? [], Object.values(NavTertiary)),
+			tertiary_nav: settings.tertiary_nav ?? Object.values(NavTertiary),
 		};
 	}
 

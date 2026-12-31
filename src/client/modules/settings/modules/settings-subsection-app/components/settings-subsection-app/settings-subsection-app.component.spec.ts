@@ -5,7 +5,6 @@ import {HttpTestingController, type TestRequest} from '@angular/common/http/test
 import {ConfigService} from '@client/modules/config/services/config.service';
 import {CrewService} from '@client/modules/crew/services/crew/crew.service';
 import {EventService} from '@client/modules/event/services/event/event.service';
-import {SettingDeviceService} from '@client/modules/settings/services/setting-device/setting-device.service';
 /* Native Dependencies */
 import {OrcSettingsSubsectionAppModule} from '@client/modules/settings/modules/settings-subsection-app/settings-subsection-app.module';
 /* Local Dependencies */
@@ -109,12 +108,5 @@ describe('SettingsSubsectionAppComponent', () => {
 			errors: [{message: 'SettingError', extensions: {code: 10003, details: 'check orchard.db'}}],
 		});
 		expect(register).toHaveBeenCalledOnceWith(jasmine.objectContaining({type: 'ERROR', message: 'check orchard.db : 10003'}));
-	});
-
-	it('gives an order saved with two sections the three it lacks', () => {
-		spyOn(TestBed.inject(SettingDeviceService), 'getSettingsAppSettings').and.returnValue({tertiary_nav: ['nav2', 'nav1']});
-		fixture = TestBed.createComponent(SettingsSubsectionAppComponent);
-		fixture.detectChanges();
-		expect(fixture.componentInstance.page_settings()?.tertiary_nav).toEqual(['nav2', 'nav1', 'nav3', 'nav4', 'nav5']);
 	});
 });

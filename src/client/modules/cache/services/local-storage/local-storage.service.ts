@@ -49,7 +49,7 @@ export class LocalStorageService {
 		SYSTEM_METRICS_KEY: 'v0.system.metrics.settings',
 		/* Settings Settings */
 		SETTINGS_DEVICE_KEY: 'v1.settings.device.settings',
-		SETTINGS_APP_KEY: 'v0.settings.app.settings',
+		SETTINGS_APP_KEY: 'v1.settings.app.settings',
 		/* Event Log Settings */
 		EVENT_LOG_KEY: 'v0.event.log.settings',
 	};
