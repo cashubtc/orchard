@@ -238,9 +238,9 @@ describe('UserService against the migrated database', () => {
 
 	describe('deleteUser', () => {
 		it('deletes the user with its live and ended sessions', async () => {
-			const signed_out = await module.get(UserSessionService).startSession(user);
+			const signed_out = await module.get(UserSessionService).startSession(user, Math.floor(Date.now() / 1000) + 3600);
 			await module.get(UserSessionService).signOut(signed_out.id, user.id);
-			await module.get(UserSessionService).startSession(user);
+			await module.get(UserSessionService).startSession(user, Math.floor(Date.now() / 1000) + 3600);
 
 			await userService.deleteUser(user.id);
 
@@ -249,7 +249,7 @@ describe('UserService against the migrated database', () => {
 		});
 
 		it('keeps the sessions when the user cannot be deleted', async () => {
-			const session = await module.get(UserSessionService).startSession(user);
+			const session = await module.get(UserSessionService).startSession(user, Math.floor(Date.now() / 1000) + 3600);
 			await data_source.query(`INSERT INTO "invites" ("id", "token", "created_at", "created_by_id") VALUES ('i1', 'token', 100, ?)`, [
 				user.id,
 			]);

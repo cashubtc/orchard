@@ -3,7 +3,7 @@ import {Injectable} from '@nestjs/common';
 import {InjectRepository} from '@nestjs/typeorm';
 import {randomUUID} from 'crypto';
 /* Vendor Dependencies */
-import {Repository, IsNull, type EntityManager, type FindOptionsWhere} from 'typeorm';
+import {Repository, IsNull, MoreThan, LessThanOrEqual, type EntityManager, type FindOptionsWhere} from 'typeorm';
 import {DateTime} from 'luxon';
 /* Local Dependencies */
 import {UserSession} from './user-session.entity.js';
@@ -29,17 +29,18 @@ export class UserSessionService {
 	 * The insert re-checks the users row in the same statement: the user must still be active and still have the hash
 	 * the password was checked against, so a deactivation or password change that lands during the check rejects the sign-in.
 	 * @param {VerifiedUser} verified - The user, with the password hash the password was checked against
+	 * @param {number} expires_at - Refresh token expiry in Unix seconds
 	 * @param {EntityManager} manager - Transaction to write in, when the session starts with other writes
 	 * @returns {Promise<Pick<UserSession, 'id'>>} The id of the new live session
 	 */
-	public async startSession(verified: VerifiedUser, manager?: EntityManager): Promise<Pick<UserSession, 'id'>> {
+	public async startSession(verified: VerifiedUser, expires_at: number, manager?: EntityManager): Promise<Pick<UserSession, 'id'>> {
 		requireId(verified.id, 'user_id');
 		// RETURNING makes query() hand back the inserted rows. A plain INSERT returns the last rowid, not a count
 		const inserted: Pick<UserSession, 'id'>[] = await (manager ?? this.userSessionRepository.manager).query(
-			`INSERT INTO "user_sessions" ("id", "user_id", "started_at")
-			SELECT ?, "id", ? FROM "users" WHERE "id" = ? AND "active" = 1 AND "password_hash" = ?
+			`INSERT INTO "user_sessions" ("id", "user_id", "started_at", "expires_at")
+			SELECT ?, "id", ?, ? FROM "users" WHERE "id" = ? AND "active" = 1 AND "password_hash" = ?
 			RETURNING "id"`,
-			[randomUUID(), DateTime.now().toUnixInteger(), verified.id, verified.password_hash],
+			[randomUUID(), DateTime.now().toUnixInteger(), expires_at, verified.id, verified.password_hash],
 		);
 		if (inserted.length !== 1) {
 			throw new Error(
@@ -47,6 +48,28 @@ export class UserSessionService {
 			);
 		}
 		return inserted[0];
+	}
+
+	/** Match only sessions that can still be used at the given Unix second. */
+	private liveSession(now: number = DateTime.now().toUnixInteger()): FindOptionsWhere<UserSession> {
+		return {ended_at: IsNull(), expires_at: MoreThan(now)};
+	}
+
+	/** Apply the new refresh token expiry only if the session is still live at the update. */
+	public async refreshSession(session_id: string, user_id: string, expires_at: number): Promise<boolean> {
+		requireId(session_id, 'session_id');
+		requireId(user_id, 'user_id');
+		const result = await this.userSessionRepository.update({id: session_id, user_id, ...this.liveSession()}, {expires_at});
+		return result.affected === 1;
+	}
+
+	/** Delete lapsed sessions, keeping explicitly ended sessions until their user is deleted. */
+	public async cleanupExpiredSessions(): Promise<number> {
+		const result = await this.userSessionRepository.delete({
+			ended_at: IsNull(),
+			expires_at: LessThanOrEqual(DateTime.now().toUnixInteger()),
+		});
+		return result.affected || 0;
 	}
 
 	/**
@@ -65,7 +88,7 @@ export class UserSessionService {
 	 * End one live session because its user signed out. The user's other sessions stay live
 	 * @param {string} session_id - The id of the session
 	 * @param {string} user_id - The id of the user the session must belong to
-	 * @returns {Promise<boolean>} False when the session had already ended or belongs to another user
+	 * @returns {Promise<boolean>} False when the session had already ended, expired or belongs to another user
 	 */
 	public async signOut(session_id: string, user_id: string): Promise<boolean> {
 		requireId(session_id, 'session_id');
@@ -82,13 +105,13 @@ export class UserSessionService {
 	 * Load the active user of a live session
 	 * @param {string} session_id - The id of the session
 	 * @param {string} user_id - The id of the user the session must belong to
-	 * @returns {Promise<User | null>} The stored user, or null when the session has ended, belongs to another user or its user is inactive
+	 * @returns {Promise<User | null>} The stored user, or null when the session has ended, expired, belongs to another user or its user is inactive
 	 */
 	public async getLiveSessionUser(session_id: string, user_id: string): Promise<User | null> {
 		requireId(session_id, 'session_id');
 		requireId(user_id, 'user_id');
 		const session = await this.userSessionRepository.findOne({
-			where: {id: session_id, user_id, ended_at: IsNull(), user: {active: true}},
+			where: {id: session_id, user_id, ...this.liveSession(), user: {active: true}},
 			relations: {user: true},
 		});
 		return session?.user ?? null;
@@ -108,12 +131,13 @@ export class UserSessionService {
 		end_reason: UserSessionEndReason,
 		manager: EntityManager,
 	): Promise<number> {
+		const now = DateTime.now().toUnixInteger();
 		const result = await manager
 			.createQueryBuilder()
 			.update(UserSession)
 			.set({ended_at: () => 'MAX("started_at", :now)', end_reason})
-			.where({...where, ended_at: IsNull()})
-			.setParameters({now: DateTime.now().toUnixInteger()})
+			.where({...where, ...this.liveSession(now)})
+			.setParameters({now})
 			.execute();
 		return result.affected;
 	}
