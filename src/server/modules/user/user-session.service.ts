@@ -3,7 +3,7 @@ import {Injectable} from '@nestjs/common';
 import {InjectRepository} from '@nestjs/typeorm';
 import {randomUUID} from 'crypto';
 /* Vendor Dependencies */
-import {Repository, IsNull, MoreThan, LessThanOrEqual, type EntityManager, type FindOptionsWhere} from 'typeorm';
+import {Repository, Raw, IsNull, MoreThan, LessThanOrEqual, type EntityManager, type FindOptionsWhere} from 'typeorm';
 import {DateTime} from 'luxon';
 /* Local Dependencies */
 import {UserSession} from './user-session.entity.js';
@@ -11,6 +11,9 @@ import type {User} from './user.entity.js';
 import {UserSessionEndReason} from './user.enums.js';
 import type {VerifiedUser} from './user.types.js';
 import {requireId} from './user.helpers.js';
+
+/** The verified account changed during sign-in. */
+export class SessionStartError extends Error {}
 
 /**
  * The only writer of user_sessions. Each update changes a live session only,
@@ -43,7 +46,7 @@ export class UserSessionService {
 			[randomUUID(), DateTime.now().toUnixInteger(), expires_at, verified.id, verified.password_hash],
 		);
 		if (inserted.length !== 1) {
-			throw new Error(
+			throw new SessionStartError(
 				'Session not started: the user was deactivated, deleted or changed their password during sign-in. Sign in again',
 			);
 		}
@@ -70,6 +73,18 @@ export class UserSessionService {
 			expires_at: LessThanOrEqual(DateTime.now().toUnixInteger()),
 		});
 		return result.affected || 0;
+	}
+
+	/** Finish deactivation only while the account is inactive, including a retry before reactivation. */
+	public async endInactiveUserSessions(user_id: string): Promise<void> {
+		requireId(user_id, 'user_id');
+		const inactive = {
+			user_id: Raw((alias) => `${alias} = (SELECT "id" FROM "users" WHERE "id" = :user_id AND "active" = 0)`, {user_id}),
+		};
+		await this.endLiveSessionsWhere(inactive, UserSessionEndReason.DEACTIVATED, this.userSessionRepository.manager);
+		if (await this.userSessionRepository.existsBy({...inactive, ...this.liveSession()})) {
+			throw new Error('Could not end all sessions for the inactive account. Retry deactivation');
+		}
 	}
 
 	/**

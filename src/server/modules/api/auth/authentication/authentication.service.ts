@@ -1,5 +1,5 @@
 /* Core Dependencies */
-import {Injectable, Logger} from '@nestjs/common';
+import {Injectable, Logger, UnauthorizedException} from '@nestjs/common';
 /* Application Dependencies */
 import {AuthService} from '#server/modules/auth/auth.service';
 import {ErrorService} from '#server/modules/error/error.service';
@@ -42,7 +42,7 @@ export class AuthAuthenticationService {
 			return new OrchardAuthentication(token);
 		} catch (error) {
 			const orchard_error = this.errorService.resolveError(this.logger, error, tag, {
-				errord: OrchardErrorCode.AuthenticationExpiredError,
+				errord: error instanceof UnauthorizedException ? OrchardErrorCode.AuthenticationExpiredError : OrchardErrorCode.UserError,
 			});
 			throw new OrchardApiError(orchard_error);
 		}
@@ -50,10 +50,10 @@ export class AuthAuthenticationService {
 
 	async revokeAuthentication(tag: string, token: string): Promise<boolean> {
 		try {
-			return this.authService.revokeToken(token);
+			return await this.authService.revokeToken(token);
 		} catch (error) {
 			const orchard_error = this.errorService.resolveError(this.logger, error, tag, {
-				errord: OrchardErrorCode.AuthenticationExpiredError,
+				errord: error instanceof UnauthorizedException ? OrchardErrorCode.AuthenticationExpiredError : OrchardErrorCode.UserError,
 			});
 			throw new OrchardApiError(orchard_error);
 		}

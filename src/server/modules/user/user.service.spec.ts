@@ -34,10 +34,15 @@ describe('UserService', () => {
 			count: jest.fn(),
 			create: jest.fn(),
 			save: jest.fn(),
+			update: jest.fn().mockResolvedValue({affected: 1}),
 		};
 
 		const module: TestingModule = await Test.createTestingModule({
-			providers: [UserService, {provide: getRepositoryToken(User), useValue: mockRepository}],
+			providers: [
+				UserService,
+				{provide: UserSessionService, useValue: {endInactiveUserSessions: jest.fn()}},
+				{provide: getRepositoryToken(User), useValue: mockRepository},
+			],
 		}).compile();
 
 		userService = module.get(UserService);
@@ -177,20 +182,18 @@ describe('UserService', () => {
 	describe('updateUser', () => {
 		it('updates user without password change', async () => {
 			const existing_user = {id: '1', name: 'OldName', role: UserRole.READER} as User;
-			mockRepository.findOne.mockResolvedValue(existing_user);
-			mockRepository.save.mockResolvedValue({...existing_user, name: 'NewName'});
+			mockRepository.findOne.mockResolvedValue({...existing_user, name: 'NewName'});
 
 			const updated = await userService.updateUser('1', {name: 'NewName'});
 
 			expect(updated.name).toBe('NewName');
-			expect(mockRepository.save).toHaveBeenCalledWith({...existing_user, name: 'NewName'});
+			expect(mockRepository.update).toHaveBeenCalledWith('1', {name: 'NewName'});
 		});
 
 		it('updates user with password change', async () => {
 			const existing_user = {id: '1', name: 'Admin', role: UserRole.ADMIN} as User;
-			mockRepository.findOne.mockResolvedValue(existing_user);
 			(bcrypt.hash as jest.Mock).mockResolvedValue('new_hashed_password');
-			mockRepository.save.mockResolvedValue({
+			mockRepository.findOne.mockResolvedValue({
 				...existing_user,
 				password_hash: 'new_hashed_password',
 			});
@@ -198,15 +201,14 @@ describe('UserService', () => {
 			const updated = await userService.updateUser('1', {}, 'new_password');
 
 			expect(bcrypt.hash).toHaveBeenCalledWith('new_password', 10);
-			expect(mockRepository.save).toHaveBeenCalledWith({
-				...existing_user,
+			expect(mockRepository.update).toHaveBeenCalledWith('1', {
 				password_hash: 'new_hashed_password',
 			});
 			expect(updated.password_hash).toBe('new_hashed_password');
 		});
 
 		it('throws error when user not found', async () => {
-			mockRepository.findOne.mockResolvedValue(null);
+			mockRepository.update.mockResolvedValue({affected: 0});
 
 			await expect(userService.updateUser('999', {name: 'NewName'})).rejects.toThrow('User not found');
 		});

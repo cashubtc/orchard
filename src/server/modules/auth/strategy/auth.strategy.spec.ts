@@ -25,8 +25,10 @@ describe('AuthStrategy', () => {
 	/** A valid access token payload */
 	const access_payload: JwtPayload = {
 		sub: 'user-1',
+		sid: 'session-1',
 		username: 'alice',
 		role: UserRole.ADMIN,
+		exp: Math.floor(Date.now() / 1000) + 900,
 		type: 'access',
 	};
 

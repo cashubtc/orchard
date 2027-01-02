@@ -69,7 +69,14 @@ describe('GqlAuthenticationGuard', () => {
 		reflector.getAllAndOverride.mockReturnValueOnce(false);
 		const req: any = {connectionParams: {authorization: 'jwt-access-token'}};
 		stubGqlContext({operation: {operation: 'subscription'}}, req);
-		const payload = {sub: 'user-1', username: 'alice', role: UserRole.ADMIN, type: 'access'} as const;
+		const payload = {
+			sub: 'user-1',
+			sid: 'session-1',
+			username: 'alice',
+			role: UserRole.ADMIN,
+			exp: Math.floor(Date.now() / 1000) + 900,
+			type: 'access',
+		} as const;
 		authService.validateAccessToken.mockResolvedValueOnce(payload);
 		authService.getAuthenticatedUser.mockResolvedValueOnce({id: 'user-1', name: 'alice', role: UserRole.READER, active: true} as any);
 
@@ -85,7 +92,14 @@ describe('GqlAuthenticationGuard', () => {
 		reflector.getAllAndOverride.mockReturnValueOnce(false);
 		const req: any = {connectionParams: {authorization: 'jwt-access-token'}};
 		stubGqlContext({operation: {operation: 'subscription'}}, req);
-		authService.validateAccessToken.mockResolvedValueOnce({sub: 'user-1', username: 'alice', role: UserRole.ADMIN, type: 'access'});
+		authService.validateAccessToken.mockResolvedValueOnce({
+			sub: 'user-1',
+			sid: 'session-1',
+			username: 'alice',
+			role: UserRole.ADMIN,
+			exp: Math.floor(Date.now() / 1000) + 900,
+			type: 'access',
+		});
 		authService.getAuthenticatedUser.mockRejectedValueOnce(new UnauthorizedException('User account has been deactivated'));
 
 		await expect(guard.canActivate(makeContext())).rejects.toThrow(OrchardApiError);

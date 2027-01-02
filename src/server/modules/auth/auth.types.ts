@@ -8,18 +8,12 @@ export type OrchardAuthToken = {
 
 export type JwtPayload = {
 	sub: string;
+	sid: string;
 	username: string;
 	role: UserRole;
 	type: 'access' | 'refresh';
-	exp?: number; // JWT expiration timestamp
+	exp: number; // JWT expiration timestamp
 	iat?: number; // JWT issued at timestamp
 };
 
-export type RefreshTokenPayload = {
-	sub: string;
-	username: string;
-	role: UserRole;
-	type: 'refresh';
-	exp?: number; // JWT expiration timestamp
-	iat?: number; // JWT issued at timestamp
-};
+export type RefreshTokenPayload = JwtPayload & {type: 'refresh'};

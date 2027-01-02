@@ -135,11 +135,6 @@ export class AuthService {
 				this.localStorageService.setAuthToken(refresh_authentication.access_token);
 				this.localStorageService.setRefreshToken(refresh_authentication.refresh_token);
 			}),
-			catchError((error) => {
-				console.error('Error refreshing token:', error);
-				this.clearAuthCache();
-				return throwError(() => error);
-			}),
 		);
 	}
 
