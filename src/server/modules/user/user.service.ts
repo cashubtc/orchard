@@ -2,18 +2,21 @@
 import {Injectable} from '@nestjs/common';
 import {InjectRepository} from '@nestjs/typeorm';
 /* Vendor Dependencies */
-import {Repository} from 'typeorm';
+import {Raw, Repository} from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import {DateTime} from 'luxon';
 /* Local Dependencies */
 import {User} from './user.entity.js';
+import {requireId} from './user.helpers.js';
 import {UserRole} from './user.enums.js';
+import {UserSessionService} from './user-session.service.js';
 
 @Injectable()
 export class UserService {
 	constructor(
 		@InjectRepository(User)
 		private userRepository: Repository<User>,
+		private readonly userSessionService: UserSessionService,
 	) {}
 
 	/**
@@ -100,11 +103,34 @@ export class UserService {
 		return this.userRepository.save(user);
 	}
 
+	/** Write only the edited fields so concurrent profile changes preserve deactivation. */
 	public async updateUser(id: string, update: Partial<User>, password?: string): Promise<User> {
-		if (password) update.password_hash = await bcrypt.hash(password, 10);
-		const existing_user = await this.getUserById(id);
-		if (!existing_user) throw new Error('User not found');
-		return this.userRepository.save({...existing_user, ...update});
+		requireId(id, 'user_id');
+		const {id: _id, ...changes} = update;
+		if (password) changes.password_hash = await bcrypt.hash(password, 10);
+		if (changes.active === true) {
+			await this.activateUser(id, {...changes, active: true});
+		} else if (Object.values(changes).some((value) => value !== undefined)) {
+			const result = await this.userRepository.update(id, changes);
+			if (result.affected !== 1) throw new Error('User not found');
+			if (changes.active === false) await this.userSessionService.endInactiveUserSessions(id);
+		}
+		const user = await this.getUserById(id);
+		if (!user) throw new Error('User not found');
+		return user;
+	}
+
+	/** Recheck in the write because deactivation can start after session cleanup. */
+	private async activateUser(id: string, changes: Partial<User> & {active: true}): Promise<void> {
+		await this.userSessionService.endInactiveUserSessions(id);
+		const active = Raw(
+			(alias) => `(${alias} = 1 OR NOT EXISTS (
+				SELECT 1 FROM "user_sessions" WHERE "user_id" = :user_id AND "ended_at" IS NULL AND "expires_at" > :now
+			))`,
+			{user_id: id, now: DateTime.now().toUnixInteger()},
+		);
+		const result = await this.userRepository.update({id, active}, changes);
+		if (result.affected !== 1) throw new Error('Account missing or deactivation in progress. Reload before retrying activation');
 	}
 
 	/**

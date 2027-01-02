@@ -6,7 +6,7 @@ import {catchError, Observable, retry, throwError} from 'rxjs';
 /* Application Dependencies */
 import {AuthService} from '@client/modules/auth/services/auth/auth.service';
 import {OrchardErrors} from '@client/modules/error/classes/error.class';
-import {hasOrchardError} from '@client/modules/error/helpers/error.helpers';
+import {hasOrchardError, isAuthRedirectError} from '@client/modules/error/helpers/error.helpers';
 /* Native Dependencies */
 import {getApiQuery} from '@client/modules/api/helpers/api.helpers';
 import {ApiService} from '@client/modules/api/services/api/api.service';
@@ -61,7 +61,7 @@ export class ApiSocketService {
 		if (!hasOrchardError(error, OrchardErrorCode.AuthenticationError)) return throwError(() => error);
 		return this.authService.refreshToken().pipe(
 			catchError((refresh_error) => {
-				this.router.navigate(['/auth']);
+				if (!isAuthRedirectError(refresh_error) && !this.authService.getRefreshToken()) this.router.navigate(['/auth']);
 				return throwError(() => refresh_error);
 			}),
 		);

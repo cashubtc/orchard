@@ -33,7 +33,7 @@ export const errorInterceptor: HttpInterceptorFn = (request: HttpRequest<unknown
 				const refresh_token = authService.getRefreshToken();
 				const is_using_refresh_token = refresh_token ? auth_header?.includes(refresh_token) : false;
 
-				if (is_using_refresh_token) {
+				if (!refresh_token || is_using_refresh_token) {
 					authService.clearAuthCache();
 					router.navigate(['/auth']);
 					return throwError(() => error);
@@ -46,11 +46,6 @@ export const errorInterceptor: HttpInterceptorFn = (request: HttpRequest<unknown
 							setHeaders: newHeaders,
 						});
 						return next(newRequest);
-					}),
-					catchError((refresh_error) => {
-						authService.clearAuthCache();
-						router.navigate(['/auth']);
-						return throwError(() => refresh_error);
 					}),
 				);
 			}

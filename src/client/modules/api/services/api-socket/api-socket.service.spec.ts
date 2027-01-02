@@ -80,6 +80,18 @@ describe('ApiSocketService', () => {
 		expect((failure as OrchardErrors).errors[0].message).toBe('AuthenticationError');
 	});
 
+	it('does not repeat the interceptor redirect when renewal is rejected', () => {
+		const rejection = {type: 'refresh_error'};
+		spyOn(auth_service, 'refreshToken').and.returnValue(throwError(() => rejection));
+		spyOn(auth_service, 'getRefreshToken').and.returnValue(null);
+		const navigate = spyOn(TestBed.inject(Router), 'navigate');
+		const failed = jasmine.createSpy('failed');
+		service.subscribe(QUERY, {id: '1'}).subscribe({error: failed});
+		sinkAt(0).error(EXPIRED);
+		expect(failed).toHaveBeenCalledOnceWith(rejection);
+		expect(navigate).not.toHaveBeenCalled();
+	});
+
 	it('sends the user to sign in when the session cannot be renewed', () => {
 		spyOn(auth_service, 'refreshToken').and.returnValue(throwError(() => new Error('Refresh token expired')));
 		const navigate_spy = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
